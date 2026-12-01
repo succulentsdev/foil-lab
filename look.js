@@ -5,10 +5,12 @@
 const _WOPT_QS = (() => { try { const l = globalThis.location; return l ? `${l.search || ''}${l.hash || ''}` : ''; } catch (e) { return ''; } })();
 export const WATER_OPT = (() => { const m = /[?&#]waterOpt=([012])\b/.exec(_WOPT_QS); return m ? Number(m[1]) : 2; })();
 export const FW_OPT = (() => { const m = /[?&#]fw=([0123])\b/.exec(_WOPT_QS); return m ? Number(m[1]) : 0; })();
+export const GODRAYS_OPT = (() => { const m = /[?&#]godrays=(0|off|false|debug)\b/i.exec(_WOPT_QS); return m ? m[1].toLowerCase() : 'on'; })();   // Environment FX: volumetric godrays (godrays.js)
 
 export const LOOK = {
   waterOpt: WATER_OPT,
   fwOpt: FW_OPT,
+  godraysOpt: GODRAYS_OPT,
   firewatch: null,
   // ---- pass 01: dev tools -------------------------------------------------------------------
   dev: {
@@ -182,7 +184,7 @@ export const LOOK = {
     paleSand: WATER_OPT === 2 ? 0x9c8c6c : 0x6e624c,   /* look 45 (look 38: a89268, look 36: 9c8862, look 35: 8f7b56) */   /* look 22: wet / submerged sand (look 19: 0xcfc2a8) */
     // look 19: a real sloping lake-bed mesh (terrain.js buildLakebed): 0 → shelfDepth over shelfWidth m from shore with a
     // sandbar, then a steady slope to `channel` m at channelAt m; drawn out to bandMax m (beyond: the same profile, estimated)
-    bathy: { on: true, reach: 260, powReach: 0, powExp: 1.85, landK: 2.5, lowNoise: 0.4, lowNoiseScale: 90, beach: { at: 25, depth: 2.0 }, shelf: { at: 120, depth: 4.6 },   /* look 47b: channelAt 260→300 (ramp over 180m not 140m), distDarken=0, deepRate 0.085→0.065 — smooth gradient not stark band */   /* look 46: 3-zone shelf — beach 0–25m to −2.0m, corridor 25–120m to −4.6m (12–15ft), deep 120–260m to −22m */   /* look 37: ONE curve, channel·(d/180)^1.85 soft-landed on the channel (C∞ soft-min, no kink at 180 m), ±0.4 m low-frequency relief; powReach 0 restores look 36's shelf + Hermite */ shelfTo: 4.6, shelfAt: 0, deepReach: 140,   /* look 36: clear shelf 0 → −4.2 m at 85 m, then a smooth Hermite to −22 m by 205 m (look 35: eased over 165 m) */ shelfDepth: 2.5, shelfWidth: 40, channel: 22, channelAt: 300,   /* look 35: eased 0 → −22 m over 165 m (was exp 0 → −16 m) */   /* look 34: one smooth slope 0 → −16 m (was 12) */ bar: 0, barAt: 24, barWidth: 7, undulate: 0.08,   /* look 34: no sandbar bump, gentler undulation (was 0.35 / 0.15) */ bandMax: 520, spacingHigh: 12, farSize: 16384, farSpacing: 64,   /* lakebed (merged from the live site): the far bed mesh spans this square at this spacing, so the floor is continuous under the whole visible lake */ smooth: true }   /* look 23: smooth exponential profile, no shelf edge */   /* look 21: bed mesh spans the whole bay, no ~300 m drop-off (was bandMax 300, spacing 8) */,                                   // sunlit shallow sand tint
+    bathy: { on: true, reach: 260, powReach: 0, powExp: 1.85, landK: 2.5, lowNoise: 0.4, lowNoiseScale: 90, beach: { at: 25, depth: 2.0 }, shelf: { at: 120, depth: 4.6 },   /* look 47b: channelAt 260→300 (ramp over 180m not 140m), distDarken=0, deepRate 0.085→0.065 — smooth gradient not stark band */   /* look 46: 3-zone shelf — beach 0–25m to −2.0m, corridor 25–120m to −4.6m (12–15ft), deep 120–260m to −22m */   /* look 37: ONE curve, channel·(d/180)^1.85 soft-landed on the channel (C∞ soft-min, no kink at 180 m), ±0.4 m low-frequency relief; powReach 0 restores look 36's shelf + Hermite */ shelfTo: 4.6, shelfAt: 0, deepReach: 140,   /* look 36: clear shelf 0 → −4.2 m at 85 m, then a smooth Hermite to −22 m by 205 m (look 35: eased over 165 m) */ shelfDepth: 2.5, shelfWidth: 40, channel: 22, channelAt: 300,   /* look 35: eased 0 → −22 m over 165 m (was exp 0 → −16 m) */   /* look 34: one smooth slope 0 → −16 m (was 12) */ bar: 0, barAt: 24, barWidth: 7, undulate: 0.08,   /* look 34: no sandbar bump, gentler undulation (was 0.35 / 0.15) */ bandMax: 520, spacingHigh: 12, farSize: 16384, farSpacing: 64, /* lakebed (merged from the live site): the far bed mesh spans this square at this spacing, so the floor is continuous under the whole visible lake */ smooth: true }   /* look 23: smooth exponential profile, no shelf edge */   /* look 21: bed mesh spans the whole bay, no ~300 m drop-off (was bandMax 300, spacing 8) */,                                   // sunlit shallow sand tint
   },
   // look 31: underwater life (underwaterLife.js, high tier): replaces lakebed.rocks / weedBeds
   underwaterLife: {
@@ -248,7 +250,7 @@ export const LOOK = {
     scaleJitter: 0.25, leanJitter: 0.06,   // ±25 % scale, ±0.06 rad lean
     base: 0x3a5228, tip: 0x4e6835,   // look 22: warm forest green crown base → sunlit tips (vertex colours re-hued, shading kept)
     hues: [[1, 1, 1], [0.97, 1.0, 0.94], [1.03, 1.03, 0.94]],   /* look 22: warm only (look 14: [1,1.04,.98] [.9,1.06,.97] [1.02,1.08,.9]) */   // look 14: fresher pine / spruce / sunlit sage (was [1,1,1] [.92,1.03,.95] [1.05,.98,.88])
-    slim: 0.92, tall: 1.12,     // look 14: crown width x, height x (ponderosa: broader natural silhouette)
+    slim: 0.92, tall: 1.35,     // look 14: crown width x, height x (ponderosa: broader natural silhouette)
   },
   haze: {
     densityDay: 1.2e-4,   /* look 40: crisp sunlit far pines and shoreline (look 34: 1.8e-4) */   /* look 34: resort and pines stay crisp (look 33: 3.5e-4) */   /* look 33 (was 1.25e-4) */       // FogExp2: stronger layered haze
@@ -331,6 +333,28 @@ export const LOOK = {
     night: { lift: [0.0, 0.004, 0.014], gamma: [1.0, 1.0, 0.97], gain: [0.94, 0.98, 1.06], saturation: 0.94 },
   },
   vignette: { darkness: 0.2, offset: 1.05 },
+  // Environment FX (Antigravity port): volumetric shadow-map godrays (godrays.js, three-good-godrays). These are the
+  // defaults; the Environment FX panel (firewatchAtmosphere.js) drives them live per palette. ?godrays=0|debug
+  godrays: {
+    on: GODRAYS_OPT !== '0' && GODRAYS_OPT !== 'off' && GODRAYS_OPT !== 'false',
+    debugSteps: GODRAYS_OPT === 'debug',
+    color: 0xffecc2,
+    density: 0.02,
+    maxDensity: 0.34,
+    distanceAttenuation: 0.3,
+    addGain: 0.5,
+    phasePower: 3.2,
+    phaseFloor: 0.16,
+    heightFalloff: 60,
+    resolutionScale: 0.5,
+    stepSize: 1.8,
+    minSteps: 24,
+    maxSteps: 64,
+    blurVariance: 0.08,
+    nightColor: 0x6c92cc,
+    nightDensity: 0.006,
+    nightMaxDensity: 0.16,
+  },
   adaptive: {
     budgetMs: 1000 / 55,       // frame time budget (60 fps with margin)
     holdS: 2,                  // over budget this long → step the pixel ratio down
@@ -344,12 +368,12 @@ export const FW_PRESETS = {
     name: 'Shoshone Golden Hour',
     exposureDay: 1.02,
     hemi: { day: { sky: 0x6f6e98, ground: 0x4a3558, intensity: 0.36 } },   /* look 48: purple shadow fill (was ground 0x3d2d28) */
-    haze: { densityDay: 2.3e-4, heightFalloff: 160, heightBoost: 1.55, sunWarm: 0.38 },
+    haze: { densityDay: 1.5e-4,   /* screen-space shafts: −35 % so beams have dark air (was 2.3e-4) */ heightFalloff: 160, heightBoost: 1.55, sunWarm: 0.38 },
     daylight: {
       sunsetSky: false, elevation: 16, bearing: 235, sun: 0xffb974, sunIntensity: 4.5,
       sky: { zenith: 0x3b5074, mid: 0xd98676, horizon: 0xf29f60, horizonSun: 0xffc67d },
       rayleigh: 1.4, mie: 0.0052, mieG: 0.84, turbidity: 2.8, clouds: 0.28,
-      cirrus: { amount: 0.15, height: 6800, scale: 2800, stretch: 5.5, angle: 0.5, cover: 0.48, soft: 0.18, drift: 1.4 },
+      cirrus: { amount: 0.45, height: 6800, scale: 2800, stretch: 5.5, angle: 0.5, cover: 0.48, soft: 0.18, drift: 1.4 },
       haze: 0xd99268, hazeMix: 1.0,
     },
     firewatch: {
@@ -422,7 +446,7 @@ export const FW_PRESETS = {
     haze: { densityDay: 2.55e-4, heightFalloff: 155, heightBoost: 1.65, sunWarm: 0.48 },
     daylight: {
       sunsetSky: false, elevation: 11, bearing: 248, sun: 0xff8c5a, sunIntensity: 4.75,
-      sky: { zenith: 0x2a1830, mid: 0x9e3448, horizon: 0xe0704a, horizonSun: 0xf08a52 },
+      sky: { zenith: 0x263156, mid: 0xa66280, horizon: 0xe67c6c, horizonSun: 0xff7e4c },
       rayleigh: 1.15, mie: 0.0062, mieG: 0.85, turbidity: 3.1, clouds: 0.32,
       cirrus: { amount: 0.48, height: 6500, scale: 2900, stretch: 5.5, angle: 0.42, cover: 0.52, soft: 0.19, drift: 1.3 },
       haze: 0xc97868, hazeMix: 1.0,
@@ -430,7 +454,7 @@ export const FW_PRESETS = {
     firewatch: {
       name: 'Thorofare Alpenglow',
       styleAmt: 0.94, midAt: 0.28, sunGlow: 0.34, sunCore: 0.95,
-      cloudLit: [1.05, 0.58, 0.48], cloudShade: [0.22, 0.14, 0.28],
+      cloudLit: [1.24, 0.72, 0.56], cloudShade: [0.30, 0.19, 0.34],
       fogNear: 0xc67c68, fogMid: 0x7b5170, fogFar: 0xd88272, fogMidDist: 850, fogFarDist: 3800,
       orthoAmt: 0.52, orthoWarm: [1.08, 0.92, 0.88],
       rimCol: [1.35, 0.44, 0.22], treeWrap: 0.58,
@@ -442,14 +466,14 @@ export const FW_PRESETS = {
       caustics: { warmTint: [1.0, 0.78, 0.50], strength: 1.80, shallowBoost: 2.15 },
       sss: { color: 0x26bca8, strength: 0.20 },
     },
-    water: { crestSSS: { color: 0x26bca8, intensity: 0.62 }, skyTint: 0.48 },
+    water: { crestSSS: { color: 0x26bca8, intensity: 0.62 }, skyTint: 0.34 },
     waterChop: { facet: 0.40, troughAO: 0.60, facetShadow: 0x0d162e, troughOnBody: 0.82 },
     foam: { albedo: 0xf8e2d6, sunTint: 0.84, shoreLace: { strength: 1.48, depth: 0.98, wetSand: 0x725242 } },
     glintHDR: { roughness: 0.036, peak: 5.2, gain: 4.5, near: 820 },
     nicBeach: { sand: 0xd4a678, lawnPad: 0x627c34 },
     forest: { baseDark: 0.52, tipWarm: [1.26, 0.96, 0.78], base: 0x223828, tip: 0x526a34 },
     bloom: { threshold: 0.96, knee: 0.14, strength: 0.58, radius: 0.52 },
-    grade: { day: { lift: [0.020, 0.002, 0.026], gamma: [1.02, 0.99, 0.99], gain: [1.07, 0.96, 0.94], saturation: 1.06, contrast: 1.11 } },
+    grade: { day: { lift: [0.020, 0.002, 0.026], gamma: [1.02, 0.99, 0.99], gain: [1.07, 0.96, 0.94], saturation: 1.18, contrast: 1.11 } },
     vignette: { darkness: 0.28, offset: 1.03 },
   },
 };

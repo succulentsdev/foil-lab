@@ -30,11 +30,12 @@
 
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { Pass } from 'three/addons/postprocessing/Pass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { LOOK } from './look.js';
+import { GodraysPass } from './godrays.js';   // Environment FX: volumetric shadow-map godrays
 
 // look pass 10: bloom from LOOK.bloom (the values below are the pass-5 defaults they replace)
 export const POST_DEFAULTS = {
@@ -140,7 +141,7 @@ class DisplayOutputPass extends OutputPass {
 export function createPost(renderer, opts = {}) {
   const P = { ...POST_DEFAULTS, ...opts };
   const quality = P.quality === 'low' ? 'low' : 'high';
-  let composer = null, drawPass = null, bloom = null, output = null, enabled = false, mode = 'day';
+  let composer = null, drawPass = null, godraysPass = null, bloom = null, output = null, enabled = false, mode = 'day';
   let size = { w: 0, h: 0 };
 
   const isFn = (o, k) => !!o && typeof o[k] === 'function';
@@ -149,6 +150,40 @@ export function createPost(renderer, opts = {}) {
   // only build the chain where the colour-buffer-float extension is there
   const ext = renderer && renderer.extensions;
   const floatOK = !ext || !isFn(ext, 'has') || ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float');
+
+  // godrays need the scene depth: if blitting the MSAA depth fails, rebuild the scene targets without MSAA + a depth texture
+  function fallbackToDirectDepth() {
+    if (!composer || !godraysPass) return;
+    try {
+      const w = composer.renderTarget2.width, h = composer.renderTarget2.height;
+      const dtex = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      dtex.format = THREE.DepthFormat;
+      dtex.minFilter = THREE.NearestFilter;
+      dtex.magFilter = THREE.NearestFilter;
+      const mkRT = (withDepth) => {
+        const t = new THREE.WebGLRenderTarget(w, h, {
+          type: THREE.HalfFloatType, samples: 0, depthBuffer: true, stencilBuffer: false,
+          ...(withDepth ? { depthTexture: dtex } : {}),
+        });
+        t.texture.colorSpace = THREE.LinearSRGBColorSpace;
+        return t;
+      };
+      composer.renderTarget1.dispose();
+      composer.renderTarget2.depthTexture?.dispose();
+      composer.renderTarget2.dispose();
+      const rt1 = mkRT(false), rt2 = mkRT(true);
+      rt1.texture.name = 'post.spare';
+      rt2.texture.name = 'post.scene';
+      composer.renderTarget1 = rt1;
+      composer.renderTarget2 = rt2;
+      composer.writeBuffer = rt1;
+      composer.readBuffer = rt2;
+      godraysPass.blitFailed = false;
+    } catch (e) {
+      if (typeof console !== 'undefined') console.warn('post: godrays direct depth fallback failed', e && e.message);
+      if (godraysPass) godraysPass.enabled = false;
+    }
+  }
 
   if (quality !== 'low' && P.enabled !== false && floatOK && renderer && isFn(renderer, 'getContext') && isFn(renderer, 'getSize')) {
     try {
@@ -161,16 +196,28 @@ export function createPost(renderer, opts = {}) {
       // the scene is drawn into the composer's read buffer (renderTarget2, a clone); with no swapping
       // passes it stays that one, and renderTarget1 is never bound (no GPU memory)
       composer.renderTarget2.texture.colorSpace = THREE.LinearSRGBColorSpace;
+      composer.renderTarget1.texture.colorSpace = THREE.LinearSRGBColorSpace;
       composer.renderTarget2.texture.name = 'post.scene';
       composer.renderTarget1.texture.name = 'post.spare';
       drawPass = new DrawScenePass();
+      composer.addPass(drawPass);
+      const GR = LOOK.godrays || {};
+      if (webgl2 && GR.on !== false) {
+        try {
+          godraysPass = new GodraysPass({ ...GR, onDepthBlitFail: fallbackToDirectDepth });
+          godraysPass.enabled = true;
+          composer.addPass(godraysPass);
+        } catch (ge) {
+          if (typeof console !== 'undefined') console.warn('post: godrays unavailable', ge && ge.message);
+          godraysPass = null;
+        }
+      }
       bloom = new UnrealBloomPass(new THREE.Vector2(v.x, v.y), P.strength, P.radius, P.threshold);
       if (bloom.highPassUniforms && bloom.highPassUniforms.smoothWidth) bloom.highPassUniforms.smoothWidth.value = P.knee;
       const setBloomSize = bloom.setSize.bind(bloom);
       bloom.setSize = (w, h) => setBloomSize(Math.max(1, Math.round(w * P.bloomScale)), Math.max(1, Math.round(h * P.bloomScale)));
       output = new DisplayOutputPass();
-      output.needsSwap = false;   // it draws to the screen: keep one scene target (the second is never allocated)
-      composer.addPass(drawPass);
+      output.needsSwap = false;   // it draws to the screen
       composer.addPass(bloom);
       composer.addPass(output);
       composer.setSize(v.x, v.y);   // CSS px × the composer's pixel ratio (the constructor took drawing-buffer px)
@@ -183,10 +230,11 @@ export function createPost(renderer, opts = {}) {
   }
 
   function disposeChain() {
+    try { if (godraysPass) godraysPass.dispose(); } catch (e) { /* ignore */ }
     try { if (bloom) bloom.dispose(); } catch (e) { /* ignore */ }
     try { if (output) output.dispose(); } catch (e) { /* ignore */ }
     try { if (composer) { composer.renderTarget1.dispose(); composer.renderTarget2.dispose(); if (composer.copyPass && composer.copyPass.material) composer.copyPass.material.dispose(); } } catch (e) { /* ignore */ }
-    composer = null; drawPass = null; bloom = null; output = null; enabled = false;
+    composer = null; drawPass = null; godraysPass = null; bloom = null; output = null; enabled = false;
   }
 
   function direct(drawScene) {
@@ -221,6 +269,10 @@ export function createPost(renderer, opts = {}) {
   function setMode(m) {
     mode = m === 'night' ? 'night' : 'day';
     if (output && isFn(output, 'setGrade')) output.setGrade(mode);   // look pass 10
+    if (godraysPass && mode === 'night') {   // by day firewatchAtmosphere.js drives the godrays from the palette + FX panel
+      const GR = LOOK.godrays || {};
+      godraysPass.setParams({ color: GR.nightColor ?? 0x6c92cc, density: GR.nightDensity ?? 0.006, maxDensity: GR.nightMaxDensity ?? 0.16 });
+    }
     if (bloom) {
       const n = mode === 'night';
       bloom.strength = n ? P.nightStrength : P.strength;
@@ -232,6 +284,12 @@ export function createPost(renderer, opts = {}) {
 
   function dispose() { disposeChain(); }
 
+  // ---- Environment FX: volumetric godrays control (driven per frame by app.js + firewatchAtmosphere.js) ----
+  function setGodraysLight(light, camera) { if (godraysPass) godraysPass.setLight(light, camera); }
+  function setGodraysSun(sunDir) { if (godraysPass) godraysPass.setSunDir(sunDir); }
+  function setGodraysEnabled(on) { if (godraysPass) godraysPass.enabled = !!on; }
+  function setGodraysParams(p) { if (godraysPass) godraysPass.setParams(p); }
+
   return {
     get enabled() { return enabled; },
     set enabled(v) { enabled = !!v && !!composer; },
@@ -239,6 +297,9 @@ export function createPost(renderer, opts = {}) {
     get size() { return size; },
     bloom: bloom || null,
     get composer() { return composer; },   // firewatch prototype: grade/shaft pass hook
+    get godrays() { return godraysPass; },
+    get godraysOn() { return !!(enabled && godraysPass && godraysPass.enabled && !godraysPass.blitFailed); },
+    setGodraysLight, setGodraysSun, setGodraysEnabled, setGodraysParams,
     setSize, render, setMode, dispose,
   };
 }
@@ -248,24 +309,28 @@ export function createPost(renderer, opts = {}) {
 // uniforms: the palette's shared uniform objects (palette.js PU) plus per-frame sun position / time.
 export function createGradePass(PU, PALETTE_GLSL, samples = 40) {
   const mat = new THREE.ShaderMaterial({
-    uniforms: Object.assign({ tDiffuse: { value: null }, uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uSunOn: { value: 1 }, uAspect: { value: 1 }, uTime: { value: 0 } }, PU),
+    uniforms: Object.assign({ tDiffuse: { value: null }, uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uSunOn: { value: 1 }, uAspect: { value: 1 }, uTime: { value: 0 }, uLegacyShafts: { value: 1 } }, PU),
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
     fragmentShader: PALETTE_GLSL + /* glsl */`
-uniform sampler2D tDiffuse; uniform vec2 uSunUV; uniform float uSunOn, uAspect, uTime; varying vec2 vUv;
+uniform sampler2D tDiffuse; uniform vec2 uSunUV; uniform float uSunOn, uAspect, uTime, uLegacyShafts; varying vec2 vUv;
 void main(){
   vec3 c = texture2D(tDiffuse, vUv).rgb;
   // radial god rays: bright sky/sun pixels smeared toward the sun; tree silhouettes occlude naturally
+  // (off = 0 once ShaftsPass is in the chain: it draws the stylized shafts instead)
   vec2 dlt = (vUv - uSunUV) / float(${samples}) * 0.9;
   vec2 uv = vUv; float w = 1.0, acc = 0.0;
-  for (int i = 0; i < ${samples}; i++) {
+  if (uLegacyShafts > 0.0) for (int i = 0; i < ${samples}; i++) {
     uv -= dlt;
     vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
-    acc += smoothstep(0.5, 1.0, dot(s, vec3(0.3, 0.55, 0.15))) * w;
-    w *= 0.955;
+    acc += smoothstep(0.22, 0.75, dot(s, vec3(0.3, 0.55, 0.15))) * w;
+    w *= 0.965;
   }
   acc /= float(${samples});
   vec2 dd = (vUv - uSunUV) * vec2(uAspect, 1.0);
-  c += uP_shaftColor * acc * uP_shaftStrength * uSunOn * (1.0 - smoothstep(0.2, 1.1, length(dd)));
+  float sd = length(dd);
+  c += uP_shaftColor * acc * uLegacyShafts * uP_shaftStrength * 1.3 * uSunOn * (1.0 - smoothstep(0.15, 1.25, sd));
+  // soft atmospheric sun halo (Firewatch-style glow wrapping the silhouettes)
+  c += uP_shaftColor * uP_shaftStrength * uSunOn * (0.3 * exp(-sd * 6.0) + 0.03 * exp(-sd * 2.0));
   // lift / gamma / gain
   c = c * uP_gradeGain + uP_gradeLift * (1.0 - c);
   c = pow(max(c, 0.0), vec3(1.0 / max(uP_gamma, 0.01)));
@@ -281,6 +346,117 @@ void main(){
 }`,
   });
   return new ShaderPass(mat);   // ShaderMaterial in -> uniforms shared by reference
+}
+
+// ---- stylized screen-space sun shafts (Firewatch hard-edged beams), inserted before the grade pass ----
+// 1. half-res occlusion mask: the sky dome drawn with its own shader (sun bright, clouds darker), then the whole
+//    scene over it in flat black from the far camera (layer FAR) and the near camera, as in app.js's drawScene.
+// 2. radial blur of that mask toward the sun (+ a sun disk that ignores occlusion, so rays still leak over a ridge).
+// 3. full-res composite: narrow smoothstep (hard edges) × angular banding (separate beams), pow(1-d,2) length cap,
+//    warm additive with the gaps darkened, plus a vertical glint band on bright water under the sun.
+// Per frame the owner sets .camera and uniforms uSunUV / uSunOn / uAspect / uTime (firewatchAtmosphere.js).
+export const SHAFTS_DEFAULTS = {
+  samples: 56, decay: 0.96, density: 0.9, weight: 0.35, exposure: 0.6,
+  edge: [0.35, 0.45], bandEdge: [0.35, 0.45], bandFreq: 18, length: 1.15, gapDark: 0.3, strength: 0.5, glint: 0.6,
+};
+const FS_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }';
+export class ShaftsPass extends Pass {
+  constructor({ scene, sky, PU, PALETTE_GLSL, farLayer = 1, farNear = 280, farFar = 90000, ...o } = {}) {
+    super();
+    const S = this.params = { ...SHAFTS_DEFAULTS, ...o };
+    this.scene = scene; this.sky = sky; this.camera = null;
+    this.farCam = new THREE.PerspectiveCamera(50, 1, farNear, farFar); this.farCam.layers.set(farLayer);
+    const rt = () => new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+    this.maskRT = rt(); this.raysRT = rt(); this.raysRT.depthBuffer = false;
+    this.black = new THREE.MeshBasicMaterial({ color: 0x000000, fog: false, side: THREE.DoubleSide });
+    this._cc = new THREE.Color();
+    this.uniforms = {
+      uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uSunOn: { value: 1 }, uAspect: { value: 1 }, uTime: { value: 0 },
+      uDecay: { value: S.decay }, uDensity: { value: S.density }, uWeight: { value: S.weight }, uExposure: { value: S.exposure },
+      uEdge: { value: new THREE.Vector2(...S.edge) }, uBandEdge: { value: new THREE.Vector2(...S.bandEdge) }, uBandFreq: { value: S.bandFreq },
+      uLength: { value: S.length }, uGapDark: { value: S.gapDark }, uStrength: { value: S.strength }, uGlint: { value: S.glint },
+    };
+    const U = this.uniforms;
+    this.blurMat = new THREE.ShaderMaterial({
+      uniforms: Object.assign({ tMask: { value: this.maskRT.texture } }, U), vertexShader: FS_VS, depthTest: false, depthWrite: false,
+      fragmentShader: /* glsl */`
+uniform sampler2D tMask; uniform vec2 uSunUV; uniform float uAspect, uDecay, uDensity, uWeight, uExposure; varying vec2 vUv;
+float occ(vec2 uv){
+  float l = dot(texture2D(tMask, clamp(uv, 0.001, 0.999)).rgb, vec3(0.3, 0.55, 0.15));
+  float d = length((uv - uSunUV) * vec2(uAspect, 1.0));
+  return max(smoothstep(0.22, 0.75, l), 0.8 * (1.0 - smoothstep(0.012, 0.03, d)));   // sky / clouds + sun disk
+}
+void main(){
+  vec2 dlt = (vUv - uSunUV) * uDensity / float(${S.samples});
+  vec2 uv = vUv; float il = 1.0, acc = 0.0, tot = 0.0;
+  for (int i = 0; i < ${S.samples}; i++) { uv -= dlt; acc += occ(uv) * il; tot += il; il *= uDecay; }
+  gl_FragColor = vec4(acc / tot * uWeight * uExposure * 3.0, 0.0, 0.0, 1.0);   // 0..~0.63 at the defaults
+}` });
+    this.compMat = new THREE.ShaderMaterial({
+      uniforms: Object.assign({ tDiffuse: { value: null }, tRays: { value: this.raysRT.texture }, tMask: { value: this.maskRT.texture } }, U, PU),
+      vertexShader: FS_VS, depthTest: false, depthWrite: false,
+      fragmentShader: PALETTE_GLSL + /* glsl */`
+uniform sampler2D tDiffuse, tRays, tMask; uniform vec2 uSunUV, uEdge, uBandEdge;
+uniform float uSunOn, uAspect, uTime, uBandFreq, uLength, uGapDark, uStrength, uGlint; varying vec2 vUv;
+float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+void main(){
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  float k = uSunOn * uP_shaftStrength * uStrength;
+  if (k <= 0.0) { gl_FragColor = vec4(c, 1.0); return; }
+  vec2 dd = (vUv - uSunUV) * vec2(uAspect, 1.0);
+  float dist = length(dd);
+  vec2 dir = dd / max(dist, 1e-4);
+  float band = smoothstep(uBandEdge.x, uBandEdge.y, 0.5 + 0.5 * (2.0 * vn(dir * uBandFreq + uTime * 0.02) - 1.0));   // seamless around the sun
+  float rays = smoothstep(uEdge.x, uEdge.y, texture2D(tRays, vUv).r);
+  float len = pow(max(1.0 - dist / uLength, 0.0), 2.0);
+  float sky = smoothstep(0.05, 0.2, dot(texture2D(tMask, vUv).rgb, vec3(0.3, 0.55, 0.15)));
+  float field = rays * len * (1.0 - sky) * smoothstep(0.0, 0.08, dist);   // only over silhouettes; no pinwheel at the sun
+  c *= 1.0 - uGapDark * field * (1.0 - band) * k;                       // darker air between beams
+  c += uP_shaftColor * field * band * k * 0.55;                         // warm hard-edged beams
+  // water: vertical glint band under the sun on bright, non-sky pixels
+  float gx = (vUv.x - uSunUV.x) * uAspect;
+  float under = (1.0 - smoothstep(-0.01, 0.0, vUv.y - uSunUV.y)) * exp(-gx * gx * 160.0);
+  float hi = smoothstep(0.35, 1.2, dot(c, vec3(0.2126, 0.7152, 0.0722)));
+  c += uP_shaftColor * under * hi * (1.0 - sky) * (0.4 + 0.6 * band) * uGlint * k;
+  gl_FragColor = vec4(c, 1.0);
+}` });
+    this.quad = new FullScreenQuad(this.blurMat);
+  }
+  setSize(w, h) { const hw = Math.max(2, w >> 1), hh = Math.max(2, h >> 1); this.maskRT.setSize(hw, hh); this.raysRT.setSize(hw, hh); }
+  drawMask(renderer) {
+    const sc = this.scene, cam = this.camera, fc = this.farCam, sm = renderer.shadowMap;
+    fc.position.copy(cam.position); fc.quaternion.copy(cam.quaternion);
+    if (fc.fov !== cam.fov || fc.aspect !== cam.aspect) { fc.fov = cam.fov; fc.aspect = cam.aspect; fc.updateProjectionMatrix(); }
+    fc.updateMatrixWorld();
+    renderer.getClearColor(this._cc); const ca = renderer.getClearAlpha();
+    const bg = sc.background, ov = sc.overrideMaterial, au = sm.autoUpdate, nu = sm.needsUpdate, skyOn = this.sky ? this.sky.visible : false;
+    sm.autoUpdate = false; sm.needsUpdate = false;
+    renderer.setRenderTarget(this.maskRT); renderer.setClearColor(0x000000, 1); renderer.clear(true, true, true);
+    try {
+      if (this.sky && skyOn) renderer.render(this.sky, fc);   // sky + clouds with their own shader (depthWrite off)
+      sc.background = null; sc.overrideMaterial = this.black; if (this.sky) this.sky.visible = false;
+      renderer.render(sc, fc); renderer.clearDepth(); renderer.render(sc, cam);
+    } finally {
+      sc.background = bg; sc.overrideMaterial = ov; if (this.sky) this.sky.visible = skyOn;
+      sm.autoUpdate = au; sm.needsUpdate = nu; renderer.setClearColor(this._cc, ca);
+    }
+  }
+  render(renderer, writeBuffer, readBuffer) {
+    if (!this.camera || !this.scene || this.uniforms.uSunOn.value <= 0) {   // sun off screen: plain copy
+      this.compMat.uniforms.tDiffuse.value = readBuffer.texture; this.uniforms.uSunOn.value = 0;
+    } else {
+      this.drawMask(renderer);
+      this.quad.material = this.blurMat; renderer.setRenderTarget(this.raysRT); this.quad.render(renderer);
+      this.compMat.uniforms.tDiffuse.value = readBuffer.texture;
+    }
+    this.quad.material = this.compMat;
+    renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    if (this.clear && !this.renderToScreen) renderer.clear();
+    this.quad.render(renderer);
+  }
+  dispose() { this.maskRT.dispose(); this.raysRT.dispose(); this.black.dispose(); this.blurMat.dispose(); this.compMat.dispose(); this.quad.dispose(); }
 }
 
 // optional per-preset .cube LUT (LUTPass, intensity = palette lutAmount); resolves null on any failure

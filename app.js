@@ -328,7 +328,13 @@ export function start(opts = {}) {
       env.setHorizon(env.horizonFromHeights((x, z) => (t.isWater(x + sh.x, z + sh.z) ? 0 : t.heightAt(x + sh.x, z + sh.z)), ctr.x, ctr.z), { skyHasTerrain: true });
     });
   });
-  const ready = Promise.all([atmReady, terrainReady, landmarksReady, courseReady, shadowsReady, postReady]).then(() => true);
+  const ready = Promise.all([atmReady, terrainReady, landmarksReady, courseReady, shadowsReady, postReady]).then(() => {
+    // Environment FX: the volumetric godrays raymarch the shoreline shadow cascade
+    if (post && isFn(post, 'setGodraysLight') && shadowRig && shadowRig.wide && shadowRig.wide.light) {
+      safe('post.setGodraysLight', () => post.setGodraysLight(shadowRig.wide.light, camera));
+    }
+    return true;
+  });
 
   // ---- drop-in assets (assetLoader.js): HDRI environments and .glb models listed in assets/manifest.json.
   // Each falls back to the procedural sky / mesh it would replace; with no manifest entries nothing is touched.
@@ -1054,6 +1060,10 @@ export function start(opts = {}) {
     farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion);
     if (farCam.fov !== camera.fov) { farCam.fov = camera.fov; farCam.updateProjectionMatrix(); }
     farCam.updateMatrixWorld();
+    if (post && post.godraysOn && isFn(post, 'setGodraysSun')) {
+      const sd = env.moonDir && env.moonDir.isVector3 ? env.moonDir : atm && mode === 'day' ? atm.sunDir : null;
+      if (sd) post.setGodraysSun(sd);
+    }
     renderer.setRenderTarget(null);
     if (post && post.enabled !== false) {
       try { post.render(drawScene); }

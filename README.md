@@ -11,7 +11,11 @@ loads it in an iframe only when the visitor clicks Launch.
 
 Firewatch style pass (Dec 2026): a world pass over the sim with four
 palette presets (morning, midday, golden, dusk), a gradient skydome,
-stylised fog, and matte material unification. It is on by default
+stylised fog, and matte material unification. Volumetric god rays
+(`godrays.js`, a screen-space shaft pass off the sun) and stylised 3D
+clouds (`clouds.js`, flat-shaded lobe clusters in three layers) were
+added in the newest update; clouds crossing the sun break the shafts.
+It is on by default
 (`?fw=0` turns it off, `?tod=0..3` picks the start time of day). The
 lakebed and the night port are carried over from the live version. The
 building footprints and trees are now real data baked from lidar/OSM, not
@@ -45,9 +49,10 @@ One module per file, each doing one job:
   and sky lighting. `waterOptics.js` holds the water colour presets
   (day and night).
 - `look.js` holds the look tunables. `atmosphere.js` is the sky.
-- `firewatchAtmosphere.js`, `palette.js`, `sky.js`, and `fog.js` are
-  the Firewatch world pass: palette presets, skydome, fog, and the
-  water hookup. `models/` holds the procedural models (seagrass) as
+- `firewatchAtmosphere.js`, `palette.js`, `sky.js`, `fog.js`,
+  `godrays.js`, and `clouds.js` are the Firewatch world pass:
+  palette presets, skydome, fog, the water hookup, god rays, and
+  clouds. `models/` holds the procedural models (seagrass) as
   source; it is not deployed to the site.
 - `assets/` holds the lake data: the DEM images (`cda-near.png`,
   `cda-mid.png`, `cda-far.png`), the building footprints

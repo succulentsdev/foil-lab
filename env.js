@@ -1603,14 +1603,17 @@ void main() {
         float lead2 = 0.4 * exp(-pow((dSw - e2) / 0.8, 2.0));
         float amt = clamp(lead + film + lead2, 0.0, 1.0);
         float lacy = mix(foamPattern(vWorld.xz * 0.7, uTime * 0.6), 0.55, smoothstep(0.03, 0.25, foot));
-        shoreFoam = beach * smoothstep(0.0, 0.6, amt) * mix(0.75, 1.0, lacy);
+        shoreFoam = beach * smoothstep(0.0, 0.3, amt) * smoothstep(0.85 - 0.6 * amt, 1.05 - 0.4 * amt, lacy + 0.35 * amt);
         shoreFoam *= (1.0 - smoothstep(400.0, 1100.0, dist)) * SHORE_FOAM_K;   // look 15: 90 % less surf ribbon
         { // look 26: lacy cellular foam where the water is under SH_LACE_D deep: two drifting Worley webs gated by fBM,
           // high contrast, breaking into bubbles and islands as it runs up the wet tan sand (averaged out far away)
           float shM = 1.0 - smoothstep(0.35 * SH_LACE_D, SH_LACE_D, mix(baDepth(dSw * rockyMul), dwDepth, step(0.001, dwK) * dwK));
           vec2 fp = vWorld.xz + 0.35 * warp;
+          float w1 = laceW(fp * 1.25 + vec2(0.21, -0.13) * uTime, uTime * 0.45, 0.2);
+          float w2 = laceW(ROT2 * fp * 2.9 - vec2(0.17, 0.11) * uTime, uTime * 0.7, 0.16);
           float fbm = gn01(fp * 0.55 + uTime * 0.03) * 0.6 + gn01(ROT1 * fp * 1.9 - uTime * 0.05) * 0.4;
-          float lf = shM * smoothstep(0.05, 0.6, amt + 0.4 * shM) * mix(0.7, 1.0, fbm);   // smooth falloff: no Worley threshold speckle
+          float web = max(w1, 0.75 * w2) * smoothstep(0.3, 0.65, fbm + 0.45 * amt);
+          float lf = smoothstep(0.4, 0.62, web + 0.25 * lead) * shM * smoothstep(0.05, 0.45, amt + 0.4 * shM);
           lf = mix(lf, 0.35 * shM * amt, smoothstep(0.04, 0.25, foot));
           shoreFoam = max(shoreFoam, beach * lf * SH_LACE * (1.0 - smoothstep(300.0, 900.0, dist)));
           shoreFoam *= mix(0.75, 1.25, windFactor());   // look 27: shore lapping foam independent of the crest threshold
@@ -1621,7 +1624,8 @@ void main() {
             if (swF > 0.001) {
               float sf = gn01(fp * 0.5) * 0.65 + gn01(ROT1 * fp * 1.1 + 3.3) * 0.35;
               float band = smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(wdS * 10.0 - uTime * 2.2 + sf * 4.0));
-              float sw = band * mix(0.75, 1.0, sf) * swF * SWASH_K * (1.0 - smoothstep(150.0, 500.0, dist));
+              float sweb = laceW(fp * 1.6 - vec2(0.12, 0.09) * uTime, uTime * 0.6, 0.24);
+              float sw = smoothstep(0.35, 0.6, sweb * band + 0.25 * band) * swF * SWASH_K * (1.0 - smoothstep(150.0, 500.0, dist));
               shoreFoam = max(shoreFoam, beach * sw);
             }
           }
@@ -3463,6 +3467,7 @@ export function createEnvironment(renderer, scene, opts = {}) {
     st.day = day;
     const L = day ? LOOKS.day : LOOKS.night;
     setPal(L);
+
     // night water: the near-body (depthWater) optics switch to the moonlit values (LOOK.depthWater.night), so the
     // near and far bodies agree at night. The far-body optics mix by uDay in the shader (woScatter / woBody).
     {
@@ -3472,8 +3477,7 @@ export function createEnvironment(renderer, scene, opts = {}) {
       tintN(waterU.uShallowTint, DN.shallowTint ?? D.shallowTint ?? 0x2ec4b6);
       tintN(waterU.uMidTealColor, DN.midTeal ?? D.midTeal ?? 0x0c8c8e);
       waterU.uDeepEdgeColor.value.set(DN.deepEdge ?? D.deepEdge ?? 0x03243b);
-    }
-    U.uDay.value = day;
+    }    U.uDay.value = day;
     U.uHaloR.value = L.haloR;
     skyMat.uniforms.uMoonR.value = envSkyMat.uniforms.uMoonR.value = L.discR;
     envSkyMat.uniforms.uMoonBoost.value = opts.envMoonBoost ?? L.bakeBoost;

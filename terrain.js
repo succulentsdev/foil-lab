@@ -1464,15 +1464,6 @@ export function createTerrain(scene, opts = {}) {
     const a00 = sfData[i * 4 + 3], a10 = sfData[(i + 1) * 4 + 3], a01 = sfData[(i + SF.res) * 4 + 3], a11 = sfData[(i + SF.res + 1) * 4 + 3];
     return ((a00 * (1 - tx) + a10 * tx) * (1 - tz) + (a01 * (1 - tx) + a11 * tx) * tz) / 255;
   }
-  // (refractiveWater.js) — a hard line where the shallow water turns deep blue in a single pixel. This coarse
-  // mesh (farSize square at farSpacing, 'high' only like the inner bed) covers the lake out to the far shores.
-  // Its inner edge lies exactly on the field boundary (farSpacing divides the field size), where it meets the
-  // inner mesh. Adapted for Grant's look 39 bathymetry: the depth here is bathyDepth(d, x, z) — the exact
-  // function his inner bed uses (curve + undulate + lowNoise + wander/humps) — so the two meshes agree exactly
-  // at shared boundary vertices and there is no step. The 64 m grid aliases his fine noise terms offshore,
-  // but at 22 m depth the bed colour is saturated, so that lumpiness is invisible through the water.
-  // The one overlapping row inside the field is sunk 0.3 m so the inner mesh wins there: no gap, no z-fight,
-  // no visible step (the overlap is in deep water).
   function buildFarBed() {
     const B = LOOK.lakebed && LOOK.lakebed.bathy;
     if (!B || B.on === false || opts.quality === 'low') return;
@@ -1800,7 +1791,7 @@ export function createTerrain(scene, opts = {}) {
       let variant = near ? (inTown && rand() < 0.7 ? 2 : 1 + (rand() < 0.5 ? 0 : 1)) : 0;
       if (cd < Q.treeHero) variant = 3 + (hash2(Math.floor(x * 7.1), Math.floor(z * 6.3)) < 0.5 ? 0 : 1);   // no rand(): the layout stays
       // varied heights (real size): young trees to old emergents
-      const hT = hFix > 0 ? hFix : (pond ? 16 + 26 * Math.pow(rand(), 0.8) : 13 + 25 * Math.pow(rand(), 0.85)) * LOOK.forest.tall;   // look 14: taller
+      const hT = hFix > 0 ? hFix * LOOK.forest.tall : (pond ? 16 + 26 * Math.pow(rand(), 0.8) : 13 + 25 * Math.pow(rand(), 0.85)) * LOOK.forest.tall;   // look 14: taller
       const wid = (pond ? 1.0 : 1.05) * LOOK.forest.slim * (0.85 + 0.3 * rand()) * (inTown ? 1.3 : 1) * (1 + 0.25 * tubT) * Q.treeWide;   // open-grown town trees: wider crowns
       e.set((rand() - 0.5) * 2 * LOOK.forest.leanJitter, rand() * Math.PI * 2, (rand() - 0.5) * 2 * LOOK.forest.leanJitter, 'YXZ');   // look pass 08: ±leanJitter
       q.setFromEuler(e);

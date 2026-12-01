@@ -11,7 +11,9 @@ import * as THREE from 'three';
 import { P, PU, PALETTE_GLSL, PRESETS, PRESET_ORDER, setTimeOfDay } from './palette.js';
 import { FOG_GLSL, installFogChunks, attachFog } from './fog.js';
 import { makeSky } from './sky.js';
+import { makeClouds } from './clouds.js';
 
+const SHAFTS_ON = typeof location !== 'undefined' && /[?&]shafts=1\b/.test(location.search);   // ShaftsPass off until restyled (?shafts=1 to test)
 const ON = typeof location === 'undefined' || !/[?&]fw=0\b/.test(location.search);
 if (ON) installFogChunks();
 
@@ -67,9 +69,7 @@ function flattenTerrain(mat, kind) {
     vec3 pal = mix(uP_treeBase, uP_treeMid, smoothstep(0.05, 0.6, tH));
     pal = mix(pal, uP_treeTip, smoothstep(0.55, 1.0, tH) * 0.8);
     pal *= mix(0.55, 1.05, smoothstep(0.25, 0.9, wrap));
-    pal = mix(pal, mix(pal, uP_shadowTint, 0.45), 1.0 - smoothstep(0.3, 0.6, wrap));
-    // warm sun highlight on the crowns facing the sun
-    pal += uP_sunColor * pal * smoothstep(0.2, 0.8, ndl) * smoothstep(0.5, 1.0, tH) * 0.25;
+    pal = mix(pal, mix(pal, uP_shadowTint, 0.25), 1.0 - smoothstep(0.3, 0.6, wrap));
     // warm rim toward the sun on the crowns
     vec3 vd = normalize(cameraPosition - vTerWorld);
     float rim = pow(1.0 - max(dot(fwN, vd), 0.0), 3.0) * max(dot(-vd, uFwSunDir), 0.0);
@@ -78,16 +78,13 @@ function flattenTerrain(mat, kind) {
     else if (kind === 'ground') pal = `
     float lum = dot(fwAlb, vec3(0.2126, 0.7152, 0.0722));
     float sand = smoothstep(0.08, 0.18, lum) * smoothstep(0.0, 0.04, fwAlb.r - fwAlb.b) * (1.0 - smoothstep(6.0, 15.0, vTerWorld.y));
-    // shore band just above the waterline: always sand, never cliff (kills the dark vertical wall at the land edge)
-    float shoreB = 1.0 - smoothstep(1.5, 5.0, vTerWorld.y);
-    float cliff = smoothstep(0.42, 0.7, vTerSlope) * (1.0 - shoreB);
-    sand = max(sand, shoreB);
+    float cliff = smoothstep(0.42, 0.7, vTerSlope);
     float grass = smoothstep(0.0, 0.03, fwAlb.g - max(fwAlb.r, fwAlb.b)) * (1.0 - smoothstep(250.0, 600.0, vTerWorld.y));
     vec3 pal = mix(uP_ground, uP_grass, grass);
     pal = mix(pal, uP_cliff, cliff);
-    pal = mix(pal, uP_beach * mix(1.0, 1.08, lit) + uP_sunColor * 0.08 * lit, sand * (1.0 - cliff));
-    pal *= mix(mix(0.62, 0.85, shoreB), 1.0, lit);
-    pal = mix(pal, pal * uP_shadowTint * 3.0, (1.0 - lit) * uP_shadowTintAmt * 0.6);
+    pal = mix(pal, uP_beach, sand * (1.0 - cliff));
+    pal *= mix(0.62, 1.0, lit);
+    pal = mix(pal, pal * uP_shadowTint * 3.0, (1.0 - lit) * uP_shadowTintAmt * 0.35);
     c = mix(c, pal, uP_groundFlat);`;
     sh.fragmentShader = 'vec3 fwAlb;\n' + FOG_GLSL + fs
       .replace('#include <lights_fragment_begin>', 'fwAlb = diffuseColor.rgb;\n#include <lights_fragment_begin>')
@@ -126,15 +123,14 @@ function flattenWater(mat) {
     vec3 c = gl_FragColor.rgb / fwA;
     float d = length(vWorld - cameraPosition);
     vec3 base = mix(uP_waterNear, uP_waterFar, smoothstep(15.0, 600.0, d));
+    // sky horizon in the far water + a warm sun path
+    base = mix(base, uP_skyHorizon * 0.8, smoothstep(300.0, 2500.0, d) * 0.4);
     vec3 vd = normalize(vWorld - cameraPosition);
     float sp = pow(max(dot(normalize(vec3(vd.x, 0.0, vd.z)), normalize(vec3(uFwSunDir.x, 0.0, uFwSunDir.z))), 0.0), 40.0);
     base += uP_sunGlow * sp * 0.25 * (1.0 - smoothstep(0.1, 0.5, uFwSunDir.y));
     float l = dot(c, vec3(0.299, 0.587, 0.114));
     vec3 flatC = mix(base * (1.0 + (l - 0.3) * 0.3), c, smoothstep(0.7, 0.95, l));
     c = mix(c, flatC, uP_waterFlat);
-    // Fresnel toward the palette horizon (flat-water normal): grazing / far water mirrors the sky
-    float fwF = pow(1.0 - clamp(-vd.y, 0.0, 1.0), 4.0);
-    c = mix(c, uP_skyHorizon * 0.92, fwF * 0.85);
     gl_FragColor.rgb = fwFog(c, vWorld) * fwA;
   }
 }
@@ -170,21 +166,24 @@ async function makeGUI() {
 }
 
 export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null } = {}) {
-  if (!ON) return { update() {}, enabled: false, water: 'classic', setWater() {} };   // fw off: the water is already classic
+  if (!ON) return { update() {}, enabled: false, water: 'classic', setWater() {} };
   if (typeof document !== 'undefined') { const b = document.getElementById('fl-test-toggle'); if (b) b.style.display = 'none'; }
   const sky = makeSky();
   sky.layers.set(FAR_LAYER);
   scene.add(sky);
+  const clouds = makeClouds();
+  clouds.group.traverse((o) => o.layers.set(FAR_LAYER));
+  scene.add(clouds.group);
   makeGUI().catch((e) => console.warn('fw: gui unavailable', e));
 
   const excluded = new Set();
   if (exclude) exclude.traverse((o) => excluded.add(o));
-  let sweepAt = 0, gradePass = null, gradeTried = false, lutPass = null, lutUrl = '', comp = null;
+  let sweepAt = 0, shaftsPass = null, gradePass = null, gradeTried = false, lutPass = null, lutUrl = '', comp = null;
   const tmpV = new THREE.Vector3();
 
   function sweep() {
     scene.traverse((o) => {
-      if (!o.isMesh || excluded.has(o) || o === sky) return;
+      if (!o.isMesh || excluded.has(o) || o === sky || o.name === 'fw.cloud') return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of ms) {
         if (!m) continue;
@@ -212,6 +211,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
   function update({ camera, atm, terrain, post, mode = 'day' } = {}) {
     const day = mode === 'day';
     sky.visible = day;
+    clouds.update(performance.now() * 0.001, day);
     if (!day) return;
     if (renderer.toneMapping !== THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = P.n.exposure;
@@ -248,28 +248,46 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
       b.strength = P.n.bloomStrength; b.radius = 0.8;
       if (b.highPassUniforms && b.highPassUniforms.luminosityThreshold) b.highPassUniforms.luminosityThreshold.value = P.n.bloomThreshold;
     }
+    // volumetric godrays take the palette's shaft tint; strength follows shaftStrength (midday 0 keeps a faint floor)
+    if (post && post.godraysOn && typeof post.setGodraysParams === 'function' && P.c.shaftColor) {
+      post.setGodraysParams({ color: P.c.shaftColor, addGain: 0.1 + 0.6 * P.n.shaftStrength });
+    }
     comp = post && post.composer;
     if (comp && !gradeTried) {
       gradeTried = true;
       import('./post.js').then((m) => {
         gradePass = m.createGradePass(PU, PALETTE_GLSL);
         comp.insertPass(gradePass, Math.max(1, comp.passes.length - 1));   // before post.js's output pass
+        if (SHAFTS_ON) try {   // stylized screen-space shafts just before the grade (replaces the grade's own luminance shafts)
+          shaftsPass = new m.ShaftsPass({ scene, sky, PU, PALETTE_GLSL, farLayer: FAR_LAYER });
+          shaftsPass.setSize(comp.renderTarget1.width, comp.renderTarget1.height);
+          comp.insertPass(shaftsPass, comp.passes.indexOf(gradePass));
+          gradePass.uniforms.uLegacyShafts.value = 0;
+        } catch (e) { shaftsPass = null; console.warn('fw: shafts pass unavailable', e); }
       }).catch((e) => console.warn('fw: grade pass unavailable', e));
     }
     syncLUT();
     if (lutPass) lutPass.intensity = P.n.lutAmount;
     if (gradePass) {
-      tmpV.copy(camera.position).addScaledVector(P.sunDir, 1000).project(camera);
+      tmpV.copy(camera.position).addScaledVector(P.sunDir, 1000).project(camera);   // NOTE: 1000 m is past the near cam's 320 m far → z > 1 → uSunOn always 0 (grade halo/shafts never run); 100 m fixes it but changes the look
       const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.6 && Math.abs(tmpV.y) < 1.6;
       gradePass.uniforms.uSunUV.value.set(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5);
       gradePass.uniforms.uSunOn.value = vis ? 1 : 0;
       gradePass.uniforms.uAspect.value = camera.aspect || 1;
       gradePass.uniforms.uTime.value = now * 0.001;
+      if (shaftsPass) {   // fades out as the sun leaves the frame; off behind the camera
+        tmpV.copy(camera.position).addScaledVector(P.sunDir, 100).project(camera);   // own 100 m projection (inside far plane); grade keeps 1000
+        const U = shaftsPass.uniforms, edge = Math.max(Math.abs(tmpV.x), Math.abs(tmpV.y));
+        shaftsPass.camera = camera;
+        U.uSunUV.value.set(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5);
+        U.uSunOn.value = tmpV.z < 1 ? 1 - THREE.MathUtils.smoothstep(edge, 1.0, 1.6) : 0;
+        U.uAspect.value = camera.aspect || 1; U.uTime.value = now * 0.001;
+      }
     }
   }
 
   applyWaterMode();   // ?water=classic starts on the classic body
-  return { update, P, setTimeOfDay, sky, enabled: true,
+  return { update, P, setTimeOfDay, sky, clouds, enabled: true,
     setWater(mode) { if (mode === 'firewatch' || mode === 'classic') { waterMode = mode; applyWaterMode(); } },
     get water() { return waterMode; } };
 }
