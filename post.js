@@ -33,6 +33,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { Pass } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { LOOK } from './look.js';
 
 // look pass 10: bloom from LOOK.bloom (the values below are the pass-5 defaults they replace)
@@ -82,6 +83,10 @@ const GRADE_FS = /* glsl */`
     float l = dot( c, vec3( 0.2126, 0.7152, 0.0722 ) );
     c = mix( vec3( l ), c, uSat );
     c = ( c - 0.5 ) * uContrast + 0.5;   // look 22: mid-grey pivot contrast (LOOK.grade.*.contrast)
+    // look 48: split-tone (LOOK.grade.*.split): luminance-normalised tints, cool shadows / warm highlights; amount 0 = off
+    float sl = clamp( dot( c, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0, 1.0 );
+    c *= mix( vec3( 1.0 ), uSplitLo.rgb, uSplitLo.a * ( 1.0 - smoothstep( 0.05, 0.5, sl ) ) );
+    c *= mix( vec3( 1.0 ), uSplitHi.rgb, uSplitHi.a * smoothstep( 0.45, 0.95, sl ) );
     vec2 vq = ( vUv - 0.5 ) * uVig.y;
     c *= 1.0 - uVig.x * dot( vq, vq ) * 2.0;
     // look pass 11: fine film grain (LOOK.grain), luminance-only, strongest in the mid-tones, new every frame
@@ -101,11 +106,13 @@ class DisplayOutputPass extends OutputPass {
       uGain: { value: new THREE.Vector3(...G.gain) }, uSat: { value: G.saturation }, uContrast: { value: G.contrast ?? 1 },
       uVig: { value: new THREE.Vector2(LOOK.vignette.darkness, LOOK.vignette.offset) },
       uGrain: { value: new THREE.Vector2(LOOK.grain ?? 0, 0) },   // look 11: amplitude, frame seed
+      uSplitLo: { value: new THREE.Vector4() }, uSplitHi: { value: new THREE.Vector4() },   // look 48
     });
+    this.setSplit(G);
     const fs = this.material.fragmentShader, k = fs.indexOf('sRGBTransferOETF( gl_FragColor );'), e = k < 0 ? -1 : fs.indexOf('#endif', k);
     if (e > 0) {
       this.material.fragmentShader = fs.slice(0, e + 6) + '\n' + GRADE_FS + fs.slice(e + 6);
-      this.material.fragmentShader = this.material.fragmentShader.replace('varying vec2 vUv;', 'varying vec2 vUv;\nuniform vec3 uLift, uGamma, uGain;\nuniform float uSat, uContrast;\nuniform vec2 uVig;\nuniform vec2 uGrain;');
+      this.material.fragmentShader = this.material.fragmentShader.replace('varying vec2 vUv;', 'varying vec2 vUv;\nuniform vec3 uLift, uGamma, uGain;\nuniform float uSat, uContrast;\nuniform vec2 uVig;\nuniform vec2 uGrain;\nuniform vec4 uSplitLo, uSplitHi;');
       this.material.needsUpdate = true;
       this.graded = true;
     }
@@ -115,6 +122,12 @@ class DisplayOutputPass extends OutputPass {
     if (!this.uniforms.uLift) return;
     this.uniforms.uLift.value.set(...G.lift); this.uniforms.uGamma.value.set(...G.gamma);
     this.uniforms.uGain.value.set(...G.gain); this.uniforms.uSat.value = G.saturation; this.uniforms.uContrast.value = G.contrast ?? 1;
+    this.setSplit(G);
+  }
+  setSplit(G) {   // look 48: hex tint → rgb / luminance, so the tint shifts hue without changing brightness
+    const S = G.split || {}, c = new THREE.Color();
+    const put = (u, hex, amt) => { c.set(hex ?? 0xffffff); const l = Math.max(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 1e-3); u.value.set(c.r / l, c.g / l, c.b / l, hex == null ? 0 : (amt ?? 0)); };
+    put(this.uniforms.uSplitLo, S.shadows, S.shadowAmt); put(this.uniforms.uSplitHi, S.highlights, S.highlightAmt);
   }
   render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
     if (this.uniforms.uGrain) this.uniforms.uGrain.value.y = (this.uniforms.uGrain.value.y + 1) % 4096;   // look 11
@@ -225,6 +238,56 @@ export function createPost(renderer, opts = {}) {
     get quality() { return quality; },
     get size() { return size; },
     bloom: bloom || null,
+    get composer() { return composer; },   // firewatch prototype: grade/shaft pass hook
     setSize, render, setMode, dispose,
   };
+}
+
+// ---- firewatch grade: sun shafts, lift/gamma/gain, saturation, split-tone, vignette, grain (+ optional .cube LUT) ----
+// Works on the composer's linear display-referred buffer; inserted before the OutputPass by firewatchAtmosphere.js.
+// uniforms: the palette's shared uniform objects (palette.js PU) plus per-frame sun position / time.
+export function createGradePass(PU, PALETTE_GLSL, samples = 40) {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: Object.assign({ tDiffuse: { value: null }, uSunUV: { value: new THREE.Vector2(0.5, 0.5) }, uSunOn: { value: 1 }, uAspect: { value: 1 }, uTime: { value: 0 } }, PU),
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+    fragmentShader: PALETTE_GLSL + /* glsl */`
+uniform sampler2D tDiffuse; uniform vec2 uSunUV; uniform float uSunOn, uAspect, uTime; varying vec2 vUv;
+void main(){
+  vec3 c = texture2D(tDiffuse, vUv).rgb;
+  // radial god rays: bright sky/sun pixels smeared toward the sun; tree silhouettes occlude naturally
+  vec2 dlt = (vUv - uSunUV) / float(${samples}) * 0.9;
+  vec2 uv = vUv; float w = 1.0, acc = 0.0;
+  for (int i = 0; i < ${samples}; i++) {
+    uv -= dlt;
+    vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
+    acc += smoothstep(0.5, 1.0, dot(s, vec3(0.3, 0.55, 0.15))) * w;
+    w *= 0.955;
+  }
+  acc /= float(${samples});
+  vec2 dd = (vUv - uSunUV) * vec2(uAspect, 1.0);
+  c += uP_shaftColor * acc * uP_shaftStrength * uSunOn * (1.0 - smoothstep(0.2, 1.1, length(dd)));
+  // lift / gamma / gain
+  c = c * uP_gradeGain + uP_gradeLift * (1.0 - c);
+  c = pow(max(c, 0.0), vec3(1.0 / max(uP_gamma, 0.01)));
+  // saturation, then split-tone (cool shadows, warm highlights)
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = mix(vec3(l), c, uP_saturation);
+  c = mix(c, c * uP_gradeShadow * 3.0, (1.0 - smoothstep(0.0, 0.25, l)) * uP_gradeAmount);
+  c = mix(c, c * uP_gradeHighlight * 1.1, smoothstep(0.3, 0.9, l) * uP_gradeAmount);
+  vec2 q = vUv - 0.5; c *= 1.0 - uP_vignette * smoothstep(0.25, 0.8, dot(q, q) * 2.0);
+  float gn = fract(sin(dot(floor(gl_FragCoord.xy) + fract(uTime * 7.13) * 97.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  c += gn * uP_grain * (1.0 - 0.5 * clamp(dot(c, vec3(0.3, 0.55, 0.15)), 0.0, 1.0));
+  gl_FragColor = vec4(c, 1.0);
+}`,
+  });
+  return new ShaderPass(mat);   // ShaderMaterial in -> uniforms shared by reference
+}
+
+// optional per-preset .cube LUT (LUTPass, intensity = palette lutAmount); resolves null on any failure
+export async function loadLUTPass(url) {
+  try {
+    const [{ LUTCubeLoader }, { LUTPass }] = await Promise.all([import('three/addons/loaders/LUTCubeLoader.js'), import('three/addons/postprocessing/LUTPass.js')]);
+    const r = await new LUTCubeLoader().loadAsync(url);
+    return new LUTPass({ lut: r.texture3D, intensity: 1 });
+  } catch (e) { console.warn('post: LUT unavailable', url, e); return null; }
 }

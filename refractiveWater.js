@@ -323,7 +323,7 @@ const fragmentShader = /* glsl */ `
     col = mix(col, vec3(0.96, 0.97, 0.98), foam * 0.65);
 
     // Soft shoreline alpha feathering (zero hard polygon edge on wet sand)
-    float edgeAlpha = smoothstep(0.0, 0.18, thickN);   // look 38: wider, noise-broken (was 0.06 on raw thick: stair-steps)
+    float edgeAlpha = smoothstep(0.0, 0.12, max(thick, thickN));   // noise may only widen the feather, never cut holes   // look 38: wider, noise-broken (was 0.06 on raw thick: stair-steps)
     gl_FragColor = vec4(col, edgeAlpha);
 
     #include <tonemapping_fragment>

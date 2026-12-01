@@ -41,6 +41,7 @@ const LL = {
   garage: [47.67384, -116.78547],
   plaza: [47.67295, -116.78459],
   marina: [47.67031, -116.78345],     // marina centre, inside the boardwalk loop
+  lookout: [47.6674, -116.7798],      // Tubbs Hill west overlook crest — Idaho Fire Lookout Tower
 };
 // floating boardwalk: from the resort spit south, round the south side of the marina and north to the foot
 // of Tubbs Hill (GNIS / marina-listing check, moderate confidence); the entrance gap stays open by the 3rd St docks
@@ -72,7 +73,7 @@ const QUALITY = {
   // rm: roughness/metalness maps (mirror glass); detail: balcony stacks, rail posts, stepped stairs; slipSailP:
   // share of slip boats that are sailboats (a mast each); mergeProps: phones merge the beached cats/kayaks into the
   // static structures mesh (2 draw calls saved, paying for the new copper + glass materials)
-  high: { cell: 2.5, tex: 256, cats: 5, kayaks: 9, campus: 9, downtown: 46, houses: 22, pines: 170, decid: 40, slipBoatP: 0.7, sailboats: 7, rm: true, detail: true, slipSailP: 0.2, mergeProps: false },
+  high: { cell: 2.5, tex: 512, cats: 5, kayaks: 9, campus: 9, downtown: 46, houses: 22, pines: 170, decid: 40, slipBoatP: 0.7, sailboats: 7, rm: true, detail: true, slipSailP: 0.2, mergeProps: false },
   low: { cell: 3.5, tex: 128, cats: 3, kayaks: 5, campus: 6, downtown: 28, houses: 12, pines: 70, decid: 18, slipBoatP: 0.42, sailboats: 4, rm: false, detail: false, slipSailP: 0.12, mergeProps: true },
 };
 
@@ -266,36 +267,54 @@ function facadeTextures(size, kind, seed, withRM = false) {
     const bx = Math.floor(px / cell), by = Math.floor(py / cell), x = px - bx * cell, y = py - by * cell, k = by * 8 + bx;
     const n = (hash2(px, py) - 0.5) * 8;
     let rm = RM_STUCCO;
-    if (kind === 'tower') { // cream stucco, recessed windows with balconies (Lake Tower)
-      let c = [234 + n, 224 + n, 202 + n];
-      if (x < f(2) || x >= f(30)) c = [222 + n, 210 + n, 186 + n];
+    if (kind === 'tower') { // warm travertine stucco, recessed windows with balconies (Lake Tower)
+      let c = [228 + n, 219 + n, 200 + n];
+      if (y < f(2.2)) c = [206 + n, 196 + n, 176 + n];
+      else if (x < f(2) || x >= f(30)) c = [214 + n, 204 + n, 184 + n];
       let win = false;
       if (inR(x, y, 6, 10, 26, 28)) {
         win = true; const t = (y - f(10)) / f(18);
-        // painted pane (no rm) or a light reflectance tint for the mirror-glass pane (rm)
-        c = withRM ? [112 + 26 * t + tint[k] * 14, 130 + 22 * t + tint[k] * 10, 150 + 18 * t] : [58 + 40 * t + tint[k] * 12, 70 + 42 * t + tint[k] * 10, 82 + 40 * t];
+        c = withRM ? [118 + 26 * t + tint[k] * 14, 136 + 22 * t + tint[k] * 10, 156 + 18 * t] : [76 + 34 * t + tint[k] * 10, 90 + 34 * t + tint[k] * 8, 104 + 32 * t];
         rm = RM_GLASS;
-        if (Math.abs(x - f(16)) < f(0.8)) { c = [200, 196, 184]; rm = RM_FRAME; }
+        if (y >= f(26)) c = [c[0] * 0.65, c[1] * 0.65, c[2] * 0.65]; // upper header shadow
+        if (Math.abs(x - f(16)) < f(0.8) || Math.abs(y - f(21)) < f(0.7)) { c = [196, 192, 180]; rm = RM_FRAME; }
       }
-      if (inR(x, y, 3, 6, 29, 10)) { c = [246 + n, 242 + n, 230 + n]; rm = RM_STUCCO; }       // balcony slab
-      if (inR(x, y, 3, 4, 29, 6)) { c = [176 + n, 164 + n, 142 + n]; rm = RM_STUCCO; }        // its shadow
-      if (inR(x, y, 4, 10, 28, 15) && (Math.floor(x / f(2)) % 2 === 0 || y < f(11))) { c = [214, 212, 204]; rm = RM_RAIL; } // railing
+      if (inR(x, y, 3, 6.5, 29, 10)) { c = [238 + n, 233 + n, 222 + n]; rm = RM_STUCCO; }   // balcony slab
+      if (inR(x, y, 3, 3.5, 29, 6.5)) { c = [158 + n, 148 + n, 130 + n]; rm = RM_STUCCO; }  // soffit shadow
+      if (inR(x, y, 4, 10, 28, 15) && (Math.floor(x / f(2)) % 2 === 0 || y < f(11))) { c = [206, 204, 196]; rm = RM_RAIL; }
       if (rmOut) { rmOut[0] = 255; rmOut[1] = rm[0] * 255; rmOut[2] = rm[1] * 255; return; }
       if (lit) { out[0] = out[1] = out[2] = 0; if (win && y >= f(15) && litK[k]) { const L = litK[k] * 255 * winFall(x, y, 6, 15, 26, 28), w = warmK[k]; out[0] = L; out[1] = L * (0.68 + 0.14 * w); out[2] = L * (0.36 + 0.2 * w); } return; }
       out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return;
     }
-    if (kind === 'low') { // white wall (tinted by vertex colour), punched windows; row 0 = storefronts
-      let c = [228 + n, 228 + n, 226 + n], win = false;
-      if (by === 0) { if (inR(x, y, 3, 2, 29, 25)) { win = true; rm = RM_GLASS; c = [52 + tint[k] * 20, 60 + tint[k] * 20, 66 + tint[k] * 16]; if (x < f(4) || x >= f(28) || Math.abs(x - f(16)) < f(0.7)) { c = [90, 90, 92]; rm = RM_FRAME; } } if (inR(x, y, 0, 26, 32, 29)) { c = [150, 146, 140]; rm = RM_STUCCO; } }
-      else if (inR(x, y, 9, 9, 23, 27)) { win = true; rm = RM_GLASS; const t = (y - f(9)) / f(18); c = [48 + 34 * t, 56 + 36 * t, 64 + 36 * t]; }
-      if (by > 0 && inR(x, y, 8, 7, 24, 9)) { c = [196, 194, 190]; rm = RM_STUCCO; }
-      if (rmOut) { rmOut[0] = 255; rmOut[1] = rm[0] * 255; rmOut[2] = (win ? 0.5 : rm[1]) * 255; return; } // town glass: half as mirror-like
-      if (lit) { out[0] = out[1] = out[2] = 0; if (win && litK[k]) { const L = litK[k] * 235 * (by === 0 ? winFall(x, y, 3, 2, 29, 25) : winFall(x, y, 9, 9, 23, 27)), w = warmK[k]; out[0] = L; out[1] = L * (0.66 + 0.14 * w); out[2] = L * (0.34 + 0.2 * w); } return; }
+    if (kind === 'low') { // textured masonry / stucco (tinted by vertex colour), subtle belt courses & reflective windows; row 0 = storefronts
+      let c = [218 + n, 216 + n, 212 + n], win = false;
+      if (x < f(1.8) || x >= f(30.2)) c = [204 + n, 202 + n, 198 + n];
+      if (y < f(2.5)) c = [184 + n, 181 + n, 176 + n];
+      else if (y >= f(29.5)) c = [198 + n, 195 + n, 190 + n];
+      if (by === 0) {
+        if (inR(x, y, 3, 2, 29, 24)) {
+          win = true; rm = RM_GLASS; const t = (y - f(2)) / f(22);
+          c = [72 + 24 * t + tint[k] * 14, 82 + 22 * t + tint[k] * 12, 92 + 20 * t + tint[k] * 10];
+          if (x < f(4) || x >= f(28) || Math.abs(x - f(16)) < f(0.8)) { c = [126, 124, 120]; rm = RM_FRAME; }
+        }
+        if (inR(x, y, 0, 24, 32, 29)) { c = [108 + n * 0.5, 102 + n * 0.5, 96 + n * 0.5]; rm = RM_STUCCO; }
+      } else if (inR(x, y, 7, 9, 25, 25)) {
+        win = true; rm = RM_GLASS; const t = (y - f(9)) / f(16);
+        c = withRM ? [96 + 30 * t + tint[k] * 14, 110 + 28 * t + tint[k] * 12, 124 + 26 * t] : [66 + 30 * t, 76 + 30 * t, 86 + 28 * t];
+        if (y >= f(23.5)) c = [c[0] * 0.65, c[1] * 0.65, c[2] * 0.65]; // header recess shadow
+        if (Math.abs(x - f(16)) < f(0.8)) { c = [182, 180, 174]; rm = RM_FRAME; }
+      }
+      if (by > 0 && inR(x, y, 6, 7, 26, 9)) { c = [202 + n * 0.5, 199 + n * 0.5, 193 + n * 0.5]; rm = RM_STUCCO; }
+      if (rmOut) { rmOut[0] = 255; rmOut[1] = (win ? 0.14 : rm[0]) * 255; rmOut[2] = (win ? 0.62 : rm[1]) * 255; return; }
+      if (lit) { out[0] = out[1] = out[2] = 0; if (win && litK[k]) { const L = litK[k] * 235 * (by === 0 ? winFall(x, y, 3, 2, 29, 24) : winFall(x, y, 7, 9, 25, 25)), w = warmK[k]; out[0] = L; out[1] = L * (0.66 + 0.14 * w); out[2] = L * (0.34 + 0.2 * w); } return; }
       out[0] = c[0]; out[1] = c[1]; out[2] = c[2]; return;
     }
     // garage: one level (3.2 m) per cell row, open decks between concrete spandrels and columns
-    let c = [188 + n, 186 + n, 178 + n], open = false;
-    if (y >= f(12) && y < f(30) && !(x < f(3) || (x >= f(16) && x < f(18)))) { open = true; c = [36 + n, 38 + n, 42 + n]; }
+    let c = [182 + n, 180 + n, 173 + n], open = false;
+    if (y >= f(12) && y < f(30) && !(x < f(3) || (x >= f(16) && x < f(18)))) {
+      open = true; c = [54 + n, 58 + n, 64 + n];
+      if (y < f(14) || y >= f(28.5)) c = [120 + n, 120 + n, 118 + n];
+    }
     if (rmOut) { rmOut[0] = 255; rmOut[1] = 230; rmOut[2] = 0; return; }
     if (lit) { out[0] = out[1] = out[2] = 0; if (open) { out[0] = 70; out[1] = 76; out[2] = 66; } return; }
     out[0] = c[0]; out[1] = c[1]; out[2] = c[2];
@@ -327,10 +346,9 @@ function curtainTextures(size, seed) {
 const PAL = {
   under: col(0x5d5a48), wet: col(0x958a70), dry: col(0xcdbea3), dry2: col(0xc2b398), pebble: col(0xa49a88),   // look 14: #c9ba9f sand (was wet 9a8865, dry d8c7a0, dry2 cbb78e)
   dryGrass: col(0xa59c63), lawn: col(0x5f8a35), lawn2: col(0x6f9a3e), olive: col(0x6c7343),
-  cream: col(0xf2ead8), cream2: col(0xe6dcc6), roofTan: col(0xc97f48), roofTan2: col(0xb87040), trimDark: col(0x6c5a48),
-  // shiny copper roofs (owner: "not green, it's still shiny copper, make it metallic"): bright salmon-orange
-  // copper albedo for a metallic material (doubles as its specular tint), two tones + a darker soffit
-  copper: col(0xe2803f), copper2: col(0xc9632f), copperDark: col(0x6a3a22),
+  cream: col(0xebe2d0), cream2: col(0xddd2bc), roofTan: col(0xa86b44), roofTan2: col(0x945c39), trimDark: col(0x6c5a48),
+  // burnished architectural metallic copper roofs (never green patina)
+  copper: col(0xc06d38), copper2: col(0x9e5227), copperDark: col(0x58311d),
   concrete: col(0xd8d5cd), bridgeWhite: col(0xf4f2ec), stairGrey: col(0xbab6ad),
   hagWood: col(0x5b3a22), hagWood2: col(0x7a5234), hagDark: col(0x2c2622),
   glassBlue: col(0x9db4c8), glassBronze: col(0x9a8064),
@@ -402,15 +420,15 @@ export function createLandmarks(scene, opts = {}) {
   const std = (o) => { const m = new THREE.MeshStandardMaterial(o); disposables.push(m); return m; };
   const M = {
     shore: std({ vertexColors: true, map: T.speck, roughness: 0.96, metalness: 0, envMapIntensity: 0.4, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
-    tower: std({ vertexColors: true, map: T.tower.map, emissiveMap: T.tower.lit, emissive: warm, emissiveIntensity: 0, roughness: 0.72, metalness: 0, envMapIntensity: 1.0, ...rmMaps(T.tower) }),
-    low: std({ vertexColors: true, map: T.low.map, emissiveMap: T.low.lit, emissive: warm, emissiveIntensity: 0, roughness: 0.8, metalness: 0, envMapIntensity: 0.8, ...rmMaps(T.low) }),
-    // resort/bridge roofs: metallic copper (vertex colour = copper tint); partly metallic so the sun still
-    // warms it to orange even where the environment map is dim (phones, dusk), low roughness for crisp glints
-    copper: std({ vertexColors: true, roughness: 0.32, metalness: 0.62, envMapIntensity: 1.15 }),
+    tower: std({ vertexColors: true, map: T.tower.map, emissiveMap: T.tower.lit, emissive: warm, emissiveIntensity: 0, roughness: 0.72, metalness: 0, envMapIntensity: 1.15, ...rmMaps(T.tower) }),
+    low: std({ vertexColors: true, map: T.low.map, emissiveMap: T.low.lit, emissive: warm, emissiveIntensity: 0, roughness: 0.8, metalness: 0, envMapIntensity: 0.95, ...rmMaps(T.low) }),
+    // resort/bridge roofs: burnished metallic copper with crisp sky specular glints
+    copper: std({ vertexColors: true, roughness: 0.26, metalness: 0.74, envMapIntensity: 1.3 }),
     // curtain-wall glass (resort lobby wing, Hagadone HQ): mirror-like panes reflecting the sky; lit at night
     glass: std({ vertexColors: true, map: T.curtain.map, emissiveMap: T.curtain.lit, emissive: warm, emissiveIntensity: 0, envMapIntensity: 1.25, roughnessMap: T.curtain.rm, metalnessMap: T.curtain.rm, roughness: 1, metalness: 1 }),
     garage: std({ vertexColors: true, map: T.garage.map, emissiveMap: T.garage.lit, emissive: new THREE.Color(0.9, 1.0, 0.85), emissiveIntensity: 0, roughness: 0.9, metalness: 0 }),
-    struct: std({ vertexColors: true, roughness: 0.78, metalness: 0, envMapIntensity: 0.7 }),
+    struct: std({ vertexColors: true, roughness: 0.82, metalness: 0, envMapIntensity: 0.68 }),
+    riprap: std({ vertexColors: true, roughness: 0.88, metalness: 0.04, envMapIntensity: 0.55 }),
     canopy: std({ vertexColors: true, roughness: 0.45, metalness: 0.15, side: THREE.DoubleSide, envMapIntensity: 1.0 }),
     hull: std({ vertexColors: true, roughness: 0.32, metalness: 0, envMapIntensity: 1.0 }),
     mast: std({ color: 0xd8dade, roughness: 0.35, metalness: 0.6 }),
@@ -818,11 +836,11 @@ export function createLandmarks(scene, opts = {}) {
       let rowMin = Infinity, rowMax = -Infinity;
       // each row (and side) gets its own canopy height, shade and start offset, so rows don't read as one wall
       for (const side of [-1, 1]) {
-        const rowH = R(3.8, 5.2), hue = 0.612 + R(-0.012, 0.012), lit = rand() < 0.2 ? R(0.3, 0.36) : R(0.42, 0.5), off = ((rand() * 3) | 0) * 9.2;
+        const rowH = R(3.8, 5.2), hue = 0.612 + R(-0.012, 0.012), lit = rand() < 0.2 ? R(0.24, 0.30) : R(0.32, 0.42), off = ((rand() * 3) | 0) * 9.2;
         for (let x = xA + (side > 0 ? 0 : off % 18.4); x + 9 <= xB; x += 9.2) {
         const z0 = rz + side * 1.5, z1 = rz + side * 12.5, cx = x + 4.6, cz = (z0 + z1) / 2;
         if (![[x, z0], [x + 9, z0], [x, z1], [x + 9, z1]].every(([a, b]) => okWater(a, b))) continue;
-        if (rand() > 0.1) canopies.push({ x: cx, y: 0.15, z: z0, ry: side > 0 ? 0 : Math.PI, sx: 9.0, sy: rowH + R(-0.12, 0.12), sz: R(10.4, 11), c: new THREE.Color().setHSL(hue + R(-0.004, 0.004), R(0.72, 0.82), lit + R(-0.02, 0.02), THREE.SRGBColorSpace) });
+        if (rand() > 0.1) canopies.push({ x: cx, y: 0.15, z: z0, ry: side > 0 ? 0 : Math.PI, sx: 9.0, sy: rowH + R(-0.12, 0.12), sz: R(10.4, 11), c: new THREE.Color().setHSL(hue + R(-0.004, 0.004), R(0.42, 0.56), lit + R(-0.02, 0.02), THREE.SRGBColorSpace) });
         rowMin = Math.min(rowMin, x); rowMax = Math.max(rowMax, x + 9);
         // fingers between the two slips and at the sides (light deck, dark shadowed fascia)
         for (const fx of [x + 0.2, x + 4.6, x + 8.8]) solidBox(gStruct, frame(fx, (z0 + z1) / 2, 0), 0, 0, 0.45, 5.5, 0.15, 0.45, dockTop, dockSide);
@@ -919,6 +937,46 @@ export function createLandmarks(scene, opts = {}) {
       const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; let r = 0; for (const p of bw) r = Math.max(r, Math.hypot(p.x - cx, p.z - cz));
       obstacles.push({ x: cx, z: cz, r: r + 4, what: 'marina' });
       marinaPolygon.length = 0; for (const [x, z] of poly) marinaPolygon.push({ x, z });
+    }
+    // ---------------- Tubbs Hill Fire Lookout Tower (Idaho Forest Service timber cab) -------------------
+    {
+      const lo = P.lookout, Fl = frame(lo.x, lo.z, CITY_ANG + 0.35);
+      const y0 = baseY(Fl, 3.6, 3.6);
+      if (terrainOK && H(lo.x, lo.z) > 1.5) {
+        const yDeck = y0 + 13.5, cedar = PAL.hagWood2, darkWood = PAL.hagWood, trim = PAL.railWhite;
+        // tapered 4-leg timber bents + cross-girts
+        for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+          solidBox(gStruct, Fl, a * 2.1, b * 2.1, 0.24, 0.24, y0, y0 + 6.8, darkWood);
+          solidBox(gStruct, Fl, a * 1.65, b * 1.65, 0.20, 0.20, y0 + 6.5, yDeck, cedar);
+        }
+        for (const yg of [y0 + 3.4, y0 + 6.8, y0 + 10.2]) {
+          const sp = yg < y0 + 6.9 ? 2.1 : 1.65;
+          for (const sg of [-1, 1]) {
+            solidBox(gStruct, Fl, 0, sg * sp, sp, 0.14, yg, yg + 0.28, darkWood);
+            solidBox(gStruct, Fl, sg * sp, 0, 0.14, sp, yg, yg + 0.28, darkWood);
+          }
+        }
+        // interior stair spine up to catwalk
+        for (let k = 0; k < 5; k++) solidBox(gStruct, Fl, 0.6, -1.2 + k * 0.5, 0.7, 0.24, y0 + k * 2.7, y0 + k * 2.7 + 0.22, PAL.deckWood);
+        // cantilevered timber catwalk deck & crisp white safety railings
+        solidBox(gStruct, Fl, 0, 0, 2.9, 2.9, yDeck - 0.35, yDeck, PAL.deckWood, darkWood);
+        for (const sg of [-1, 1]) {
+          solidBox(gStruct, Fl, 0, sg * 2.78, 2.84, 0.08, yDeck + 0.95, yDeck + 1.12, trim);
+          solidBox(gStruct, Fl, sg * 2.78, 0, 0.08, 2.84, yDeck + 0.95, yDeck + 1.12, trim);
+          for (let k = -2; k <= 2; k++) {
+            solidBox(gStruct, Fl, k * 1.25, sg * 2.78, 0.06, 0.06, yDeck, yDeck + 1.0, trim);
+            solidBox(gStruct, Fl, sg * 2.78, k * 1.25, 0.06, 0.06, yDeck, yDeck + 1.0, trim);
+          }
+        }
+        // lookout cab: cedar wainscot + 360-degree reflective panoramic windows + pyramidal copper roof + radio mast
+        boxWalls(gStruct, Fl, 1.85, 1.85, yDeck, yDeck + 1.1, cedar, [1, 1]);
+        boxWalls(gGlass, Fl, 1.80, 1.80, yDeck + 1.1, yDeck + 2.9, PAL.glassBlue, CT, { vBase: yDeck + 1.1 });
+        solidBox(gStruct, Fl, 0, 0, 1.98, 1.98, yDeck + 2.9, yDeck + 3.15, trim);
+        hipRoof(gCopper, Fl, 2.1, 2.1, yDeck + 3.15, 1.95, cu(0.35), 0.75);
+        solidBox(gStruct, Fl, 0.4, -0.4, 0.05, 0.05, yDeck + 5.0, yDeck + 7.6, PAL.postDark);
+        addAccent(lo.x, yDeck + 2.1, lo.z, true);
+        reg(lo.x, lo.z, 12, 12, CITY_ANG);
+      }
     }
 
     // ---------------- NIC beach: Sunspot shack, dock, beached cats and kayaks --------------------------
@@ -1035,7 +1093,11 @@ export function createLandmarks(scene, opts = {}) {
 
     // ---------------- NIC campus, downtown, houses -----------------------------------------------------
     const CITY = CITY_ANG;
-    const wallCols = { campus: [0xcdb79a, 0xb98a6a, 0xa55a43, 0xd9cdb4, 0x9c6a52], down: [0xe0d6c4, 0xb46a50, 0xd8c8a8, 0xc9c3b8, 0x9e5a46, 0xefe9dc, 0x8f8a84, 0xc8a27a], house: [0xf0ece2, 0xd8d0b8, 0xa8b8c4, 0xc9b08c, 0xe8e0cf, 0x9fae8f, 0xd6c3a0] };
+    const wallCols = {
+      campus: [0xc4b196, 0xaa8166, 0x945744, 0xccc2ab, 0x8e644f],
+      down: [0xd3c9b7, 0x9e634e, 0xc6b89d, 0xb8b2a7, 0x8c5646, 0xded7c8, 0x84817b, 0xb49474],
+      house: [0xded8cc, 0xc8c0aa, 0x96a6b2, 0xb8a080, 0xd4ccb8, 0x8d9b7e, 0xc2b192],
+    };
     const roofCols = [PAL.roofGrey, PAL.roofDark, PAL.roofBrown, col(0x6b6e70)];
     function building(x, z, hx, hz, ang, floors, wall, roofKind, roofC, storey = 3.4) {
       const k = floors * storey > 15 ? BIG_SCALE : 1; // skyline buildings scale with the terrain
@@ -1093,13 +1155,14 @@ export function createLandmarks(scene, opts = {}) {
     }
     const nCampus = placeReal('campus') ?? scatter(Q.campus, [170, 600, -480, -290], 45, () => ({ hx: R(12, 28), hz: R(8, 15), ang: CITY + (rand() < 0.5 ? 0 : Math.PI / 2) }),
       (x, z, s) => building(x, z, s.hx, s.hz, s.ang, rand() < 0.6 ? 2 : 3, pick(wallCols.campus), rand() < 0.75 ? 'flat' : 'hip', pick(roofCols)));
-    // a modern residential high-rise west of the resort (grey glass), then the low-rise downtown grid
+    // a modern residential high-rise west of the resort (reflective curtain glass), then the low-rise downtown grid
     {
       const x = 903 * K, z = -300 * K, F = frame(x, z, CITY);
       const k = BIG_SCALE, hx = 11 * k, hz = 9 * k;
       if (onLand(F, hx, hz, 20) && fpFree(x, z, 16 * k)) {
         const y0 = baseY(F, hx, hz), y1 = y0 + (0.4 + 13 * 3.4) * k;
-        boxWalls(gLow, F, hx, hz, y0, y1, col(0x9fb0bc), [28 * k, 27.2 * k], { vBase: y0 + 0.4 * k, top: true, topColor: PAL.roofGrey });
+        boxWalls(gGlass, F, hx, hz, y0, y1, PAL.glassBlue, CT, { vBase: y0 + 0.4 * k });
+        solidBox(gStruct, F, 0, 0, hx + 0.35 * k, hz + 0.35 * k, y1, y1 + 1.1 * k, PAL.cream2, PAL.roofGrey);
         reg(x, z, hx, hz, CITY);
       }
     }
@@ -1161,9 +1224,8 @@ export function createLandmarks(scene, opts = {}) {
     const shoreGeo = gShore.build(); shoreGeo.computeVertexNormals();
     if (shoreGeo.index) addMesh('landmarks.shore', shoreGeo, M.shore, { cast: false, receive: true });
 
-    // ---------------- trees: beach pines (spit, berm); pass 3: the City Park / resort lawn trees are Douglas firs
-    // (the round deciduous trees are gone), all with a wider range of greens ---------------
-    const pines = [], decid = [];
+    // ---------------- trees & shoreline props: pines, park firs + deciduous, shoreline shrubs, riprap ----
+    const pines = [], firs = [], decid = [], shrubs = [], riprap = [];
     for (let t = 0; t < 3000 && pines.length < Q.pines; t++) {
       const onSpit = t % 3 !== 2, x = (onSpit ? R(120, 330) : R(330, 600)) * K, z = (onSpit ? R(-430, -262) : R(-300, -232)) * K;
       const s = Dblur(x, z), W = sandW(x, z);
@@ -1173,12 +1235,73 @@ export function createLandmarks(scene, opts = {}) {
       const h = R(17, 33) * NB.pineTall, c = conferTint(rand, R(0.84, 1.16)), sl = NB.pineSlim;   // look 14: taller, slender
       pines.push({ x, y: ground(x, z) - 0.3, z, ry: R(0, 6.28), sx: h * R(0.8, 1.1) * sl, sy: h, sz: h * R(0.8, 1.1) * sl, c });
     }
-    for (let t = 0; t < 2000 && decid.length < Math.round(Q.decid * 0.6); t++) {   // look 14: 60 % (lawn and buildings show)
+    const maxPark = Math.round(Q.decid * 0.65);
+    for (let t = 0; t < 2200 && (firs.length + decid.length) < maxPark; t++) {
       const r = t % 4 === 3 ? lawnRects[2] : lawnRects[0], x = R(r[0], r[1]), z = R(r[2], r[3]);
       if (isW(x, z) || inFootprint(x, z, 3) || Dblur(x, z) > -(sandW(x, z) + 6)) continue;
-      if (decid.some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue;
-      const h = R(12, 24) * 1.15, c = conferTint(rand, R(0.84, 1.16)), sl = 0.7;   // look 14: taller, slimmer
-      decid.push({ x, y: ground(x, z) - 0.3, z, ry: R(0, 6.28), sx: h * R(0.9, 1.15) * sl, sy: h, sz: h * R(0.9, 1.15) * sl, c });
+      if (firs.some((p) => Math.hypot(p.x - x, p.z - z) < 6.5) || decid.some((p) => Math.hypot(p.x - x, p.z - z) < 6.5)) continue;
+      if (rand() < 0.48) {
+        const h = R(12, 23) * 1.12, c = conferTint(rand, R(0.84, 1.16)), sl = 0.72;
+        firs.push({ x, y: ground(x, z) - 0.3, z, ry: R(0, 6.28), sx: h * R(0.9, 1.15) * sl, sy: h, sz: h * R(0.9, 1.15) * sl, c });
+      } else {
+        const h = R(10, 18.5), sp = R(0.88, 1.22);
+        const c = new THREE.Color().setRGB(R(0.84, 1.04), R(0.92, 1.08), R(0.78, 0.94));
+        decid.push({ x, y: ground(x, z) - 0.25, z, ry: R(0, 6.28), sx: h * sp, sy: h, sz: h * sp, c });
+      }
+    }
+    // scatter a few rounded broadleaf trees along the back berm behind NIC Beach for natural canopy variety
+    for (let t = 0; t < 400 && decid.length < maxPark; t++) {
+      const x = R(180, 595) * K, z = R(-340, -236) * K, s = Dblur(x, z), W = sandW(x, z);
+      if (isW(x, z) || s > -(W + 7) || s < -(W + 42) || inFootprint(x, z, 3.5) || inLawn(x, z, 1)) continue;
+      if (pines.some((p) => Math.hypot(p.x - x, p.z - z) < 5.5) || decid.some((p) => Math.hypot(p.x - x, p.z - z) < 7)) continue;
+      const h = R(9.5, 16.5), sp = R(0.9, 1.2);
+      const c = new THREE.Color().setRGB(R(0.82, 1.02), R(0.90, 1.06), R(0.76, 0.92));
+      decid.push({ x, y: ground(x, z) - 0.25, z, ry: R(0, 6.28), sx: h * sp, sy: h, sz: h * sp, c });
+    }
+    // rounded shoreline shrubs along beach berm, pavilion/shack edges, and park margins (never on clean beach sand)
+    const maxShrubs = Q === QUALITY.low ? 80 : 220;
+    for (let t = 0; t < 3200 && shrubs.length < maxShrubs; t++) {
+      const onPark = t % 3 === 0;
+      const x = onPark ? R(560, 960) * K : R(135, 590) * K;
+      const z = onPark ? R(-330, -205) * K : R(-420, -225) * K;
+      const s = Dblur(x, z), W = sandW(x, z);
+      if (isW(x, z) || inFootprint(x, z, 2.5)) continue;
+      if (onPark) {
+        if (s > -(W + 2.5) || s < -(W + 32)) continue;
+      } else {
+        if (s > -(W + 1.5) || s < -(W + 16)) continue;
+      }
+      if (shrubs.some((p) => Math.hypot(p.x - x, p.z - z) < 2.4)) continue;
+      const h = R(1.2, 2.8), sp = R(1.1, 1.65);
+      const c = new THREE.Color().setRGB(R(0.78, 1.02), R(0.88, 1.06), R(0.74, 0.92));
+      shrubs.push({ x, y: Math.max(profile(x, z).y, ground(x, z)) - 0.15, z, ry: R(0, 6.28), sx: h * sp, sy: h, sz: h * sp, c });
+    }
+    // sculpted granite riprap boulders along non-beach shorelines (Resort spit, City Park seawall, Tubbs coves)
+    const maxRiprap = Q === QUALITY.low ? 140 : 420;
+    if (terrainOK) {
+      const ripSeeds = [];
+      for (let gx = 680 * K; gx <= 1250 * K; gx += 7) {
+        for (let gz = -310 * K; gz <= 130 * K; gz += 7) {
+          if (Math.abs(D(gx, gz)) > 4.2) continue;
+          const sp = shorePoint(gx, gz);
+          if (sandW(sp.x, sp.z) > 0.75 || inFootprint(sp.x, sp.z, 1.6)) continue;
+          if (ripSeeds.some((p) => Math.hypot(p.x - sp.x, p.z - sp.z) < 3.4)) continue;
+          ripSeeds.push(sp);
+        }
+      }
+      for (const sp of ripSeeds) {
+        const clusterN = 1 + ((rand() * 2.4) | 0);
+        for (let k = 0; k < clusterN && riprap.length < maxRiprap; k++) {
+          const along = R(-2.2, 2.2), inOut = R(-1.3, 0.7);
+          const x = sp.x + sp.nz * along - sp.nx * inOut, z = sp.z - sp.nx * along - sp.nz * inOut;
+          if (sandW(x, z) > 0.9 || inFootprint(x, z, 1.2)) continue;
+          const y = ground(x, z);
+          if (y < -0.55 || y > 1.35) continue;
+          const v = R(0.78, 1.06);
+          const c = new THREE.Color().setRGB(v, v * R(0.97, 1.02), v * R(0.92, 0.98));
+          riprap.push({ x, y: y - R(0.08, 0.25), z, rx: R(-0.18, 0.18), ry: R(0, 6.28), rz: R(-0.18, 0.18), sx: R(1.1, 2.7), sy: R(0.65, 1.45), sz: R(1.0, 2.3), c });
+        }
+      }
     }
 
     // ---------------- merged static meshes ------------------------------------------------------------
@@ -1211,7 +1334,10 @@ export function createLandmarks(scene, opts = {}) {
     }
     patchConiferLight(M.tree);   // pass 4: wrap/rim light + baked AO
     addInstanced('landmarks.pines', treeGeometry('ponderosa', Q.detail ? 3 : 2), M.tree, pines);   // pass 3 (was pineGeo: stacked cones)
-    addInstanced('landmarks.firs', treeGeometry('fir', Q.detail ? 3 : 2), M.tree, decid);          // pass 3 (was decidGeo: round crowns)
+    addInstanced('landmarks.firs', treeGeometry('fir', Q.detail ? 3 : 2), M.tree, firs);
+    addInstanced('landmarks.decid', parkDecidGeo(), M.tree, decid);
+    { const m = addInstanced('landmarks.shrubs', shrubGeo(), M.tree, shrubs); if (m) m.userData.noReflect = true; }
+    { const m = addInstanced('landmarks.riprap', riprapGeo(), M.riprap, riprap, { cast: false, receive: true }); if (m) m.userData.noReflect = true; }
     addInstanced('landmarks.lamps', new THREE.BoxGeometry(1, 1, 1), M.lamp, lamps, { colors: false, cast: false, receive: false });
     if (glows.length) {
       const g = new THREE.BufferGeometry();
@@ -1292,7 +1418,7 @@ export function createLandmarks(scene, opts = {}) {
       const g = o.geometry, n = o.isPoints ? 0 : (g.index ? g.index.count : g.attributes.position.count) / 3;
       tris += n * (o.isInstancedMesh ? o.count : 1); if (o.isInstancedMesh) inst += o.count;
     });
-    stats = { drawCalls: draws, triangles: Math.round(tris), instances: inst, shoreCells, buildings: footprints.length, campus: nCampus, downtown: nDown, houses: nHouse, canopies: canopies.length, boats: boats.length, cats: cats.length, kayaks: kayaks.length, pines: pines.length, decid: decid.length, pilings: pilings.length, lamps: lamps.length, masts: masts.length, balconies: nBalc, terrainOK, contactAO: aoInfo ? { rects: aoInfo.rects, w: aoInfo.w, h: aoInfo.h, cell: aoInfo.cell } : null };
+    stats = { drawCalls: draws, triangles: Math.round(tris), instances: inst, shoreCells, buildings: footprints.length, campus: nCampus, downtown: nDown, houses: nHouse, canopies: canopies.length, boats: boats.length, cats: cats.length, kayaks: kayaks.length, pines: pines.length, firs: firs.length, decid: decid.length, shrubs: shrubs.length, riprap: riprap.length, pilings: pilings.length, lamps: lamps.length, masts: masts.length, balconies: nBalc, terrainOK, contactAO: aoInfo ? { rects: aoInfo.rects, w: aoInfo.w, h: aoInfo.h, cell: aoInfo.cell } : null };
     api.stats = stats;
     applyMode();
   }
@@ -1378,11 +1504,74 @@ export function createLandmarks(scene, opts = {}) {
     }
     return g.build();
   }
-  function decidGeo() { // round deciduous tree, height 1
-    const g = new Geo(), m = new THREE.Matrix4();
-    const cyl = new THREE.CylinderGeometry(0.025, 0.04, 0.45, 5, 1, true); m.makeTranslation(0, 0.225, 0); g.addGeometry(cyl, m, PAL.decidTrunk); cyl.dispose();
-    const ico = new THREE.IcosahedronGeometry(0.33, 1); m.compose(new THREE.Vector3(0, 0.64, 0), new THREE.Quaternion(), new THREE.Vector3(1, 0.85, 1)); g.addGeometry(ico, m, PAL.decid); ico.dispose();
-    return g.build();
+  function parkDecidGeo() { // sculpted stylized PNW park deciduous tree (maple/alder), height 1
+    const g = new Geo(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const trunk = col(0x4c3726);
+    const cyl = new THREE.CylinderGeometry(0.022, 0.042, 0.48, 6, 1, true); m.makeTranslation(0, 0.24, 0); g.addGeometry(cyl, m, trunk); cyl.dispose();
+    for (const [bx, by, bz, rx, rz] of [[0.05, 0.44, 0.02, 0.35, -0.45], [-0.04, 0.46, -0.03, -0.4, 0.38]]) {
+      const br = new THREE.CylinderGeometry(0.01, 0.018, 0.18, 5, 1, true);
+      q.setFromEuler(new THREE.Euler(rx, 0, rz)); m.compose(p.set(bx, by, bz), q, s.set(1, 1, 1)); g.addGeometry(br, m, trunk); br.dispose();
+    }
+    const base = new THREE.IcosahedronGeometry(1, 1).toNonIndexed();
+    const pos = base.attributes.position, cols = new Float32Array(pos.count * 3);
+    const loC = col(0x1f3a1c), midC = col(0x375f28), hiC = col(0x557e36);
+    const lobes = [[0, 0.68, 0, 0.27, 0.23, 0.27], [0.14, 0.62, 0.08, 0.21, 0.18, 0.20], [-0.14, 0.64, -0.06, 0.21, 0.18, 0.21], [0.04, 0.80, -0.09, 0.20, 0.18, 0.20], [-0.08, 0.56, 0.13, 0.19, 0.16, 0.19]];
+    for (let k = 0; k < lobes.length; k++) {
+      const [ox, oy, oz, sx, sy, sz] = lobes[k];
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i), t = clamp((y + 1) * 0.5, 0, 1);
+        const c = t < 0.55 ? mixc(loC, midC, t / 0.55) : mixc(midC, hiC, (t - 0.55) / 0.45);
+        cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
+      }
+      base.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      q.setFromEuler(new THREE.Euler(k * 0.6, k * 1.3, 0)); m.compose(p.set(ox, oy, oz), q, s.set(sx, sy, sz));
+      g.addGeometry(base, m, [1, 1, 1]);
+    }
+    base.dispose();
+    const out = g.build(); out.computeVertexNormals(); return out;
+  }
+  function shrubGeo() { // low rounded faceted coastal shrub mound, height 1
+    const g = new Geo(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
+    const base = new THREE.IcosahedronGeometry(1, 1).toNonIndexed();
+    const pos = base.attributes.position, cols = new Float32Array(pos.count * 3);
+    const loC = col(0x1f361b), midC = col(0x3a5c28), hiC = col(0x577b34);
+    const lobes = [[0, 0.42, 0, 0.36, 0.36, 0.36], [0.22, 0.32, 0.10, 0.27, 0.26, 0.26], [-0.21, 0.34, -0.09, 0.26, 0.27, 0.27], [0.03, 0.30, 0.20, 0.25, 0.24, 0.25]];
+    for (let k = 0; k < lobes.length; k++) {
+      const [ox, oy, oz, sx, sy, sz] = lobes[k];
+      for (let i = 0; i < pos.count; i++) {
+        const t = clamp((pos.getY(i) + 1) * 0.5, 0, 1);
+        const c = t < 0.5 ? mixc(loC, midC, t * 2) : mixc(midC, hiC, (t - 0.5) * 2);
+        cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
+      }
+      base.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+      q.setFromEuler(new THREE.Euler(k * 0.5, k * 1.7, 0)); m.compose(p.set(ox, oy, oz), q, s.set(sx, sy, sz));
+      g.addGeometry(base, m, [1, 1, 1]);
+    }
+    base.dispose();
+    const out = g.build(); out.computeVertexNormals(); return out;
+  }
+  function riprapGeo() { // chiseled faceted granite boulder with mossy lower collar, ~1 m unit scale
+    const g = new THREE.IcosahedronGeometry(0.56, 1).toNonIndexed();
+    const pos = g.attributes.position, cols = new Float32Array(pos.count * 3);
+    const planes = [[0.7, 0.6, 0.3, 0.44], [-0.7, 0.5, 0.4, 0.45], [0.1, -0.8, 0.4, 0.42], [0.2, 0.5, -0.8, 0.46], [-0.4, 0.2, -0.8, 0.47]];
+    const topC = col(0x88847a), midC = col(0x6e6a62), mossC = col(0x3a402c);
+    for (let i = 0; i < pos.count; i++) {
+      let x = pos.getX(i), y = pos.getY(i) * 0.72, z = pos.getZ(i);
+      const n = 0.88 + 0.24 * Math.sin(x * 7.1 + z * 5.3) * Math.cos(y * 6.4 - x * 3.1);
+      x *= n; z *= n;
+      for (const [px, py, pz, d] of planes) {
+        const dot = x * px + y * py + z * pz;
+        if (dot > d) { const ex = dot - d; x -= px * ex * 0.72; y -= py * ex * 0.72; z -= pz * ex * 0.72; }
+      }
+      pos.setXYZ(i, x, y, z);
+      const moss = clamp((-y - 0.02) / 0.28, 0, 1);
+      const base = y > 0.08 ? mixc(midC, topC, clamp((y - 0.08) / 0.32, 0, 1)) : midC;
+      const c = mixc(base, mossC, moss * 0.78);
+      cols[i * 3] = c[0]; cols[i * 3 + 1] = c[1]; cols[i * 3 + 2] = c[2];
+    }
+    g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    g.computeVertexNormals();
+    return g;
   }
 
   // ------------------------------------------------------------------------------------------------
@@ -1399,7 +1588,7 @@ export function createLandmarks(scene, opts = {}) {
   }
   function setMode(m) { mode = m === 'night' ? 'night' : 'day'; applyMode(); }
   function setShift(x, z) { shift.set(x || 0, z || 0); group.position.set(shift.x, 0, shift.y); group.updateMatrix(); group.updateMatrixWorld(true); }
-  const SMALL = ['landmarks.catBodies', 'landmarks.catSails', 'landmarks.kayaks', 'landmarks.boats', 'landmarks.masts', 'landmarks.pilings', 'landmarks.lamps'];
+  const SMALL = ['landmarks.catBodies', 'landmarks.catSails', 'landmarks.kayaks', 'landmarks.boats', 'landmarks.masts', 'landmarks.pilings', 'landmarks.lamps', 'landmarks.shrubs', 'landmarks.riprap'];
   function update(camera, dt = 0, m) {
     if (m && m !== mode) setMode(m);
     if (!camera) return;

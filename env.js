@@ -16,7 +16,7 @@ import { COLORS, HULL, KT } from './constants.js';
 import { createWakeField } from './wakefield.js';
 import { createFoamTrails, createFoilSpray, setUpdateRange } from './wake.js';
 import { createWaves, NW as WAVES_NW, WAVE_SPECTRUM, SHALLOW_FADE } from './waves.js';
-import { DAY_WATER_OPTICS as WO, NIGHT_WATER_OPTICS as WO_N, WATER_DEBUG, glslVec3 as woVec } from './waterOptics.js';   // look 39: water optics presets + tuning
+import { DAY_WATER_OPTICS as WO, NIGHT_WATER_OPTICS as WO_N, WATER_DEBUG, WATER_OPT, glslVec3 as woVec } from './waterOptics.js';   // look 39: water optics presets + tuning
 // look 36: terrain.js bathyCurve in GLSL, shared by the water VS (wave depth fade) and FS (baDepth)
 const BATHY_GLSL = (() => { const B = LOOK.lakebed.bathy; return `
 #define BC_3ZONE ${B.beach ? 1 : 0}
@@ -250,6 +250,11 @@ uniform vec3 uHillLin;        // mountains seen in the reflection, display-refer
 uniform float uFogWarm;       // look pass 08: fog warms looking toward the sun
 uniform vec3 uFogLin;         // FogExp2 colour (display-referred linear) and density per metre
 uniform float uFogDen;
+uniform float uFwFogOn;
+uniform vec3 uFwFogNear;
+uniform vec3 uFwFogMid;
+uniform vec3 uFwFogFar;
+uniform vec2 uFwFogBands;
 uniform float uDayHaze;       // terrain's day height haze (per m) on top of FogExp2, and its scale height (m)
 uniform float uHazeH;
 uniform float uSunGain;
@@ -749,16 +754,14 @@ float dwThick(float d, float vy) { float ct = sqrt(max(1.0 - (1.0 - vy * vy) / 1
 #define WO_SIG vec3(${WO.preset.sigma.map((v) => v.toFixed(4)).join(', ')})
 #define WO_SCAT ${woVec(WO.preset.scatter)}
 #define WO_DEEP ${woVec(WO.preset.deep)}
+// night (moonlit) deep colour (NIGHT_WATER_OPTICS, same preset key as the day set): the far deep tint below mixes
+// day/night by uDay. The DW body night values are switched in setTimeOfDay below.
+#define WO_DEEP_N ${woVec(WO_N.preset.deep)}
 #define WO_GLOW ${WO.preset.glow.toFixed(4)}
 #define WO_GLOWTO ${WO.preset.glowTo.toFixed(3)}
 #define WO_D0 ${WO.deepFrom.toFixed(2)}
 #define WO_D1 ${WO.deepTo.toFixed(2)}
 #define WO_IOR ${WO.ior.toFixed(4)}
-// night (moonlit) deep colour (NIGHT_WATER_OPTICS, same preset key as the day set): the far deep tint below mixes
-// day/night by uDay. The rest of the night preset (sigma / scatter / glow) is the JS twin's night model and the
-// documented night optics; the live shader's body is the DW model (dwBody / dwBodyT), whose night values are
-// switched in setTimeOfDay below — woBody / woScatter are currently unused by the live shader.
-#define WO_DEEP_N ${woVec(WO_N.preset.deep)}
 vec3 woScatter(float d) {
   vec3 s = WO_SCAT * (1.0 + (WO_GLOW - 1.0) * (1.0 - smoothstep(0.0, WO_GLOWTO, d)));
   return mix(s, WO_DEEP, smoothstep(WO_D0, WO_D1, d));
@@ -1343,22 +1346,24 @@ void main() {
       shd *= shdW;
       // distance to shore (m) from the terrain's shore field (R, 0..255 m; beyond that env's coarse far
       // field) and its beach mask (G; 0 where the texture has no G); deep water where there is no field
-      float dShore = 2000.0, beach = 0.0;
+      float dShore = 2000.0, beach = 0.0, beachShore = 1.0;
       vec2 shoreG = vec2(0.0, 1.0);   // look 18: unit gradient of the shore distance (offshore), for along-shore weed beds
       if (uShoreOn > 0.5) {
         vec2 suv = (vWorld.xz - uShoreXf.xy) / uShoreXf.z + 0.5;
         vec2 se = min(suv, 1.0 - suv);
         float inField = smoothstep(0.0, 0.1, min(se.x, se.y));   // look 26: wider (was 0.02: a straight seam at the field edge)
-        vec2 sg = texture2D(uShore, clamp(suv, 0.0, 1.0)).rg;
+        vec4 sg = texture2D(uShore, clamp(suv, 0.0, 1.0));
         float dn = sg.r * uShoreXf.w;
         if (uShoreFarOn > 0.0) dn = mix(dn, max(dn, texture2D(uShoreFar, clamp(suv, 0.0, 1.0)).r * uShoreFarOn), smoothstep(228.0, 252.0, dn));
         dShore = mix(2000.0, dn, inField);
         beach = clamp(sg.g, 0.0, 1.0) * inField;
+        beachShore = mix(1.0, clamp(sg.a, 0.0, 1.0), inField);
         float sk = 6.0 / uShoreXf.z;
         vec2 sgr = vec2(texture2D(uShore, clamp(suv + vec2(sk, 0.0), 0.0, 1.0)).r - texture2D(uShore, clamp(suv - vec2(sk, 0.0), 0.0, 1.0)).r,
                         texture2D(uShore, clamp(suv + vec2(0.0, sk), 0.0, 1.0)).r - texture2D(uShore, clamp(suv - vec2(0.0, sk), 0.0, 1.0)).r);
         if (dot(sgr, sgr) > 1e-8) shoreG = normalize(sgr);
       }
+      float rockyMul = ${WATER_OPT >= 1 ? 'mix(2.6, 1.0, beachShore)' : '1.0'};
       // break the bands up (weed, rock, an uneven bottom), more so toward the beach
       float dj = max(dShore + (gn01(vWorld.xz / 38.0) - 0.5) * 22.0 * (1.0 - smoothstep(30.0, 140.0, dShore)), 0.0);
       // ==== [water: colour] ============================================================================
@@ -1366,7 +1371,7 @@ void main() {
       // blotches are deleted): the bathymetry estimate from the shore distance, the floor's own colour, woBody optics.
       // Near the camera the depth-buffer model below replaces it with the measured bed.
       float physK = 1.0;
-      float dE = max(baDepth(dj), 0.02);
+      float dE = max(baDepth(dj * rockyMul), 0.02);
       {
         vec3 bedF = lbFloorCol(dE) * (LB_AMB + LB_SUNK * max(L.y, 0.0) * shd);   // look 35: the floor's own depth ramp
         col = dwBody(bedF, dE, max(V.y, 0.0));
@@ -1430,7 +1435,7 @@ void main() {
           float dMeas = mix(1e4, th * vy, hasBed);
           #if DW_PHYS
           // look 19: the sloping bed mesh is measured wherever it is drawn; elsewhere the same bathymetry profile
-          float dEst = max(baDepth(dj), 0.02);
+          float dEst = max(baDepth(dj * rockyMul), 0.02);
           float past = 1.0 - hasBed;
           #else
           float dEst = max(DW_SHELF * dj, 2.2);
@@ -1471,7 +1476,7 @@ void main() {
           vec3 bed = mix(bedT, lbFloorCol(dV) * (LB_AMB + LB_SUNK * max(L.y, 0.0) * shd), past);   // look 35: floor depth ramp   // look 21: unmeasured bed = the mesh's own sunlit sand (was 0.25 + 0.55 L.y)
           // look 21: is the pre-pass hit the lakebed, or an object above it (foil, hull, rudder)? Object hits get no
           // lakebed texture or caustics, a capped highlight and an opaque body (no raw see-through at the waterline).
-          float dEs = baDepth(dShore);
+          float dEs = baDepth(dShore * rockyMul);
           float onBed = max(past, smoothstep(0.5, 0.75, dMeas / max(dEs, 0.12)));
           { float lb = dot(bed, vec3(0.2126, 0.7152, 0.0722)), cap = DW_OBJCAP * 1.6 * dot(LB_SAND, vec3(0.2126, 0.7152, 0.0722)) * (LB_AMB + LB_SUNK * max(L.y, 0.0));
             bed = mix(bed * min(1.0, cap / max(lb, 1e-4)), bed, onBed); }
@@ -1488,7 +1493,8 @@ void main() {
             vec3 surfP = bedP - sR * (dV / max(-sR.y, 0.05));
             float rad = min(${WO.shadowSoftPerM.toFixed(3)} * dV, ${WO.shadowSoftMax.toFixed(1)});
             shS = (uSunShadowP.x > 0.5 ? sunShadowR(surfP, 1.5 + rad) : 1.0) * wideShadowR(surfP, 1.25 + rad);
-            bed *= mix(1.0, 1.0 - ${WO.shadowSunShare.toFixed(3)} * (1.0 - shS), onBed);
+            ${WATER_OPT >= 1 ? 'float shMask = max(onBed, smoothstep(0.18, 0.55, dMeas));' : 'float shMask = onBed;'}
+            bed *= mix(1.0, 1.0 - ${WO.shadowSunShare.toFixed(3)} * (1.0 - shS), shMask);
           }
           #endif
           #else
@@ -1543,7 +1549,7 @@ void main() {
               vec2 cq = cp + dsp * float(ch - 1);
               float c1 = laceW(cq + vec2(0.31, -0.17) * tc, tc, DW_CW);
               float c2 = laceW(ROT2 * cq * 1.37 - vec2(0.31, -0.17) * tc * 1.1 + 5.3, tc * 1.21, DW_CW);   // look 26: counter-scrolling
-              cau[ch] = mix(CAU_MEAN, 0.6 * c1 * c2 + 0.2 * (c1 + c2), CAU_CONTRAST);
+              ${WATER_OPT === 2 ? 'float cv = 0.65 * c1 * c2 + 0.18 * (c1 + c2); cau[ch] = mix(CAU_MEAN, pow(clamp(cv, 0.0, 1.5), 1.35), CAU_CONTRAST);' : 'cau[ch] = mix(CAU_MEAN, 0.6 * c1 * c2 + 0.2 * (c1 + c2), CAU_CONTRAST);'}
             }
             float cf = smoothstep(0.05, 0.5, dMeas) * exp(-dMeas * CAU_ATT) * (1.0 - smoothstep(0.4 * DW_CMAX, DW_CMAX, dMeas))
                      * (1.0 - smoothstep(0.6 * DW_CNEAR, DW_CNEAR, dist)) * mix(1.0, onBed, CAU_OBJ);
@@ -1551,8 +1557,6 @@ void main() {
               float sl = dot(CAU_SANDLIT * (LB_AMB + LB_SUNK * max(L.y, 0.0) * shd), vec3(0.2126, 0.7152, 0.0722));
               float wr = dot(bed, vec3(0.2126, 0.7152, 0.0722)) / max(sl, 1e-4);
               cf *= 1.0 - CAU_WEEDCUT * (1.0 - smoothstep(0.2, 0.55, wr)); }
-            // night: moonlit caustics — faint (× 0.25) and cool blue-white, not warm sunlit gold. uDay mixes
-            // both the strength and the tint, so the dusk fade passes through the moonlit values smoothly.
             bed *= 1.0 + DW_CSTR * mix(0.25, 1.0, uDay) * cau * cf * shd * shS * smoothstep(0.0, 0.25, L.y) * (1.0 - 0.6 * smoothstep(0.08, 0.3, 1.0 - Nd.y)) * mix(vec3(0.72, 0.82, 1.0), CAU_TINT, uDay);
           }
           #endif
@@ -1589,43 +1593,40 @@ void main() {
       // beach swash: a soft animated foam/wash line where the water meets the sand (beach mask only;
       // rocky shores, the marina and the resort frontage get none)
       if (beach > 0.01 && dShore < 12.0) {
+        ${WATER_OPT === 2 ? 'float dSw = max(dShore + (gn01(vWorld.xz * 0.065) - 0.5) * 2.2 + (gn01(vWorld.xz * 0.22 + 4.1) - 0.5) * 0.7, 0.0);' : 'float dSw = dShore;'}
         float ph = vnoise(vWorld.xz / 23.0) * 6.2831853;
         float sw = 0.5 + 0.5 * sin(uTime * 0.75 + ph);                   // run-up and backwash, ~8 s
         float e = 0.7 + 3.0 * sw;                                         // swash edge, m from the waterline
-        float lead = exp(-pow((dShore - e) / (0.5 + 0.35 * sw), 2.0));
-        float film = (1.0 - smoothstep(0.0, e, dShore)) * (0.22 + 0.3 * (1.0 - sw));
+        float lead = exp(-pow((dSw - e) / (0.5 + 0.35 * sw), 2.0));
+        float film = (1.0 - smoothstep(0.0, e, dSw)) * (0.22 + 0.3 * (1.0 - sw));
         float e2 = 5.0 + 2.2 * (0.5 + 0.5 * sin(uTime * 0.75 + ph - 2.1));  // the next wavelet coming in
-        float lead2 = 0.4 * exp(-pow((dShore - e2) / 0.8, 2.0));
+        float lead2 = 0.4 * exp(-pow((dSw - e2) / 0.8, 2.0));
         float amt = clamp(lead + film + lead2, 0.0, 1.0);
         float lacy = mix(foamPattern(vWorld.xz * 0.7, uTime * 0.6), 0.55, smoothstep(0.03, 0.25, foot));
-        shoreFoam = beach * smoothstep(0.0, 0.3, amt) * smoothstep(0.85 - 0.6 * amt, 1.05 - 0.4 * amt, lacy + 0.35 * amt);
+        shoreFoam = beach * smoothstep(0.0, 0.6, amt) * mix(0.75, 1.0, lacy);
         shoreFoam *= (1.0 - smoothstep(400.0, 1100.0, dist)) * SHORE_FOAM_K;   // look 15: 90 % less surf ribbon
         { // look 26: lacy cellular foam where the water is under SH_LACE_D deep: two drifting Worley webs gated by fBM,
           // high contrast, breaking into bubbles and islands as it runs up the wet tan sand (averaged out far away)
-          float shM = 1.0 - smoothstep(0.35 * SH_LACE_D, SH_LACE_D, mix(baDepth(dShore), dwDepth, step(0.001, dwK) * dwK));
+          float shM = 1.0 - smoothstep(0.35 * SH_LACE_D, SH_LACE_D, mix(baDepth(dSw * rockyMul), dwDepth, step(0.001, dwK) * dwK));
           vec2 fp = vWorld.xz + 0.35 * warp;
-          float w1 = laceW(fp * 1.25 + vec2(0.21, -0.13) * uTime, uTime * 0.45, 0.2);
-          float w2 = laceW(ROT2 * fp * 2.9 - vec2(0.17, 0.11) * uTime, uTime * 0.7, 0.16);
           float fbm = gn01(fp * 0.55 + uTime * 0.03) * 0.6 + gn01(ROT1 * fp * 1.9 - uTime * 0.05) * 0.4;
-          float web = max(w1, 0.75 * w2) * smoothstep(0.3, 0.65, fbm + 0.45 * amt);
-          float lf = smoothstep(0.4, 0.62, web + 0.25 * lead) * shM * smoothstep(0.05, 0.45, amt + 0.4 * shM);
+          float lf = shM * smoothstep(0.05, 0.6, amt + 0.4 * shM) * mix(0.7, 1.0, fbm);   // smooth falloff: no Worley threshold speckle
           lf = mix(lf, 0.35 * shM * amt, smoothstep(0.04, 0.25, foot));
           shoreFoam = max(shoreFoam, beach * lf * SH_LACE * (1.0 - smoothstep(300.0, 900.0, dist)));
           shoreFoam *= mix(0.75, 1.25, windFactor());   // look 27: shore lapping foam independent of the crest threshold
           { // look 30: animated swash under 1.2 m: rolling bands sin(depth·10 − t·2.2 + fbm·4) eroded by a lacy Worley web,
             // so white foam washes up the sand and draws back
-            float wdS = mix(baDepth(dShore), dwDepth, step(0.001, dwK) * dwK);
+            float wdS = mix(baDepth(dSw * rockyMul), dwDepth, step(0.001, dwK) * dwK);
             float swF = 1.0 - smoothstep(0.8, 1.2, wdS);
             if (swF > 0.001) {
               float sf = gn01(fp * 0.5) * 0.65 + gn01(ROT1 * fp * 1.1 + 3.3) * 0.35;
               float band = smoothstep(0.45, 0.95, 0.5 + 0.5 * sin(wdS * 10.0 - uTime * 2.2 + sf * 4.0));
-              float sweb = laceW(fp * 1.6 - vec2(0.12, 0.09) * uTime, uTime * 0.6, 0.24);
-              float sw = smoothstep(0.35, 0.6, sweb * band + 0.25 * band) * swF * SWASH_K * (1.0 - smoothstep(150.0, 500.0, dist));
+              float sw = band * mix(0.75, 1.0, sf) * swF * SWASH_K * (1.0 - smoothstep(150.0, 500.0, dist));
               shoreFoam = max(shoreFoam, beach * sw);
             }
           }
         }
-        col = mix(col, SH_WET * 0.8, 0.35 * beach * (1.0 - smoothstep(0.0, SHORE_WET_W, dShore)));   // look 26: wet tan sand #8f7a58  // look 15: narrow dark wet edge (was a 0.7–3.7 m pale sandy swash)
+        col = mix(col, SH_WET * 0.8, 0.35 * beach * (1.0 - smoothstep(0.0, SHORE_WET_W, dSw)));   // look 26: wet tan sand #8f7a58  // look 15: narrow dark wet edge (was a 0.7–3.7 m pale sandy swash)
       }
       // pass 2: light, broken foam streaks / micro-whitecaps: only on the steeper crests, in cells stretched
       // along the wind, thinning in the lulls and fading with distance so they never tile far out
@@ -1860,7 +1861,13 @@ void main() {
     vec3 encBody = linearToOutputTexel(vec4(col, 1.0)).rgb;
     // three's <fog_fragment> mixes fogColor (in the output colour space) after the conversion
     { float sw = uFogWarm * pow(max(dot(-V, L), 0.0), 4.0);   // look pass 08 (same as the land)
-      encBody = mix(encBody, linearToOutputTexel(vec4(uFogLin * mix(vec3(1.0), vec3(1.13, 1.0, 0.83), sw), 1.0)).rgb, fogOut); }   // look 15: was (1.22, 1, 0.72)
+      vec3 fogBase = uFogLin;
+      if (uFwFogOn > 0.5) {
+        float tMid = smoothstep(140.0, uFwFogBands.x, vViewZ);
+        float tFar = smoothstep(uFwFogBands.x * 0.75, uFwFogBands.y, vViewZ);
+        fogBase = mix(mix(uFwFogNear, uFwFogMid, tMid), uFwFogFar, tFar);
+      }
+      encBody = mix(encBody, linearToOutputTexel(vec4(fogBase * mix(vec3(1.0), vec3(1.13, 1.0, 0.83), sw), 1.0)).rgb, fogOut); }   // look 15: was (1.22, 1, 0.72)
     vec3 encGlit = linearToOutputTexel(vec4(srgb2lin(uPalGlit) * glint * (1.0 - foam), 1.0)).rgb;
     #ifdef USE_REFR
     if (uRefrOn > 0.5) {
@@ -2377,6 +2384,11 @@ export function createEnvironment(renderer, scene, opts = {}) {
     uFogWarm: { value: LOOK.haze.sunWarm },
     uNavP: { value: [new THREE.Vector3(0, -100, 0), new THREE.Vector3(0, -100, 0)] }, uNavC: { value: [new THREE.Color(0, 0, 0), new THREE.Color(0, 0, 0)] }, uNavR: { value: LOOK.night.navRange },
     uFogLin: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogDen: { value: 0 }, uSunGain: { value: 1 },
+    uFwFogOn: { value: LOOK.firewatch ? 1 : 0 },
+    uFwFogNear: { value: new THREE.Color(LOOK.firewatch ? LOOK.firewatch.fogNear : 0x99b3cc) },
+    uFwFogMid: { value: new THREE.Color(LOOK.firewatch ? LOOK.firewatch.fogMid : 0x8099bf) },
+    uFwFogFar: { value: new THREE.Color(LOOK.firewatch ? LOOK.firewatch.fogFar : 0xb3c7e0) },
+    uFwFogBands: { value: new THREE.Vector2(LOOK.firewatch ? LOOK.firewatch.fogMidDist : 950, LOOK.firewatch ? LOOK.firewatch.fogFarDist : 4200) },
     uDayHaze: { value: 0 }, uHazeH: { value: 910 },
     uEnvMap: { value: null },
     uShore: { value: shoreDummy }, uShoreXf: { value: new THREE.Vector4(0, 0, 1, 255) }, uShoreOn: { value: 0 },
@@ -2841,14 +2853,23 @@ export function createEnvironment(renderer, scene, opts = {}) {
   // 'high' quality + WebGL2 only; setPlanar(false) turns it off (app.js does that if the frame rate sags).
   let wideRef = null;   // pass 5: shadows.js shoreline cascade (rig.wide), for the water
   let planarOn = opts.planar !== false && !LOW && canPMREM && !!renderer?.capabilities?.isWebGL2;
-  let planarRT = null, planarHide = null;
+  let planarRT = null;
   if (planarOn) waterMat.defines.USE_PLANAR = '';   // perf 02: compiled in once; uPlanarOn switches it
   const reflCam = new THREE.PerspectiveCamera(50, 1, LOOK.reflection.near, LOOK.reflection.far);
   reflCam.name = 'env.reflCam';
   const _rp = v3(), _rv = v3(), _rt = v3(), _rl = v3(), _rm = new THREE.Matrix4(), _rq = new THREE.Vector4(), _rc = new THREE.Vector4();
   const _rplane = new THREE.Plane(), _rbias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const _rclear = new THREE.Color();
-  const PLANAR_HIDE = ['env.water', 'env.patch', 'env.collars', 'env.wakes', 'env.sky', 'env.stars', 'env.deep', 'env.spray', 'env.fineSpray', 'atm.sky'];
+  const PLANAR_HIDE = new Set(['env.water', 'env.patch', 'env.collars', 'env.wakes', 'env.sky', 'env.stars', 'env.deep', 'env.spray', 'env.fineSpray', 'atm.sky']);
+  function collectPlanarHide() {
+    const out = [];
+    const walk = (o) => {
+      if (PLANAR_HIDE.has(o.name) || (o.userData && o.userData.noReflect)) { out.push(o); return; }
+      for (const ch of o.children) walk(ch);
+    };
+    walk(scene);
+    return out;
+  }
   function setPlanarDefine(on) {   // perf 02: a uniform switch; the define is set once at creation
     if (on && waterMat.defines.USE_PLANAR === undefined) { waterMat.defines.USE_PLANAR = ''; waterMat.needsUpdate = true; }
     waterU.uPlanarOn.value = on && waterMat.defines.USE_PLANAR !== undefined ? 1 : 0;
@@ -2872,7 +2893,7 @@ export function createEnvironment(renderer, scene, opts = {}) {
         planarRT.texture.colorSpace = THREE.LinearSRGBColorSpace;
         planarRT.texture.name = 'env.planar';
       }
-      if (!planarHide) planarHide = PLANAR_HIDE.map((n) => scene.getObjectByName(n)).filter(Boolean);
+      const hideList = collectPlanarHide();
       // reflected camera (position, look target and up mirrored in the plane y = 0)
       _rm.extractRotation(camera.matrixWorld);
       _rl.set(0, 0, -1).applyMatrix4(_rm).add(_rp);
@@ -2894,8 +2915,8 @@ export function createEnvironment(renderer, scene, opts = {}) {
       e[2] = _rc.x; e[6] = _rc.y; e[10] = _rc.z + 1 - 0.003; e[14] = _rc.w;
       reflCam.projectionMatrixInverse.copy(reflCam.projectionMatrix).invert();
       // draw
-      const vis = planarHide.map((o) => o.visible);
-      planarHide.forEach((o) => { o.visible = false; });
+      const vis = hideList.map((o) => o.visible);
+      hideList.forEach((o) => { o.visible = false; });
       const bg = scene.background, smU = renderer.shadowMap.needsUpdate, smA = renderer.shadowMap.autoUpdate;
       renderer.getClearColor(_rclear); const ca = renderer.getClearAlpha();
       const old = renderer.getRenderTarget();
@@ -2913,7 +2934,7 @@ export function createEnvironment(renderer, scene, opts = {}) {
         renderer.setClearColor(_rclear, ca);
         scene.background = bg;
         renderer.shadowMap.autoUpdate = smA; renderer.shadowMap.needsUpdate = smU;
-        planarHide.forEach((o, i) => { o.visible = vis[i]; });
+        hideList.forEach((o, i) => { o.visible = vis[i]; });
       }
       waterU.uPlanarTex.value = planarRT.texture;
       setPlanarDefine(true);
@@ -2966,7 +2987,7 @@ export function createEnvironment(renderer, scene, opts = {}) {
     if (opts.autoRefractive !== false && root) markRefractive(root, (o) => boatUnderwaterPart(o, root));
     // look 11: the lake bed (terrain near/mid grids) joins the opaque pre-pass, for the depth-buffer water
     if (root && root.name === 'terrain' && LOOK.depthWater.on && (LOW ? LOOK.depthWater.terrainInPrepassLow : LOOK.depthWater.terrainInPrepass)) {
-      markRefractive(root, (o) => /^terrain\.(near|mid|bed|bedRocks|bedWeed|uwKelp|uwRocks|uwFish|uwBush|uwCoral)$/.test(o.name || ''));   // look 19: + the sloping bed; look 26: + rocks and weed
+      markRefractive(root, (o) => /^terrain\.(near|mid|bed|bedRocks|bedWeed|uwKelp|uwRocks|uwRockShadows|uwFish|uwBush|uwCoral)$/.test(o.name || ''));   // look 19: + the sloping bed; look 26: + rocks and weed
     }
     let n = 0;
     root.traverse((o) => {

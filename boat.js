@@ -636,7 +636,7 @@ function makeMaterials() {
       clearcoat: 1.0, clearcoatRoughness: 0.03, specularIntensity: 1.0,
     }),
     batten: std({ color: 0x1b2027, roughness: 0.7, side: THREE.DoubleSide,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8 }),
     telltale: std({ color: 0xd63a2f, roughness: 0.7, emissive: 0x200404 }),
     sailU,
     stripes: RIG.stripes.map(s => sailMat(s.color, s.from, s.to, MAIN_LUFF_H, C.seamSlopeMain)),
@@ -944,16 +944,16 @@ export function createBoat(opts = {}) {
     out.set(_lp.x - ct * c * f + st * n, y, _lp.z + st * c * f + ct * n);
     return out;
   }
-  // battens
+  // battens (two parallel strips offset ±4.5 mm along the sail normal so neither side z-fights with the cloth)
   const BATTEN_V = [0.12, 0.25, 0.38, 0.51, 0.63, 0.75, 0.86, 0.94];
-  const BS = 12, bW = 0.018;
+  const BS = 12, bW = 0.018, bOff = 0.0045;
   const battenGeo = new THREE.BufferGeometry();
-  const battenPos = new Float32Array(BATTEN_V.length * (BS + 1) * 2 * 3);
+  const battenPos = new Float32Array(BATTEN_V.length * 2 * (BS + 1) * 2 * 3);
   battenGeo.setAttribute('position', new THREE.BufferAttribute(battenPos, 3).setUsage(THREE.DynamicDrawUsage));
   {
     const idx = [];
-    for (let b = 0; b < BATTEN_V.length; b++) for (let i = 0; i < BS; i++) {
-      const o = b * (BS + 1) * 2 + i * 2;
+    for (let s = 0; s < BATTEN_V.length * 2; s++) for (let i = 0; i < BS; i++) {
+      const o = s * (BS + 1) * 2 + i * 2;
       idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
     }
     battenGeo.setIndex(idx);
@@ -983,10 +983,14 @@ export function createBoat(opts = {}) {
     boundsOnce(mainGeo);
     o = 0;
     const dv = bW / (mainHeadY - mainTackY);
-    for (const bv of BATTEN_V) for (let i = 0; i <= BS; i++) {
-      const f = 0.02 + 0.98 * i / BS;
-      mainPoint(bv - dv, f, _sp); battenPos[o++] = _sp.x; battenPos[o++] = _sp.y; battenPos[o++] = _sp.z;
-      mainPoint(bv + dv, f, _sp); battenPos[o++] = _sp.x; battenPos[o++] = _sp.y; battenPos[o++] = _sp.z;
+    for (const bv of BATTEN_V) {
+      const th = SP.angle + SP.leeS * SP.twist * Math.pow(bv, 1.5);
+      const nx = Math.sin(th) * bOff, nz = Math.cos(th) * bOff;
+      for (const sgn of [1, -1]) for (let i = 0; i <= BS; i++) {
+        const f = 0.02 + 0.98 * i / BS;
+        mainPoint(bv - dv, f, _sp); battenPos[o++] = _sp.x + nx * sgn; battenPos[o++] = _sp.y; battenPos[o++] = _sp.z + nz * sgn;
+        mainPoint(bv + dv, f, _sp); battenPos[o++] = _sp.x + nx * sgn; battenPos[o++] = _sp.y; battenPos[o++] = _sp.z + nz * sgn;
+      }
     }
     battenGeo.attributes.position.needsUpdate = true;
     normalsInPlace(battenGeo);

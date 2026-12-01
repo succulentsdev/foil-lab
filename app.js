@@ -22,6 +22,7 @@ import { resolveQuality, saveChoice } from './quality.js';
 import { createWaves } from './waves.js';
 import { KT } from './constants.js';
 import { LOOK } from './look.js';
+import { installFirewatch } from './firewatchAtmosphere.js';   // firewatch prototype
 import { createPerfMeter, devFlags } from './devtools.js';
 
 const R2D = 180 / Math.PI;
@@ -126,7 +127,11 @@ export function start(opts = {}) {
   const farCam = new THREE.PerspectiveCamera(50, 1, FAR_NEAR, FAR_FAR);
   farCam.layers.set(FAR_LAYER);
   renderer.autoClear = false;
-  const onBothLayers = (root) => root && root.traverse && root.traverse((ob) => ob.layers.enable(FAR_LAYER));
+  const onBothLayers = (root) => root && root.traverse && root.traverse((ob) => {
+    if (ob.userData && ob.userData.farOnly) ob.layers.set(FAR_LAYER);
+    else if (ob.userData && ob.userData.nearOnly) ob.layers.disable(FAR_LAYER);
+    else ob.layers.enable(FAR_LAYER);
+  });
 
   // one wave model for the water you see and the water the boat sails through
   const waves = createWaves({ mode: 'calm' });
@@ -142,6 +147,7 @@ export function start(opts = {}) {
   for (const l of Object.values(env.lights || {})) l.layers.enable(FAR_LAYER);
   const sunLight = env.lights ? (env.lights.sun || env.lights.moon) : null;
   const hemiLight = env.lights ? env.lights.hemi : null;
+  const fw = installFirewatch({ renderer, scene, env, FAR_LAYER, exclude: boat.group });   // firewatch prototype
 
   // ---------- optional modules (loaded in the background) ----------
   const loaders = {
@@ -628,6 +634,11 @@ export function start(opts = {}) {
         ? 'Chop on: the short, steep wind waves that 10 to 15 kt raises on the lake. It builds over a few seconds.'
         : 'Calm water: just the breeze ripple.');
     },
+    onWater(m) {
+      if (fw && typeof fw.setWater === 'function') fw.setWater(m);
+      if (isFn(ui, 'setWater')) ui.setWater(fw && fw.water ? fw.water : m);
+      ui.toast(m === 'classic' ? 'Classic water: the green see-through body, lit by the firewatch sun.' : 'Firewatch water: palette body colours, sky horizon at grazing angles.');
+    },
     onHelm(m) {
       if (m !== 'auto' || courseSettled) autoOnLoad = false;   // a pending Auto press keeps the on-load start
       setHelm(m === 'auto' ? 'auto' : 'manual', { tookOver: m !== 'auto' });
@@ -646,6 +657,8 @@ export function start(opts = {}) {
       setUrlQuality(next.choice, true, saved);
     },
   });
+  // water toggle: start the UI on the mode the firewatch pass actually installed (?water=classic starts classic; ?fw=0 is classic)
+  if (fw && fw.water && isFn(ui, 'setWater')) ui.setWater(fw.water);
   // keep a URL ?quality= / #quality= in step with the choice (it outranks storage), reloading if asked
   function setUrlQuality(choice, reload, saved = false) {
     const loc = win.location;
@@ -1022,6 +1035,7 @@ export function start(opts = {}) {
       renderer.toneMappingExposure = atm.rig.exposure;
     }
     if (atm && isFn(atm, 'update')) atm.update(camera, VIEW.key ? 0 : undefined);
+    safe('fw.update', () => fw.update({ camera, atm, terrain, post, mode }));   // firewatch prototype
     if (landmarks && isFn(landmarks, 'update')) landmarks.update(camera, dt, mode);
     if (buoys) safe('buoys.update', () => buoys.update(S.t ?? clock.elapsedTime, isFn(env, 'waterHeightAt') ? env.waterHeightAt : null));
     // pass 4: conifer wrap/rim light follows the sun (by day) or the moon (night, faint and cool)

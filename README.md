@@ -9,6 +9,19 @@ loop and a four stage takeoff demo. It has a day mode and a night mode
 This is the sim that is embedded on the portfolio sailing page. The page
 loads it in an iframe only when the visitor clicks Launch.
 
+Firewatch style pass (Dec 2026): a world pass over the sim with four
+palette presets (morning, midday, golden, dusk), a gradient skydome,
+stylised fog, and matte material unification. It is on by default
+(`?fw=0` turns it off, `?tod=0..3` picks the start time of day). The
+lakebed and the night port are carried over from the live version. The
+building footprints and trees are now real data baked from lidar/OSM, not
+placeholders, and the terrain ships pre-baked assets under
+`assets/baked/`. The controls panel has a Water style toggle (Firewatch /
+Classic) that switches the water between the palette-flattened firewatch
+water and the classic green see-through body (`?water=classic` starts on
+classic). The lab toggle button reads the action: "Lab mode" in normal
+mode, "Normal mode" in lab mode.
+
 ## Run it
 
 Serve this folder over http, then open index.html. Do not open it from
@@ -32,10 +45,16 @@ One module per file, each doing one job:
   and sky lighting. `waterOptics.js` holds the water colour presets
   (day and night).
 - `look.js` holds the look tunables. `atmosphere.js` is the sky.
+- `firewatchAtmosphere.js`, `palette.js`, `sky.js`, and `fog.js` are
+  the Firewatch world pass: palette presets, skydome, fog, and the
+  water hookup. `models/` holds the procedural models (seagrass) as
+  source; it is not deployed to the site.
 - `assets/` holds the lake data: the DEM images (`cda-near.png`,
   `cda-mid.png`, `cda-far.png`), the building footprints
   (`cda-buildings.json`), the trees (`cda-trees.json`), and
-  `manifest.json`.
+  `manifest.json`. `assets/baked/` holds the pre-baked terrain:
+  near/mid albedo images, the shore field, and the shore signed
+  distance field.
 - `tests/` holds the Node checks. See below.
 
 ## Rules

@@ -48,7 +48,7 @@ async function fetchBytes(fetchFn, url) {
 export async function loadManifest(fetchFn = globalThis.fetch) {
   if (typeof fetchFn !== 'function') return null;
   return quiet(async () => {
-    const r = await fetchFn(assetURL('manifest.json'));
+    const r = await fetchFn(assetURL('manifest.json'), { cache: 'no-cache' });
     if (!r || !r.ok) return null;
     const m = await r.json();
     return m && typeof m === 'object' ? m : null;

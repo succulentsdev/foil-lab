@@ -205,6 +205,10 @@ function markup() {
             <button type="button" class="fl-seg-btn" id="fl-sea-calm" data-sea="calm" aria-pressed="true">Calm</button>
             <button type="button" class="fl-seg-btn" id="fl-sea-chop" data-sea="chop" aria-pressed="false">Chop</button>
           </div>
+          <div class="fl-seg" role="group" aria-label="Water style" data-roving>
+            <button type="button" class="fl-seg-btn" id="fl-water-firewatch" data-water="firewatch" aria-pressed="true" title="Firewatch water: palette body colours, sky horizon at grazing angles">Firewatch</button>
+            <button type="button" class="fl-seg-btn" id="fl-water-classic" data-water="classic" aria-pressed="false" title="Classic water: the green see-through body, lit by the firewatch sun">Classic</button>
+          </div>
           <div class="fl-seg" role="group" aria-label="Helm" data-roving>
             <button type="button" class="fl-seg-btn" id="fl-helm-auto" data-helm="auto" aria-pressed="false" title="Autopilot sails the shoreline loop: NIC, City Park, the Resort, gybe, and back">Auto loop</button>
             <button type="button" class="fl-seg-btn" id="fl-helm-manual" data-helm="manual" aria-pressed="true">Manual</button>
@@ -311,6 +315,7 @@ export function createUI(root, handlers = {}) {
     collapsed: false,
     tod: 'night',
     sea: 'calm',
+    water: 'firewatch',
     quality: 'auto', qualityTier: 'high',
     autoRake: true,
   };
@@ -346,6 +351,7 @@ export function createUI(root, handlers = {}) {
   const crewBtns = CREW_MODE_IDS.map(id => $(`fl-crew-${id}`));
   const todBtns = ['night', 'day'].map(id => $(`fl-tod-${id}`));
   const seaBtns = ['calm', 'chop'].map(id => $(`fl-sea-${id}`));
+  const waterBtns = ['firewatch', 'classic'].map(id => $(`fl-water-${id}`));
   const helmBtns = ['auto', 'manual'].map(id => $(`fl-helm-${id}`));
   const qBtns = ['auto', 'high', 'mobile'].map(id => $(`fl-q-${id}`));
   const rakeBtns = ['auto', 'fixed'].map(id => $(`fl-rake-${id}`));
@@ -605,6 +611,12 @@ export function createUI(root, handlers = {}) {
     if (b.dataset.sea === state.sea) return;
     state.sea = b.dataset.sea; renderConditions(); call('onSea', state.sea);
   });
+  const renderWater = () => setPressed(waterBtns, b => b.dataset.water === state.water);
+  for (const b of waterBtns) on(b, 'click', () => {
+    if (b.dataset.water === state.water) return;
+    state.water = b.dataset.water; renderWater(); call('onWater', state.water);
+  });
+  renderWater();
   const renderQuality = () => {
     setPressed(qBtns, b => b.dataset.q === state.quality);
     qBtns[0].title = `Pick for this device (now ${state.qualityTier === 'mobile' ? 'Mobile' : 'High'})`;
@@ -733,6 +745,7 @@ export function createUI(root, handlers = {}) {
     },
     setTimeOfDay(t) { if ((t === 'day' || t === 'night') && t !== state.tod) { state.tod = t; renderConditions(); } },
     setSea(m) { if ((m === 'calm' || m === 'chop') && m !== state.sea) { state.sea = m; renderConditions(); } },
+    setWater(m) { if ((m === 'firewatch' || m === 'classic') && m !== state.water) { state.water = m; renderWater(); } },
     setAutoRake(b) { b = !!b; if (b !== state.autoRake) { state.autoRake = b; renderAutoRake(); } },
     // quality: the chosen 'auto' | 'high' | 'mobile' and the tier in use ('high' | 'mobile')
     setQuality(choice, tier) {

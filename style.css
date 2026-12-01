@@ -73,7 +73,7 @@ body{overscroll-behavior:none}
 
 /* ---------------------------------------------------------------- foil switcher (top centre) */
 .fl-top{position:absolute;top:calc(var(--gap) + var(--safe-t));left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:var(--fit-c)}
-.fl-switcher{display:flex;gap:4px;padding:4px;border-radius:18px}
+.fl-switcher{display:flex;gap:4px;padding:4px;border-radius:18px;max-width:100%}
 .fl-foil{display:flex;align-items:center;gap:10px;min-width:150px;padding:8px 14px 8px 10px;border-radius:14px;border:1px solid transparent;color:var(--muted);text-align:left;transition:color .2s,background-color .2s,border-color .2s,box-shadow .25s}
 .fl-foil:hover{color:var(--ink);background:rgba(237,232,220,.05)}
 .fl-foil[aria-pressed="true"]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent-line);box-shadow:0 0 0 1px rgba(230,126,34,.25),0 0 24px rgba(230,126,34,.32)}
@@ -171,6 +171,17 @@ body{overscroll-behavior:none}
 /* ---------------------------------------------------------------- bottom dock: cameras + telemetry */
 .fl-dock{position:absolute;left:var(--edge-l);right:var(--edge-r);bottom:calc(var(--gap) + var(--safe-b));display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;pointer-events:none}
 .fl-ui:not(.is-collapsed) .fl-dock{right:calc(var(--panel-w) + var(--gap) + var(--edge-r))}
+@media (min-width:721px){
+  .fl-ui:not(.is-collapsed) .fl-top{
+    left:calc((100% - var(--panel-w) - var(--edge-r)) / 2);
+    max-width:calc(100% - var(--panel-w) - var(--edge-l) - var(--edge-r) - var(--gap));
+  }
+}
+@media (max-width:1360px) and (min-width:721px){
+  .fl-ui:not(.is-collapsed) .fl-foil{min-width:0;padding:7px 10px 7px 8px;gap:8px}
+  .fl-ui:not(.is-collapsed) .fl-foil-svg{width:36px;height:28px}
+  .fl-ui:not(.is-collapsed) .fl-foil-sub{display:none}
+}
 .fl-cams{display:flex;gap:2px;padding:4px;border-radius:14px}
 .fl-cam{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px;border-radius:10px;font-family:var(--f-ui);font-size:12.5px;font-weight:500;color:var(--muted);white-space:nowrap;transition:color .15s,background-color .15s,box-shadow .15s}
 .fl-cam:hover{color:var(--ink)}

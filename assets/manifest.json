@@ -1,0 +1,16 @@
+{
+  "_readme": "Drop-in assets for the Foil Lab. Put files in assets/env and assets/models, then set an entry to true (default path and options) or to an object. null keeps the procedural sky, lighting or mesh. Options are listed at the top of assetLoader.js.",
+  "env": {
+    "day": null,
+    "night": null
+  },
+  "models": {
+    "hobie14": null,
+    "pine_a": null,
+    "pine_b": null,
+    "resort": null,
+    "hagadone": null
+  },
+  "probe": false,
+  "_look18": "env.day is wired to env/daylight.hdr (2K Poly Haven daylight HDRI): it drives scene.environment and the visible sky at intensity 1. Until the file is there the procedural PNW afternoon sky is used (the browser logs one 404 for it)."
+}

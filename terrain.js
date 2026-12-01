@@ -17,7 +17,7 @@ import { WORLD_SCALE, latLonToWorld } from './world.js';
 import { LOOK } from './look.js';
 import { buildUnderwaterLife } from './underwaterLife.js';   // look 31
 import { weedMaskGLSL } from './weedMask.js';   // look 32
-import { bathyCurve, bathyDepth, DAY_WATER_OPTICS as WO, WATER_PRESET } from './waterOptics.js';   // look 39
+import { bathyCurve, bathyDepth, DAY_WATER_OPTICS as WO, WATER_PRESET, WATER_OPT } from './waterOptics.js';   // look 39
 export { bathyCurve, bathyDepth };
 
 const S = WORLD_SCALE;
@@ -56,8 +56,8 @@ const QUALITY = {
   // groundFar: the procedural ground layers (FS_GROUND) fade back to the vertex colours by this distance (world m)
   // treeHero: hero trees (~150–190 triangles) this close to the course; treeCast: trees within treeShadow of it
   // (hero + near variants) cast + receive sun shadows (shadows.js policy: 'high' only); ridgeTrees: instance budget of the far tree-line clumps on the distant ridges (0 = none)
-  high: { near: 256, mid: 380, far: 320, trees: 34000, lights: 2600, treeNear: 1100, treeFall: 1.15, treeLeaf: 4400, treeWide: 1, groundFar: 900,
-    treeHero: 260, treeCast: true, treeShadow: 400, ridgeTrees: 40000, lidarTrees: 90000 },   // sunset pass: 9000 → 14000 (crest + hillside fill); pass 2: → 22000 (+ dense fill across the lake)
+  high: { near: 256, mid: 380, far: 320, trees: 60000, lights: 2600, treeNear: 1100, treeFall: 1.15, treeLeaf: 1200, treeWide: 1, groundFar: 900,
+    treeHero: 150, treeCast: true, treeShadow: 400, ridgeTrees: 40000, lidarTrees: 24000 },   // sunset pass: 9000 → 14000 (crest + hillside fill); pass 2: → 22000 (+ dense fill across the lake)
     // pass 3: trees 21000 → 34000 and a gentler falloff (1.6 → 1.15) for denser shore and hills; ridgeTrees → 40000 (packed far shore)
   low: { near: 160, mid: 190, far: 160, trees: 3500, lights: 1200, treeNear: 400, treeFall: 7.0, treeLeaf: 400, treeWide: 1.2, groundFar: 450, groundLite: true,
     treeHero: 0, treeCast: false, treeShadow: 0, ridgeTrees: 0, treeLite: true, lidarTrees: 4000 },
@@ -66,9 +66,9 @@ const SKIRT = { near: 6, mid: 28, far: 210 };     // world m
 const TREE_RADIUS = 4200;                        // world m around TREE_C
 const TREE_C = { x: 500, z: 0 };
 const TREE_NEAR = 1100;                          // full tree density this close to the course (detail: Q.treeNear)
-const TREE_SHORE_RADIUS = 850;                   // world m from course: beyond this, no full 3D trees
+const TREE_SHORE_RADIUS = 2400;                  // world m from course: beyond this, no full 3D trees
 const TREE_SHORE_TAPER  = 150;                   // m: smooth scale-out zone at the outer edge
-const TREE_TILE = 1050;                          // smallest culling tile (world m): 8400 / 8
+const TREE_TILE = 320;                           // smallest culling tile (world m) for tighter near/far frustum culling
 const TREE_TILE_MIN = 120;                       // a tile with fewer trees merges back into its parent tile
 const TREE_PAD = 12;                             // bounding-sphere pad: curvature drop + sway
 const COURSE_SEG = { ax: -500, az: -60, bx: 1500, bz: -90 };   // NIC spit … resort … Tubbs (world m)
@@ -304,6 +304,7 @@ varying float vTerDetail;
 #endif
 #ifdef TERRAIN_GROUND
 varying float vTerH;
+varying float vTerSlope;
 #endif
 ${GLSL_CURVATURE}
 `;
@@ -316,6 +317,7 @@ vTerLocal = mvPosition.xz;
 vec4 terWorld = modelMatrix * mvPosition;
 #ifdef TERRAIN_GROUND
   vTerH = terWorld.y;   // height above the lake (before the curvature drop)
+  vTerSlope = 1.0 - clamp( normalize( mat3( modelMatrix ) * objectNormal ).y, 0.0, 1.0 );
 #endif
 terWorld.y -= curvatureDrop( terWorld.xyz, cameraPosition );
 vTerWorld = terWorld.xyz;
@@ -339,6 +341,11 @@ uniform float uDayHaze;
 uniform float uLightScale;
 uniform vec3 uFogSunDir;   // look pass 08: toward the sun
 uniform float uFogWarm;    // ... and how much the fog warms looking that way
+uniform float uFwFogOn;
+uniform vec3 uFwFogNear;
+uniform vec3 uFwFogMid;
+uniform vec3 uFwFogFar;
+uniform vec2 uFwFogBands;
 varying vec3 vTerWorld;
 varying vec2 vTerLocal;
 varying float vTerFogDepth;
@@ -362,7 +369,17 @@ uniform sampler2D uShoreField;
 uniform vec2 uShoreOrigin;
 uniform float uShoreSize;
 uniform float uGroundFar;
+#if defined( TERRAIN_DETAIL ) && defined( TERRAIN_GROUND )
+uniform sampler2D uOrthoNear;
+uniform sampler2D uOrthoMid;
+uniform float uOrthoOn;
+uniform float uOrthoNearHalf;
+uniform float uOrthoMidHalf;
+uniform float uFwOrthoAmt;
+uniform vec3 uFwOrthoWarm;
+#endif
 varying float vTerH;
+varying float vTerSlope;
 ${weedMaskGLSL(LOOK.lakebed.weedMask)}
 ${'' /* value noise + its analytic gradient (x: value, yz: d/dp), same lattice as terNoise: relief for free */}
 vec3 terNoiseD(vec2 p) {
@@ -487,6 +504,20 @@ float terPx = sqrt(length(dFdx(vTerWorld.xz)) * length(dFdy(vTerWorld.xz)));
     vec2 rGrass = gM * 0.02 + gF * 0.012;
     terBump = mix(mix(rGrass * (berm + (1.0 - berm) * 0.6), rSand, sandA), rRock, 0.9 * rock);
 #endif
+    // exposed Idaho basalt / granite rock faces on steep dry slopes (> ~27 deg, e.g. Tubbs Hill bluffs)
+    float cliffM = smoothstep(0.11, 0.28, vTerSlope) * smoothstep(1.2, 4.5, gH) * (1.0 - sandA);
+    if (cliffM > 0.001) {
+      float strata = 0.5 + 0.5 * sin(gH * 0.85 + nB * 5.0 + nM * 1.4);
+      vec3 cliffBase = mix(${g3(0x524f49)}, ${g3(0x767064)}, strata * 0.65 + nM * 0.35);
+      cliffBase = mix(cliffBase, ${g3(0x635d4b)}, 0.25 * smoothstep(0.55, 0.85, nB));
+      cliffBase *= (0.85 + 0.3 * nF * gFine) * tint;
+      g = mix(g, cliffBase, 0.88 * cliffM);
+      terRW = max(terRW, 0.88 * cliffM);
+      terRT = mix(terRT, 0.84, cliffM);
+#ifndef GROUND_LITE
+      terBump = mix(terBump, gM * 0.30 + gF * 0.08, 0.88 * cliffM);
+#endif
+    }
     // lake bed: sandy off beaches, dark silt / rock elsewhere, darker with depth
     float under = 1.0 - smoothstep(-0.3, -0.02, gH);
     // look 19: the whole bed is the beach's pale sand; the water's Beer-Lambert transmission darkens it with depth
@@ -670,13 +701,49 @@ if (uFogDensity > 0.0) {
   }
   // look pass 08: the haze warms looking toward the sun
   float terSw = uFogWarm * pow( max( dot( normalize( vTerWorld - cameraPosition ), uFogSunDir ), 0.0 ), 4.0 );
-  vec3 terFogC = uFogColor * mix( vec3( 1.0 ), vec3( 1.22, 1.0, 0.72 ), terSw );
+  vec3 terFogC = uFogColor;
+  if (uFwFogOn > 0.5) {
+    float dFw = length(vTerWorld - cameraPosition);
+    float tMid = smoothstep(140.0, uFwFogBands.x, dFw);
+    float tFar = smoothstep(uFwFogBands.x * 0.75, uFwFogBands.y, dFw);
+    terFogC = mix(mix(uFwFogNear, uFwFogMid, tMid), uFwFogFar, tFar);
+  }
+  terFogC *= mix( vec3( 1.0 ), vec3( 1.22, 1.0, 0.72 ), terSw );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, linearToOutputTexel( vec4( terFogC, 1.0 ) ).rgb, terFogF );
 }
 `;
-const UNIFORM_NAMES = ['uHazeColor', 'uSkyColor', 'uHazeDensity', 'uHazeTint', 'uHazeH', 'uHazeAmt', 'uFogColor', 'uFogDensity', 'uDayHaze', 'uLightScale', 'uFogSunDir', 'uFogWarm'];
-const GROUND_UNIFORMS = ['uShoreField', 'uShoreOrigin', 'uShoreSize', 'uGroundFar'];
+const UNIFORM_NAMES = ['uHazeColor', 'uSkyColor', 'uHazeDensity', 'uHazeTint', 'uHazeH', 'uHazeAmt', 'uFogColor', 'uFogDensity', 'uDayHaze', 'uLightScale', 'uFogSunDir', 'uFogWarm', 'uFwFogOn', 'uFwFogNear', 'uFwFogMid', 'uFwFogFar', 'uFwFogBands'];
+const GROUND_UNIFORMS = ['uShoreField', 'uShoreOrigin', 'uShoreSize', 'uGroundFar', 'uOrthoNear', 'uOrthoMid', 'uOrthoOn', 'uOrthoNearHalf', 'uOrthoMidHalf', 'uFwOrthoAmt', 'uFwOrthoWarm'];
 export const DAY_HAZE = 1e-4;   // per world m, scale height 910 m (see FS_FOG)
+
+const FS_ORTHO = /* glsl */ `
+#if defined( TERRAIN_DETAIL ) && defined( TERRAIN_GROUND )
+if (uOrthoOn > 0.5) {
+  float dryMask = smoothstep(0.25, 0.85, vTerH);
+  if (dryMask > 0.001) {
+    vec2 midUV = vTerLocal / (2.0 * uOrthoMidHalf) + 0.5;
+    vec2 midE = min(midUV, 1.0 - midUV);
+    float inMid = smoothstep(0.0, 0.02, min(midE.x, midE.y));
+    if (inMid > 0.001) {
+      vec3 orthoCol = texture2D(uOrthoMid, clamp(midUV, 0.0, 1.0)).rgb;
+      vec2 nearUV = vTerLocal / (2.0 * uOrthoNearHalf) + 0.5;
+      vec2 nearE = min(nearUV, 1.0 - nearUV);
+      float inNear = smoothstep(0.0, 0.03, min(nearE.x, nearE.y));
+      if (inNear > 0.001) {
+        orthoCol = mix(orthoCol, texture2D(uOrthoNear, clamp(nearUV, 0.0, 1.0)).rgb, inNear);
+      }
+      if (uFwFogOn > 0.5) {
+        float ol = dot(orthoCol, vec3(0.299, 0.587, 0.114));
+        orthoCol = mix(vec3(ol), orthoCol, 0.86) * uFwOrthoWarm;
+      }
+      // Subtle micro-variation so close-up views stay crisp over the aerial base
+      float oNoise = 0.90 + 0.20 * terNoise(vTerWorld.xz * 0.35);
+      diffuseColor.rgb = mix(diffuseColor.rgb, orthoCol * oNoise, uFwOrthoAmt * dryMask * inMid);
+    }
+  }
+}
+#endif
+`;
 
 function patchMaterial(mat, U, kind) {
   mat.onBeforeCompile = (sh) => {
@@ -686,7 +753,7 @@ function patchMaterial(mat, U, kind) {
       .replace('#include <project_vertex>', VS_PROJECT);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FS_DECL + FS_CANOPY_DECL)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n' + FS_GROUND + FS_DETAIL)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + FS_DETAIL + FS_ORTHO + FS_GROUND)
       .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n' + FS_CANOPY_NORMAL)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + FS_GROUND_ROUGH)
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FS_GROUND_NORMAL)
@@ -979,25 +1046,26 @@ function xmasCrown(B, rand, level, o) {
     // linear taper (wide base → point), outer tiers slightly flared so the silhouette steps like fluted boughs
     const r = (o.R0 * (1 - 0.86 * f) + 0.01) * (0.93 + 0.14 * rand());
     B.skirt(rand, {
-      n, y0, yTop: Math.min(y0 + gap * 1.75 + 0.04, 0.97), yu: y0 + 0.014, r, mid: level >= 3 ? 0.5 : 0, arch: 0.3, jag: o.jag,
-      droop: (0.018 + 0.05 * (1 - f)) * (0.8 + 0.4 * rand()), noise: 0.016, rot: k * 2.4 + rand(), cy: 0.45, soft: 0.38, shade: sh,
+      n, y0, yTop: Math.min(y0 + gap * 1.12, 0.97), yu: y0 + 0.012, r, mid: 0, arch: 0.28, jag: o.jag,
+      droop: (0.018 + 0.045 * (1 - f)) * (0.8 + 0.4 * rand()), noise: 0.016, rot: k * 2.4 + rand(), cy: 0.45, soft: 0.38, shade: sh,
     });
   }
   // sharp leader
-  B.skirt(rand, { n: 5, y0: 0.88, yTop: 1, yu: null, r: 0.028, mid: 0.5, arch: 0.25, jag: 0.2, droop: 0.006, noise: 0.003, rot: rand() * 6.28, cy: 0.9, soft: 0.3, shade: sh });
+  B.skirt(rand, { n: 5, y0: 0.88, yTop: 1, yu: null, r: 0.032, mid: 0.5, arch: 0.25, jag: 0.22, droop: 0.006, noise: 0.003, rot: rand() * 6.28, cy: 0.9, soft: 0.3, shade: sh });
 }
-// Douglas fir: the narrower, darker spire
+// Douglas fir: tiered horizontal bough silhouette with sky gaps
 function makeFirSkirt(level) {
   const rand = mulberry32(0xd0f1 + level * 53), B = geoBuilder();
-  B.spike(level >= 3 ? 5 : 3, 0.62, 0.02, lin(0x2e2018), lin(0x4d3727), rand() * 6.28);
-  xmasCrown(B, rand, level, { rings: FIR_RINGS, base: 0.2, R0: 0.14, jag: 0.2, pal: { dark: lin(0x12291f), mid: lin(0x2b573e), tip: lin(0x6e9c68) } });   // look 14: higher, slimmer, fresher (was base .07 R0 .165, 13211a 2c4835 638a5c)
+  B.spike(level >= 3 ? 5 : 3, 0.84, 0.026, lin(0x281a12), lin(0x473020), rand() * 6.28);
+  xmasCrown(B, rand, level, { rings: FIR_RINGS, base: 0.18, R0: 0.175, jag: 0.34, pal: { dark: lin(0x0d2115), mid: lin(0x204a26), tip: lin(0x4f7d36) } });
   return B.done();
 }
-// pine: the broader-based Christmas-tree conifer (replaces the pass 3 umbrella ponderosa crown), olive greens
+// Ponderosa pine: taller clear warm-brown (cinnamon in Firewatch) trunk and broader jagged bough tiers
 function makePonderosaSkirt(level) {
   const rand = mulberry32(0x7a3e + level * 97), B = geoBuilder();
-  B.spike(level >= 3 ? 5 : 4, 0.6, 0.024, lin(0x3a271b), lin(0x6d4a32), rand() * 6.28);
-  xmasCrown(B, rand, level, { rings: POND_RINGS, base: 0.34, R0: 0.165, jag: 0.3, pal: { dark: lin(0x173020), mid: lin(0x36643a), tip: lin(0x86ab5c) } });   // look 14: Ponderosa: high bare trunk, slender, fresh greens (was base .11 R0 .215, 1a2614 3b5432 71894c)
+  const fw = !!LOOK.firewatch;
+  B.spike(level >= 3 ? 5 : 4, 0.84, 0.030, lin(fw ? 0x472617 : 0x362116), lin(fw ? 0x784426 : 0x5c3a24), rand() * 6.28);
+  xmasCrown(B, rand, level, { rings: POND_RINGS, base: 0.28, R0: 0.215, jag: 0.40, pal: { dark: lin(0x0f2516), mid: lin(0x245128), tip: lin(0x5a8538) } });
   return B.done();
 }
 const makeFirHero = (variant) => makeFirSkirt(3 + variant);
@@ -1038,8 +1106,8 @@ export function conferTint(rand, v) {
 //  * baked AO from the unit-tree coordinates: darker inner (near the trunk) and lower boughs and the trunk base
 export const TREE_LIGHT = {
   uTreeSun: { value: new THREE.Vector3(-0.47, 0.24, -0.85).normalize() },
-  uTreeRimCol: { value: new THREE.Color(0.62, 0.34, 0.14) },
-  uTreeWrap: { value: 0.4 },
+  uTreeRimCol: { value: LOOK.firewatch ? new THREE.Color(...LOOK.firewatch.rimCol) : new THREE.Color(0.62, 0.34, 0.14) },
+  uTreeWrap: { value: LOOK.firewatch ? LOOK.firewatch.treeWrap : 0.4 },
   // look pass 08: base→tip colour gradient and ground AO (LOOK.forest)
   uTreeGrad: { value: new THREE.Vector3(LOOK.forest.baseDark, LOOK.forest.aoHeight, LOOK.forest.aoStrength) },
   uTreeTip: { value: new THREE.Vector3(...LOOK.forest.tipWarm) },
@@ -1194,12 +1262,21 @@ export function createTerrain(scene, opts = {}) {
 
   const shift = new THREE.Vector3();
   const stats = { meshes: 0, triangles: 0, trees: 0, lights: 0, treeSpecies: { ponderosa: 0, fir: 0 } };
+  const FW = LOOK.firewatch || null;
+  const fwC = (hex) => { const c = new THREE.Color(hex); return new THREE.Vector3(...lin(hex)); };
   const U = {
     uHazeColor: { value: new THREE.Color() }, uSkyColor: { value: new THREE.Color() },
     uHazeDensity: { value: 1 / (14000 * S) }, uHazeTint: { value: new THREE.Vector3(0.45, 0.5, 0.6) }, uHazeH: { value: 1300 * S },
     uHazeAmt: { value: 1 }, uFogColor: { value: new THREE.Color(0.6, 0.7, 0.8) }, uFogDensity: { value: 0 }, uDayHaze: { value: 0 },
     uLightScale: { value: 0.12 },
     uFogSunDir: TREE_LIGHT.uTreeSun, uFogWarm: { value: LOOK.haze.sunWarm },   // look pass 08 (app.js sets the sun)
+    uFwFogOn: { value: FW ? 1 : 0 },
+    uFwFogNear: { value: FW ? fwC(FW.fogNear) : new THREE.Vector3(0.6, 0.7, 0.8) },
+    uFwFogMid: { value: FW ? fwC(FW.fogMid) : new THREE.Vector3(0.5, 0.6, 0.75) },
+    uFwFogFar: { value: FW ? fwC(FW.fogFar) : new THREE.Vector3(0.7, 0.78, 0.88) },
+    uFwFogBands: { value: new THREE.Vector2(FW ? FW.fogMidDist : 950, FW ? FW.fogFarDist : 4200) },
+    uFwOrthoAmt: { value: FW ? FW.orthoAmt : 0.82 },
+    uFwOrthoWarm: { value: new THREE.Vector3(...(FW ? FW.orthoWarm : [1, 1, 1])) },
   };
   const fog = { color: new THREE.Color(0.6, 0.7, 0.8), density: 0, haze: opts.dayHaze ?? DAY_HAZE };
   const disposables = [];
@@ -1243,7 +1320,13 @@ export function createTerrain(scene, opts = {}) {
     ready: false,
   };
   // ground-layer uniforms (FS_GROUND) share the field's, so they follow the slide
-  Object.assign(U, shoreField.uniforms, { uGroundFar: { value: Q.groundFar } });
+  const orthoStub = new THREE.DataTexture(new Uint8Array([90, 105, 80, 255]), 1, 1, THREE.RGBAFormat);
+  orthoStub.needsUpdate = true; disposables.push(orthoStub);
+  Object.assign(U, shoreField.uniforms, {
+    uGroundFar: { value: Q.groundFar },
+    uOrthoNear: { value: orthoStub }, uOrthoMid: { value: orthoStub },
+    uOrthoOn: { value: 0 }, uOrthoNearHalf: { value: LEVELS[0].half * S }, uOrthoMidHalf: { value: LEVELS[1].half * S },
+  });
 
   // ---- sampling (local = group frame, world metres) ---------------------------------------------
   const levelAt = (x, z) => {
@@ -1362,16 +1445,25 @@ export function createTerrain(scene, opts = {}) {
     mesh.castShadow = worldShadow && g.name === 'near'; mesh.receiveShadow = worldShadow && g.name === 'near';   // mid: the shoreline box never reaches the far pass
     // the far ring starts ≥ 5.6 km out, beyond the near pass's 320 m: far pass (layer 1) only. app.js's
     // layers.enable(1) on the group keeps it so.
-    if (g.name === 'far') mesh.layers.set(1);
+    if (g.name === 'far') { mesh.layers.set(1); mesh.userData.farOnly = true; }
     if (g.name === 'mid') midMesh = mesh;   // near pass only while the camera is near the inner grid's edge (update)
     mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     group.add(mesh);
     stats.meshes++; stats.triangles += idx.length / 3;
   }
 
-  // ---- lakebed 2026-11-30 (merged from the live site): far bed — the same continuous bathy under the whole visible lake
-  // The inner bed mesh stops at the shore-field edge; beyond it the depth buffer had no floor, so the water
-  // shaders fell back to the analytic profile (env.js, a binary hasBed switch) or the 60 m cap
+  // ---- look 19: sloping lake bed (LOOK.lakebed.bathy) -------------------------------------------
+  // A separate mesh over the water within bandMax m of shore, 0 m at the waterline → shelfDepth at shelfWidth (with a
+  // sandbar) → channel depth at channelAt. It sits under the DEM's flat −2.1 m floor quads, joins the refraction
+  // pre-pass (env.tintUnderwater: terrain.bed) and casts / receives no shadow. 'high' only (phones estimate depth).
+  function beachShoreAt(x, z) {
+    if (WATER_OPT < 1) return 1;
+    const fx = (x - SF.cx) / sfTexel + SF.res / 2 - 0.5, fz = (z - SF.cz) / sfTexel + SF.res / 2 - 0.5;
+    if (fx < 0 || fz < 0 || fx >= SF.res - 1 || fz >= SF.res - 1) return 1;
+    const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = iz * SF.res + ix;
+    const a00 = sfData[i * 4 + 3], a10 = sfData[(i + 1) * 4 + 3], a01 = sfData[(i + SF.res) * 4 + 3], a11 = sfData[(i + SF.res + 1) * 4 + 3];
+    return ((a00 * (1 - tx) + a10 * tx) * (1 - tz) + (a01 * (1 - tx) + a11 * tx) * tz) / 255;
+  }
   // (refractiveWater.js) — a hard line where the shallow water turns deep blue in a single pixel. This coarse
   // mesh (farSize square at farSpacing, 'high' only like the inner bed) covers the lake out to the far shores.
   // Its inner edge lies exactly on the field boundary (farSpacing divides the field size), where it meets the
@@ -1433,10 +1525,6 @@ export function createTerrain(scene, opts = {}) {
     stats.meshes++; stats.triangles += idx.length / 3; stats.bedFarTriangles = idx.length / 3;
   }
 
-  // ---- look 19: sloping lake bed (LOOK.lakebed.bathy) -------------------------------------------
-  // A separate mesh over the water within bandMax m of shore, 0 m at the waterline → shelfDepth at shelfWidth (with a
-  // sandbar) → channel depth at channelAt. It sits under the DEM's flat −2.1 m floor quads, joins the refraction
-  // pre-pass (env.tintUnderwater: terrain.bed) and casts / receives no shadow. 'high' only (phones estimate depth).
   function buildLakebed() {
     const B = LOOK.lakebed && LOOK.lakebed.bathy;
     if (!B || B.on === false || opts.quality === 'low') return;
@@ -1453,7 +1541,8 @@ export function createTerrain(scene, opts = {}) {
       const i = k % n, j = (k / n) | 0, x = x0 + i * sp, z = z0 + j * sp, d = sdfV[k];
       remap[k] = P.length / 3;
       // look 20: the whole bed sits ≥ bedMin below the water plane (y = 0), so the two never z-fight at the shoreline
-      const y = d > 0 ? -Math.max(bathyDepth(d, x, z), bedMin) : Math.max(d * 0.08 - bedMin, -1.5);
+      const rockyMul = WATER_OPT >= 1 ? 1 + 1.6 * (1 - beachShoreAt(x, z)) : 1;
+      const y = d > 0 ? -Math.max(bathyDepth(d * rockyMul, x, z), bedMin) : Math.max(d * 0.08 - bedMin, -1.5);
       P.push(x, y, z);
       if (fc) {   // look 32/33: the floor's depth ramps in the vertex colour too (what the far bed shows past groundFar)
         const dd = Math.max(-y, 0), k0 = 1 - Math.exp(-dd * LBF.shoreK), k1 = 1 - Math.exp(-Math.max(dd - LBF.deepSandFrom, 0) * LBF.deepSandK), k2 = 1 - Math.exp(-Math.max(dd - LBF.siltFrom, 0) * LBF.siltK);
@@ -1478,17 +1567,19 @@ export function createTerrain(scene, opts = {}) {
     geo.computeVertexNormals(); geo.computeBoundingSphere();
     disposables.push(geo);
     const mesh = new THREE.Mesh(geo, terrainMat);
-    mesh.name = 'terrain.bed'; mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
+    mesh.name = 'terrain.bed'; mesh.userData.nearOnly = true; mesh.userData.noReflect = true;
+    mesh.frustumCulled = false; mesh.castShadow = false; mesh.receiveShadow = false;
     mesh.matrixAutoUpdate = false; mesh.updateMatrix();
     group.add(mesh); bedMesh = mesh;
     stats.meshes++; stats.triangles += idx.length / 3; stats.bedTriangles = idx.length / 3;
-    buildFarBed();   // lakebed 2026-11-30 (merged from the live site): the same bathy under the whole visible lake, no mesh-edge seam
+    buildFarBed();   // lakebed (merged from the live site): the same bathy under the whole visible lake, no mesh-edge seam
     buildBedRocks();
     // look 32: depth of the DRAWN bed (the mesh's own triangles, A-C-D / A-D-B per cell), so kelp roots and rocks sit
     // exactly on it and the shader's weedMask (fed the interpolated vertex height) sees the same depth as the placement
     const vy = (k) => {
       if (Number.isNaN(Yv[k])) { const i = k % n, j = (k / n) | 0, x = x0 + i * sp, z = z0 + j * sp, d = sdfV[k];
-        Yv[k] = d > 0 ? -Math.max(bathyDepth(d, x, z), bedMin) : Math.max(d * 0.08 - bedMin, -1.5); }
+        const rockyMul = WATER_OPT >= 1 ? 1 + 1.6 * (1 - beachShoreAt(x, z)) : 1;
+        Yv[k] = d > 0 ? -Math.max(bathyDepth(d * rockyMul, x, z), bedMin) : Math.max(d * 0.08 - bedMin, -1.5); }
       return Yv[k];
     };
     const meshDepthAt = (x, z) => {
@@ -1552,7 +1643,8 @@ export function createTerrain(scene, opts = {}) {
         m4.compose(v.set(x, y, z), q, sc.set(sx, sy, sz)); im.setMatrixAt(i, m4);
         c.setHex(R.color).lerp(c.clone().setHex(R.colorAlt), t); im.setColorAt(i, c);
       });
-      im.name = 'terrain.bedRocks'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.name = 'terrain.bedRocks'; im.userData.nearOnly = true; im.userData.noReflect = true;
+      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
       group.add(im); stats.meshes++; stats.triangles += 20 * rocks.length; stats.bedRocks = rocks.length;
     }
     // weed beds: clumps of slim 5-sided cones, dark olive, swaying nothing (they sit 0.3 m+ under the surface)
@@ -1580,7 +1672,8 @@ export function createTerrain(scene, opts = {}) {
           m4.compose(v.set(x, y, z), q, sc.set(wd, h, wd)); im.setMatrixAt(i, m4);
           c.setHex(W.color).multiplyScalar(0.8 + 0.4 * t); im.setColorAt(i, c);
         });
-        im.name = 'terrain.bedWeed'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+        im.name = 'terrain.bedWeed'; im.userData.nearOnly = true; im.userData.noReflect = true;
+        im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
         group.add(im); stats.meshes++; stats.triangles += 10 * tufts.length; stats.bedWeed = tufts.length;
       }
     }
@@ -1771,6 +1864,8 @@ export function createTerrain(scene, opts = {}) {
         const im = new THREE.InstancedMesh(geo, treeMat, items.length);
         im.name = `terrain.trees.${pond ? 'ponderosa' : 'fir'}${variant}.${cast ? 's' : 't'}${k}`;
         im.userData.trees = true;
+        if (!cast) im.userData.noReflect = true;
+        if (variant === 0) { im.userData.farOnly = true; im.userData.noReflect = true; }
         im.frustumCulled = true;   // tiles off screen drop out
         im.castShadow = im.receiveShadow = cast;
         im.matrixAutoUpdate = false; im.updateMatrix();
@@ -1900,6 +1995,7 @@ export function createTerrain(scene, opts = {}) {
       if (!items.length) return;
       const im = new THREE.InstancedMesh(geo, treeMat, items.length);
       im.name = `terrain.ridgeTrees.s${k}`; im.userData.ridgeTrees = true;
+      im.userData.farOnly = true; im.userData.noReflect = true;
       items.forEach((it, i) => { im.setMatrixAt(i, it.m); im.setColorAt(i, it.c); });
       im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
       im.computeBoundingSphere(); im.boundingSphere.radius += 60;   // + the curvature drop / clump size
@@ -2076,10 +2172,29 @@ export function createTerrain(scene, opts = {}) {
 
   // ---- build -----------------------------------------------------------------------------------
   const tick = () => new Promise((r) => setTimeout(r, 0));
+  let bakedShore = null;
+  function applyBakedShore() {
+    if (!bakedShore) return false;
+    const { png, sdf } = bakedShore;
+    if (png.w !== SF.res || png.h !== SF.res || sdf.length !== SF.res * SF.res) return false;
+    sfData.set(png.rgba);
+    for (let i = 0; i < sdf.length; i++) {
+      sfSDF[i] = sdf[i] / 16.0;
+      sfBeach[i] = sfData[i * 4 + 1] / 255;
+    }
+    sfTex.needsUpdate = true;
+    shoreField.ready = true;
+    return true;
+  }
   function buildAll(images, yieldFn) {
     levels = LEVELS.map((lv) => decodeLevel(images[lv.name], lv));
     makeMaterials();
-    const steps = [() => buildGrid(2), () => buildGrid(1), () => buildGrid(0), () => buildShoreField(), () => buildLakebed(), () => buildBeachField(), () => buildTrees(), () => buildRidgeForest(),
+    const useBaked = applyBakedShore();
+    const steps = [() => buildGrid(2), () => buildGrid(1), () => buildGrid(0),
+      ...(useBaked ? [] : [() => buildShoreField()]),
+      () => buildLakebed(),
+      ...(useBaked ? [] : [() => buildBeachField()]),
+      () => buildTrees(), () => buildRidgeForest(),
       () => buildLights(opts.resort ? buildResort() : null)];
     if (!yieldFn) { steps.forEach((f) => f()); return true; }
     return (async () => { for (const f of steps) { if (disposed) return false; await yieldFn(); f(); } return true; })();
@@ -2097,6 +2212,41 @@ export function createTerrain(scene, opts = {}) {
     const id = ctx.getImageData(0, 0, bmp.width, bmp.height);
     if (bmp.close) bmp.close();
     return { w: id.width, h: id.height, rgba: id.data };
+  }
+
+  async function loadBakedShore() {
+    try {
+      const [png, binResp] = await Promise.all([
+        loadImage('baked/shore-field.png'),
+        fetch(new URL('./assets/baked/shore-sdf.bin', import.meta.url)),
+      ]);
+      if (!binResp.ok) return null;
+      const buf = await binResp.arrayBuffer();
+      return { png, sdf: new Int16Array(buf) };
+    } catch (e) { return null; }
+  }
+
+  function loadBakedOrtho() {
+    if (typeof THREE.TextureLoader !== 'function') return;
+    const loader = new THREE.TextureLoader();
+    const maxAniso = Math.min(8, opts.renderer?.capabilities?.getMaxAnisotropy?.() || 4);
+    const loadOne = (file) => new Promise((res) => {
+      loader.load(new URL('./assets/' + file, import.meta.url).href, (tex) => {
+        tex.flipY = false;
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.anisotropy = maxAniso;
+        tex.needsUpdate = true;
+        disposables.push(tex);
+        res(tex);
+      }, undefined, () => res(null));
+    });
+    Promise.all([loadOne('baked/cda-near-albedo.jpg'), loadOne('baked/cda-mid-albedo.jpg')]).then(([nearT, midT]) => {
+      if (disposed) return;
+      if (nearT) U.uOrthoNear.value = nearT;
+      if (midT) U.uOrthoMid.value = midT;
+      if (nearT || midT) U.uOrthoOn.value = 1;
+    });
   }
 
   // Lidar trees (optional): geo-metre positions + real heights from the CDA lidar. Missing file = procedural forest only.
@@ -2123,9 +2273,15 @@ export function createTerrain(scene, opts = {}) {
     ready = !canLoad ? Promise.resolve(false) : (async () => {
       try {
         const imgs = {};
-        await Promise.all(LEVELS.map(async (lv) => { imgs[lv.name] = await loadImage(lv.file); }));
+        loadBakedOrtho();
+        const [_, bs, lt] = await Promise.all([
+          Promise.all(LEVELS.map(async (lv) => { imgs[lv.name] = await loadImage(lv.file); })),
+          loadBakedShore(),
+          loadLidarTrees(),
+        ]);
         if (disposed) return false;
-        lidarTrees = await loadLidarTrees();
+        bakedShore = bs;
+        lidarTrees = lt;
         return finish(await buildAll(imgs, tick));
       } catch (e) { console.warn('terrain: could not load height data', e); return false; }
     })();
@@ -2265,8 +2421,8 @@ export function createTerrain(scene, opts = {}) {
       if (typeof prev === 'function') prev.call(mat, sh, r);
       for (const k of GROUND_UNIFORMS) sh.uniforms[k] = U[k];
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vTerWorld;\nvarying float vTerH;\n')
-        .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 terGW = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\n terGW = instanceMatrix * terGW;\n#endif\n terGW = modelMatrix * terGW; vTerWorld = terGW.xyz; vTerH = terGW.y; }\n');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vTerWorld;\nvarying float vTerH;\nvarying float vTerSlope;\n')
+        .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 terGW = vec4( transformed, 1.0 );\n#ifdef USE_INSTANCING\n terGW = instanceMatrix * terGW;\n#endif\n terGW = modelMatrix * terGW; vTerWorld = terGW.xyz; vTerH = terGW.y; vTerSlope = 1.0 - clamp( normalize( mat3( modelMatrix ) * objectNormal ).y, 0.0, 1.0 ); }\n');
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\n' + FS_DECL)
         .replace('#include <color_fragment>', '#include <color_fragment>\n' + FS_GROUND)

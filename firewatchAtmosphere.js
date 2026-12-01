@@ -1,0 +1,275 @@
+// firewatchAtmosphere.js — PROTOTYPE "Firewatch" world pass. Wires palette.js (presets + timeOfDay), sky.js, fog.js and
+// post.js's grade pass into the scene; owns the lights rig, matte/shadow-tint material unification, foliage + terrain
+// flat shading and the water hookup. Physics / foils / wake untouched. No colour literals here: see palette.js.
+//
+// app.js:  import { installFirewatch } from './firewatchAtmosphere.js';   (static import: patches chunks before compile)
+//          const fw = installFirewatch({ renderer, scene, env, FAR_LAYER, exclude: boat.group });
+//          per frame, after atm.update(): fw.update({ camera, atm, terrain, post });
+// ?fw=0 disables the pass. ?tod=0..3 picks the start time of day. ?gui=0 hides the lil-gui panel.
+
+import * as THREE from 'three';
+import { P, PU, PALETTE_GLSL, PRESETS, PRESET_ORDER, setTimeOfDay } from './palette.js';
+import { FOG_GLSL, installFogChunks, attachFog } from './fog.js';
+import { makeSky } from './sky.js';
+
+const ON = typeof location === 'undefined' || !/[?&]fw=0\b/.test(location.search);
+if (ON) installFogChunks();
+
+// ---- water toggle: 'firewatch' (palette-flattened water) or 'classic' (the DW Beer-Lambert body).
+// Default firewatch; ?water=classic starts classic. One uniform, no recompile: flattenWater gates its
+// palette flatten + foam tint on uFwWater, and on uDay so the night DW optics are never flattened.
+let waterMode = (typeof location !== 'undefined' && /[?&]water=classic\b/.test(location.search)) ? 'classic' : 'firewatch';
+function applyWaterMode() { PU.uFwWater.value = waterMode === 'firewatch' ? 1 : 0; }
+
+// ---- matte material unification + shadow tint (built-in lit materials) ----
+function unifyMaterial(mat) {
+  if (!mat || mat.userData.fw || !(mat.isMeshStandardMaterial || mat.isMeshPhysicalMaterial || mat.isMeshLambertMaterial || mat.isMeshPhongMaterial)) return;
+  mat.userData.fw = true;
+  if ('roughness' in mat) { mat.roughness = 1; mat.metalness = 0; }
+  if ('clearcoat' in mat) mat.clearcoat = 0;
+  if ('specularIntensity' in mat) mat.specularIntensity = 0;
+  if (mat.isMeshPhongMaterial) { mat.shininess = 0; mat.specular && mat.specular.setScalar(0); }
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    attachFog(sh, true);
+    // shadowed areas only see indirect light: re-hue it toward the palette shadow tint (energy kept) -> blue/plum, never black
+    if (sh.fragmentShader.includes('#include <lights_fragment_end>')) {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  { vec3 ind = reflectedLight.indirectDiffuse; float li = dot(ind, vec3(0.3333));
+    vec3 tn = uP_shadowTint / max(dot(uP_shadowTint, vec3(0.3333)), 1e-3);
+    reflectedLight.indirectDiffuse = mix(ind, li * tn, uP_shadowTintAmt); }`);
+      sh.fragmentShader = sh.fragmentShader.replace('#define FW_FOG\n', '#define FW_FOG\n' + PU_DECL);
+    }
+  };
+  mat.customProgramCacheKey = ((k) => function () { return (k ? k.call(this) : '') + '|fw2'; })(mat.customProgramCacheKey);
+  mat.needsUpdate = true;
+}
+// fog_pars_fragment carries the palette uniforms only when USE_FOG; materials with fog:false need them declared
+const PU_DECL = '#if !(defined(USE_FOG) && defined(FW_FOG))\n' + FOG_GLSL + '#endif\n';
+
+// ---- terrain.js ground / tree materials (fog:false, own haze): flat palette + wrap light + shared fog ----
+function flattenTerrain(mat, kind) {
+  if (mat.userData.fw) return;
+  mat.userData.fw = true;
+  mat.roughness = 1; mat.metalness = 0; mat.envMapIntensity = 0;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    const fs = sh.fragmentShader;
+    if (!fs.includes('vTerWorld') || !fs.includes('#include <premultiplied_alpha_fragment>')) return;
+    attachFog(sh);
+    let pal = '';
+    if (kind === 'tree') pal = `
+    // height ramp: cool dark base -> warm light tips; half-Lambert wrap so the back side never dies
+    float tH = ${fs.includes('vTreeLoc') ? 'clamp(vTreeLoc.y, 0.0, 1.0)' : '0.6'};
+    float wrap = ndl * 0.5 + 0.5;
+    vec3 pal = mix(uP_treeBase, uP_treeMid, smoothstep(0.05, 0.6, tH));
+    pal = mix(pal, uP_treeTip, smoothstep(0.55, 1.0, tH) * 0.8);
+    pal *= mix(0.55, 1.05, smoothstep(0.25, 0.9, wrap));
+    pal = mix(pal, mix(pal, uP_shadowTint, 0.45), 1.0 - smoothstep(0.3, 0.6, wrap));
+    // warm sun highlight on the crowns facing the sun
+    pal += uP_sunColor * pal * smoothstep(0.2, 0.8, ndl) * smoothstep(0.5, 1.0, tH) * 0.25;
+    // warm rim toward the sun on the crowns
+    vec3 vd = normalize(cameraPosition - vTerWorld);
+    float rim = pow(1.0 - max(dot(fwN, vd), 0.0), 3.0) * max(dot(-vd, uFwSunDir), 0.0);
+    pal += uP_treeRim * rim * smoothstep(0.3, 0.9, tH) * 0.5;
+    c = mix(c, pal, uP_treeFlat);`;
+    else if (kind === 'ground') pal = `
+    float lum = dot(fwAlb, vec3(0.2126, 0.7152, 0.0722));
+    float sand = smoothstep(0.08, 0.18, lum) * smoothstep(0.0, 0.04, fwAlb.r - fwAlb.b) * (1.0 - smoothstep(6.0, 15.0, vTerWorld.y));
+    // shore band just above the waterline: always sand, never cliff (kills the dark vertical wall at the land edge)
+    float shoreB = 1.0 - smoothstep(1.5, 5.0, vTerWorld.y);
+    float cliff = smoothstep(0.42, 0.7, vTerSlope) * (1.0 - shoreB);
+    sand = max(sand, shoreB);
+    float grass = smoothstep(0.0, 0.03, fwAlb.g - max(fwAlb.r, fwAlb.b)) * (1.0 - smoothstep(250.0, 600.0, vTerWorld.y));
+    vec3 pal = mix(uP_ground, uP_grass, grass);
+    pal = mix(pal, uP_cliff, cliff);
+    pal = mix(pal, uP_beach * mix(1.0, 1.08, lit) + uP_sunColor * 0.08 * lit, sand * (1.0 - cliff));
+    pal *= mix(mix(0.62, 0.85, shoreB), 1.0, lit);
+    pal = mix(pal, pal * uP_shadowTint * 3.0, (1.0 - lit) * uP_shadowTintAmt * 0.6);
+    c = mix(c, pal, uP_groundFlat);`;
+    sh.fragmentShader = 'vec3 fwAlb;\n' + FOG_GLSL + fs
+      .replace('#include <lights_fragment_begin>', 'fwAlb = diffuseColor.rgb;\n#include <lights_fragment_begin>')
+      .replace('#include <premultiplied_alpha_fragment>', `{
+    vec3 c = gl_FragColor.rgb;
+    vec3 fwN = normalize(cross(dFdx(vTerWorld), dFdy(vTerWorld)));
+    if (dot(fwN, cameraPosition - vTerWorld) < 0.0) fwN = -fwN;
+    float ndl = dot(fwN, uFwSunDir);
+    float lit = smoothstep(-0.02, 0.12, ndl);
+    ${pal}
+    gl_FragColor.rgb = fwFog(c, vTerWorld);
+  }
+  #include <premultiplied_alpha_fragment>`);
+  };
+  mat.customProgramCacheKey = ((k) => function () { return (k ? k.call(this) : '') + '|fwFlat2'; })(mat.customProgramCacheKey);
+  mat.needsUpdate = true;
+}
+
+// ---- water: keep env.js's shader; flatten toward the palette body colours and run the shared fog ----
+function flattenWater(mat) {
+  if (!mat || mat.userData.fw) return;
+  mat.userData.fw = true;
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = function (sh, r) {
+    if (prev) prev.call(this, sh, r);
+    if (!sh.fragmentShader.includes('varying vec3 vWorld;')) return;
+    attachFog(sh);
+    // shore foam: tinted toward the palette horizon, ~70 % opacity (wake/crest foam unchanged)
+    sh.fragmentShader = sh.fragmentShader.replace('col = mix(col, foamCol, foam);', `float fwSh = clamp(shoreFoam / max(foam, 1e-3), 0.0, 1.0);
+    float fwW = uFwWater * uDay;   // firewatch water only, day only: classic and night keep the DW foam
+    foamCol = mix(foamCol, mix(foamCol, uP_skyHorizon * max(foamCol.r, max(foamCol.g, foamCol.b)), 0.45), fwSh * fwW);
+    col = mix(col, foamCol, foam * mix(1.0, 0.7, fwSh * fwW));`);
+    sh.fragmentShader = FOG_GLSL + 'uniform float uFwWater;\n' + sh.fragmentShader.replace(/\}\s*$/, `
+  if (cameraPosition.y > vWorld.y - 0.05 && uFwWater > 0.5 && uDay > 0.5) {
+    float fwA = max(gl_FragColor.a, 1e-3);
+    vec3 c = gl_FragColor.rgb / fwA;
+    float d = length(vWorld - cameraPosition);
+    vec3 base = mix(uP_waterNear, uP_waterFar, smoothstep(15.0, 600.0, d));
+    vec3 vd = normalize(vWorld - cameraPosition);
+    float sp = pow(max(dot(normalize(vec3(vd.x, 0.0, vd.z)), normalize(vec3(uFwSunDir.x, 0.0, uFwSunDir.z))), 0.0), 40.0);
+    base += uP_sunGlow * sp * 0.25 * (1.0 - smoothstep(0.1, 0.5, uFwSunDir.y));
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    vec3 flatC = mix(base * (1.0 + (l - 0.3) * 0.3), c, smoothstep(0.7, 0.95, l));
+    c = mix(c, flatC, uP_waterFlat);
+    // Fresnel toward the palette horizon (flat-water normal): grazing / far water mirrors the sky
+    float fwF = pow(1.0 - clamp(-vd.y, 0.0, 1.0), 4.0);
+    c = mix(c, uP_skyHorizon * 0.92, fwF * 0.85);
+    gl_FragColor.rgb = fwFog(c, vWorld) * fwA;
+  }
+}
+`);
+  };
+  mat.customProgramCacheKey = ((k) => function () { return (k ? k.call(this) : '') + '|fwWater2'; })(mat.customProgramCacheKey);
+  mat.needsUpdate = true;
+}
+
+// ---- lil-gui: timeOfDay slider, per-preset colour/number editing, JSON dump ----
+async function makeGUI() {
+  if (typeof document === 'undefined' || /[?&]gui=0\b/.test(location.search)) return null;
+  const { GUI } = await import('three/addons/libs/lil-gui.module.min.js');
+  const gui = new GUI({ title: 'Firewatch palette' });
+  gui.domElement.style.top = '44px';
+  const st = { timeOfDay: P.timeOfDay, edit: 'golden', dump: () => console.log(JSON.stringify(PRESETS, null, 2)) };
+  gui.add(st, 'timeOfDay', 0, PRESET_ORDER.length - 1, 0.01).name('time of day (0 morn · 3 dusk)').onChange((v) => setTimeOfDay(v));
+  for (const [i, k] of PRESET_ORDER.entries()) gui.add({ [k]: () => { st.timeOfDay = i; setTimeOfDay(i); gui.controllersRecursive().forEach((c) => c.updateDisplay()); } }, k);
+  let folder = null;
+  const build = () => {
+    if (folder) folder.destroy();
+    folder = gui.addFolder('edit preset: ' + st.edit); folder.close();
+    const pr = PRESETS[st.edit];
+    const re = () => setTimeOfDay(st.timeOfDay);
+    for (const k of Object.keys(pr.c)) folder.addColor(pr.c, k).onChange(re);
+    for (const k of Object.keys(pr.n)) folder.add(pr.n, k).onChange(re);
+    folder.add(pr, 'lut').name('lut (.cube url)').onFinishChange(re);
+  };
+  gui.add(st, 'edit', PRESET_ORDER).onChange(build);
+  gui.add(st, 'dump').name('log presets JSON');
+  build();
+  return gui;
+}
+
+export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null } = {}) {
+  if (!ON) return { update() {}, enabled: false, water: 'classic', setWater() {} };   // fw off: the water is already classic
+  if (typeof document !== 'undefined') { const b = document.getElementById('fl-test-toggle'); if (b) b.style.display = 'none'; }
+  const sky = makeSky();
+  sky.layers.set(FAR_LAYER);
+  scene.add(sky);
+  makeGUI().catch((e) => console.warn('fw: gui unavailable', e));
+
+  const excluded = new Set();
+  if (exclude) exclude.traverse((o) => excluded.add(o));
+  let sweepAt = 0, gradePass = null, gradeTried = false, lutPass = null, lutUrl = '', comp = null;
+  const tmpV = new THREE.Vector3();
+
+  function sweep() {
+    scene.traverse((o) => {
+      if (!o.isMesh || excluded.has(o) || o === sky) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) {
+        if (!m) continue;
+        if (m.name === 'env_water') { flattenWater(m); continue; }
+        if (/water/i.test(o.name) || /water/i.test(m.name || '')) continue;
+        const key = m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? String(m.customProgramCacheKey()) : '';
+        const t = /^cda-terrain-(\w+)/.exec(key);
+        if (t) flattenTerrain(m, t[1]); else unifyMaterial(m);
+      }
+    });
+  }
+
+  function syncLUT() {
+    if (!comp || P.lut === lutUrl) return;
+    lutUrl = P.lut;
+    if (lutPass) { comp.removePass(lutPass); lutPass = null; }
+    if (!lutUrl) return;
+    const want = lutUrl;
+    import('./post.js').then((m) => m.loadLUTPass(want)).then((p) => {
+      if (!p || want !== lutUrl) return;
+      lutPass = p; comp.insertPass(p, Math.max(1, comp.passes.length - 1));
+    });
+  }
+
+  function update({ camera, atm, terrain, post, mode = 'day' } = {}) {
+    const day = mode === 'day';
+    sky.visible = day;
+    if (!day) return;
+    if (renderer.toneMapping !== THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = P.n.exposure;
+    if (atm) {
+      if (atm.sky && atm.sky !== sky) atm.sky.visible = false;
+      if (atm.rig) atm.rig.exposure = P.n.exposure;
+      if (atm.sunDir && atm.sunDir.isVector3) atm.sunDir.copy(P.sunDir);
+    }
+    if (env && env.objects && env.objects.sky) env.objects.sky.visible = false;
+    if (env && env.objects && env.objects.stars) env.objects.stars.visible = false;
+    sky.position.copy(camera.position);
+
+    // lights (re-asserted each frame: env/atm write their rig every frame)
+    const L = env && env.lights;
+    const sun = L && (L.moon || L.sun);
+    if (sun) {
+      sun.color.copy(P.c.sunColor); sun.intensity = P.n.sunIntensity;
+      if (sun.target) sun.position.copy(sun.target.position).addScaledVector(P.sunDir, 40);
+      if (env.moonDir && env.moonDir.isVector3) env.moonDir.copy(P.sunDir);
+    }
+    if (L && L.hemi) { L.hemi.color.copy(P.c.skyMid); L.hemi.groundColor.copy(P.c.bounce); L.hemi.intensity = P.n.hemiIntensity; }
+
+    // terrain runs its own haze (fog:false) under ours: hand it the far colour, nearly off
+    if (terrain && typeof terrain.setFog === 'function' && !terrain.__fwFog) {
+      terrain.__fwFog = true; try { terrain.setFog(P.c.fogFar.clone(), 1 / 9000); } catch (e) { /* optional */ }
+    }
+
+    const now = performance.now();
+    if (now > sweepAt) { sweepAt = now + 2000; sweep(); }
+
+    // post: bloom + grade (+ LUT)
+    if (post && post.bloom) {
+      const b = post.bloom;
+      b.strength = P.n.bloomStrength; b.radius = 0.8;
+      if (b.highPassUniforms && b.highPassUniforms.luminosityThreshold) b.highPassUniforms.luminosityThreshold.value = P.n.bloomThreshold;
+    }
+    comp = post && post.composer;
+    if (comp && !gradeTried) {
+      gradeTried = true;
+      import('./post.js').then((m) => {
+        gradePass = m.createGradePass(PU, PALETTE_GLSL);
+        comp.insertPass(gradePass, Math.max(1, comp.passes.length - 1));   // before post.js's output pass
+      }).catch((e) => console.warn('fw: grade pass unavailable', e));
+    }
+    syncLUT();
+    if (lutPass) lutPass.intensity = P.n.lutAmount;
+    if (gradePass) {
+      tmpV.copy(camera.position).addScaledVector(P.sunDir, 1000).project(camera);
+      const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.6 && Math.abs(tmpV.y) < 1.6;
+      gradePass.uniforms.uSunUV.value.set(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5);
+      gradePass.uniforms.uSunOn.value = vis ? 1 : 0;
+      gradePass.uniforms.uAspect.value = camera.aspect || 1;
+      gradePass.uniforms.uTime.value = now * 0.001;
+    }
+  }
+
+  applyWaterMode();   // ?water=classic starts on the classic body
+  return { update, P, setTimeOfDay, sky, enabled: true,
+    setWater(mode) { if (mode === 'firewatch' || mode === 'classic') { waterMode = mode; applyWaterMode(); } },
+    get water() { return waterMode; } };
+}

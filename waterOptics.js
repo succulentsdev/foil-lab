@@ -8,19 +8,21 @@ import { LOOK } from './look.js';
 const QS = (() => { try { const l = globalThis.location; return l ? `${l.search || ''}${l.hash || ''}` : ''; } catch (e) { return ''; } })();
 export const WATER_PRESET = (/[?&#]water=(lake|reef|cda)\b/.exec(QS) || [0, 'lake'])[1];
 export const WATER_DEBUG = /[?&#]waterdebug\b/.test(QS);
+export const WATER_OPT = (() => { const m = /[?&#]waterOpt=([012])\b/.exec(QS); return m ? Number(m[1]) : 2; })();
 
 // Per-channel optics, display-linear. Fitted (look 39) so the JS twin below meets the brief's calibration table within
 // 10 % per channel (looking straight down, sun at 50°, over the mid-tan bed in CAL). The brief's starting values
 // (reef σ 0.42/0.06/0.07, #1fb8ad, #0c5a60) could not reach its own 2 m colours over a tan bed: the shallows need the
 // bed-lit glow term (in-scatter brighter over a sunlit floor, fading out by glowTo m).
+const _FW_OPT = LOOK.firewatch;
 const PRESETS = {
   // look 40 (default): clear golden sand in the first metre, saturated emerald-turquoise on the mid-shelf, rich sapphire-teal
   // offshore. Fitted the same way to its own table (tests/_water_optics.mjs, LAKE_TABLE), shallow glow held ≤ ×2 so the
   // shelf never goes pale cyan.
   lake: Object.freeze({
-    sigma: [0.35, 0.082, 0.35],     // Beer-Lambert extinction per metre, R G B (tropical clarity, B balanced to avoid over-transparency)
-    scatter: 0x16948d,              // in-scatter colour of the water column (sRGB hex)
-    deep: 0x0b4a7c,                 // sapphire the column settles to offshore (sRGB hex; look 44, was 0a5068)
+    sigma: _FW_OPT ? _FW_OPT.waterSigma : [0.35, 0.082, 0.35],
+    scatter: _FW_OPT ? LOOK.depthWater.midTeal : 0x16948d,
+    deep: _FW_OPT ? LOOK.depthWater.deepEdge : 0x0b4a7c,
     glow: 2.0,                      // in-scatter gain over a sunlit floor at 0 m
     glowTo: 8.9,                    // m: depth by which that gain has eased back to 1
     // bed clumps: olive, golden-amber, moss, russet-copper, and a rare muted rose (the references' warm reef accents)
@@ -80,9 +82,9 @@ export const DAY_WATER_OPTICS = Object.freeze({
   refrMaxUV: 0.045,                  // look 40: cap on the refracted lookup's screen offset (uv)
   cauNear: 140,                      // m from the camera: caustics fade out by this distance
   // bed shadows (fix list 9): shadow filter radius grows with depth
-  shadowSoftPerM: 0.9,               // extra shadow-map texels of filter radius per metre of depth
+  shadowSoftPerM: WATER_OPT >= 1 ? 0.45 : 0.9,               // extra shadow-map texels of filter radius per metre of depth
   shadowSoftMax: 8,                  // cap on that extra radius (texels): wider taps would ghost
-  shadowSunShare: 0.85,              // the most of the bed's light a shadow can take (sky fill stays)
+  shadowSunShare: WATER_OPT >= 1 ? 0.90 : 0.85,              // the most of the bed's light a shadow can take (sky fill stays)
   // surface stripes (fix list 5): shading normals only, the physics' waves are untouched
   crestNoise: 0.45,                  // short-crested: each wave's slope varies ±this much along its crest
   crestLen: 2.2,                     // crest noise cell, in wavelengths along the crest

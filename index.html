@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Hobie Foil Lab</title>
+<title>Foil Lab — Firewatch Prototype</title>
 <meta name="description" content="A three.js simulator of a modified Hobie 14 Turbo on J, Z and T hydrofoils: wind, trim, crew position and foil rake, with a step-by-step takeoff demo.">
 <meta name="theme-color" content="#03060d">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -34,11 +34,12 @@
   var btn = document.getElementById('fl-test-toggle');
   // default mode is the normal sim; lab mode only with ?lab=1 (Grant's call 2026-12-01)
   var isLab = /[?&]lab=1\b/.test(location.search);
-  btn.textContent = isLab ? '⚡ lab mode' : 'lab mode';
-  btn.title = isLab ? 'Water lab active — click to exit (?lab=1)' : 'Open water lab (?lab=1): slim load, fly cam, hot-reload on save';
-  btn.style.background = isLab ? 'rgba(255,160,60,.15)' : 'rgba(0,0,0,.55)';
-  btn.style.borderColor = isLab ? 'rgba(255,160,60,.35)' : 'rgba(255,255,255,.12)';
-  btn.style.color = isLab ? 'rgba(255,200,100,.9)' : 'rgba(255,255,255,.65)';
+  // label states the ACTION, not the current state: in lab mode the button is the way back to normal
+  btn.textContent = isLab ? 'Normal mode' : 'Lab mode';
+  btn.title = isLab ? 'Back to the normal sim (?lab=0)' : 'Open water lab (?lab=1): slim load, fly cam, hot-reload on save';
+  btn.style.background = isLab ? 'rgba(255,160,60,.28)' : 'rgba(0,0,0,.55)';
+  btn.style.borderColor = isLab ? 'rgba(255,160,60,.55)' : 'rgba(255,255,255,.12)';
+  btn.style.color = isLab ? 'rgba(255,210,130,1)' : 'rgba(255,255,255,.65)';
   btn.onclick = function(){
     try {
       var u = new URL(location.href);

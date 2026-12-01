@@ -8,6 +8,8 @@
 // under y = 0, rocks the same, fish between -0.7 m and the bed + 0.35 m.
 import * as THREE from 'three';
 import { weedMask, weedCover } from './weedMask.js';   // look 32 / 33
+import { WATER_OPT } from './waterOptics.js';
+import { bearingToDir } from './world.js';
 
 const RK_LACE = `
 vec2 rkH(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
@@ -250,35 +252,36 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
       }
     }
     if (rocks.length) {
-      const jit = (g) => { const p = g.attributes.position;   // look 43: faceted, jittered, flat-bottomed
-        for (let i = 0; i < p.count; i++) {
-          const k = 0.8 + 0.4 * hash(Math.round(p.getX(i) * 97 + p.getY(i) * 31), Math.round(p.getZ(i) * 53));
-          p.setXYZ(i, p.getX(i) * k, Math.max(p.getY(i) * k, -0.3), p.getZ(i) * k);
+      const jit = (g, gi) => {
+        const p = g.attributes.position;   // chiseled polygonal granite facets + flat base
+        const planes = [];
+        for (let k = 0; k < 7; k++) {
+          const a = gi * 2.1 + k * 2.39996, b = (hash(k + 3, gi * 17 + 5) - 0.35) * 1.1;
+          const nx = Math.cos(a) * Math.cos(b), ny = Math.sin(b), nz = Math.sin(a) * Math.cos(b);
+          const d = 0.27 + 0.14 * hash(gi * 31 + k, k * 13 + 7);
+          planes.push([nx, ny, nz, d]);
         }
-        g.computeVertexNormals(); disposables.push(g); return g; };
-      const geos = [jit(new THREE.IcosahedronGeometry(0.45, 1)), jit(new THREE.DodecahedronGeometry(0.45, 0)), jit(new THREE.OctahedronGeometry(0.45, 1))];
+        for (let i = 0; i < p.count; i++) {
+          let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+          const k = 0.88 + 0.24 * hash(Math.round(x * 97 + y * 31) + gi * 7, Math.round(z * 53));
+          x *= k; y *= k; z *= k;
+          for (const [nx, ny, nz, d] of planes) {
+            const dot = x * nx + y * ny + z * nz;
+            if (dot > d) { const ex = dot - d; x -= nx * ex; y -= ny * ex; z -= nz * ex; }
+          }
+          p.setXYZ(i, x, Math.max(y, -0.30), z);
+        }
+        g.computeVertexNormals(); disposables.push(g); return g;
+      };
+      const geos = [jit(new THREE.IcosahedronGeometry(0.45, 1), 0), jit(new THREE.DodecahedronGeometry(0.45, 0), 1), jit(new THREE.OctahedronGeometry(0.45, 1), 2)];
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, flatShading: true });
       // look 43 (Grant's target: mossy boulders): slope-driven moss. Up-facing faces (world normal y above ramp[0], full by ramp[1])
       // take a two-tone moss green broken by a low-frequency world-space patch noise; flanks keep the granite / cobble colour.
       // Runs before env.js's underwater wrapper (it chains this onBeforeCompile), so the water absorption still applies on top.
       const MS = R.moss;
       if (MS && MS.cover > 0) {
-        mat.onBeforeCompile = (sh) => {
-          sh.uniforms.uMossA = { value: new THREE.Color(MS.colors[0]) }; sh.uniforms.uMossB = { value: new THREE.Color(MS.colors[1]) };
-          sh.uniforms.uMossCover = { value: MS.cover }; sh.uniforms.uMossRamp = { value: new THREE.Vector2(MS.ramp[0], MS.ramp[1]) };
-          const CA = R.caustic || { strength: 1.1, shallow: 1.0, shallowDepth: 6, attenuation: 0.28, maxDepth: 14, scale: 0.68, speed: 0.5, width: 0.22 };
-          sh.uniforms.uCauT = { value: new THREE.Vector3(CA.scale, CA.width, CA.speed) }; sh.uniforms.uCauS = { value: new THREE.Vector4(CA.strength, CA.shallowDepth, CA.attenuation, CA.maxDepth) }; sh.uniforms.uCauClock = clock;
-          sh.fragmentShader = RK_LACE + 'uniform vec3 uCauT;\nuniform vec4 uCauS;\nuniform float uCauClock;\nuniform vec3 uMossA;\nuniform vec3 uMossB;\nuniform float uMossCover;\nuniform vec2 uMossRamp;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>',
-            `#include <normal_fragment_maps>
-            {
-              float mUp = (vec4(normal, 0.0) * viewMatrix).y;   // world-space up-facing (view-space normal rotated back)
-              vec3 mWp = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-              float mN = 0.5 + 0.5 * sin(mWp.x * 3.1 + 1.7 * sin(mWp.z * 2.3)) * sin(mWp.z * 3.7 + 1.3 * sin(mWp.x * 1.9));
-              float mM = smoothstep(uMossRamp.x, uMossRamp.y, mUp) * smoothstep(1.0 - uMossCover - 0.25, 1.0 - uMossCover + 0.2, mN + 0.4 * mUp);
-              diffuseColor.rgb = mix(diffuseColor.rgb, mix(uMossB, uMossA, mN), 0.92 * mM);
-            }`).replace('#include <emissivemap_fragment>',
-            `#include <emissivemap_fragment>
-            {   // look 43: world-space Worley caustics (same cells/speed as the lakebed), triplanar, boosted in shallows, fading with depth
+        const cauInject = `
+            {   // world-space Worley caustics (same cells/speed as the lakebed), triplanar, boosted in shallows, fading with depth
               vec3 cWp = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
               vec3 cWn = abs((vec4(normal, 0.0) * viewMatrix).xyz); cWn /= (cWn.x + cWn.y + cWn.z + 1e-4);
               float cD = max(-cWp.y, 0.0), cT = uCauClock * uCauT.z;
@@ -289,13 +292,31 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
                 if (cw < 0.02) continue;
                 float c1 = rkLace(cp + vec2(0.31, -0.17) * cT, cT, uCauT.y);
                 float c2 = rkLace(mat2(0.8, -0.6, 0.6, 0.8) * cp * 1.37 - vec2(0.31, -0.17) * cT * 1.1 + 5.3, cT * 1.21, uCauT.y);
-                cA += cw * (0.6 * c1 * c2 + 0.2 * (c1 + c2));
+                cA += cw * (${WATER_OPT === 2 ? 'pow(clamp(0.65 * c1 * c2 + 0.18 * (c1 + c2), 0.0, 1.5), 1.35)' : '0.6 * c1 * c2 + 0.2 * (c1 + c2)'});
               }
-              float cF = (1.0 + uCauS.x * 0.0 + 0.6 * (1.0 - smoothstep(0.0, uCauS.y, cD))) * exp(-cD * uCauS.z) * (1.0 - smoothstep(0.4 * uCauS.w, uCauS.w, cD));
-              totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.97, 0.85) * cA * cF * uCauS.x * 0.9 * (0.4 + 0.6 * clamp(cWn.y + 0.3, 0.0, 1.0));
+              float cF = (1.0 + 0.6 * (1.0 - smoothstep(0.0, uCauS.y, cD))) * exp(-cD * uCauS.z) * (1.0 - smoothstep(0.4 * uCauS.w, uCauS.w, cD));
+              vec3 cauLight = diffuseColor.rgb * vec3(1.0, 0.97, 0.85) * cA * cF * uCauS.x * 0.9 * (0.4 + 0.6 * clamp(cWn.y + 0.3, 0.0, 1.0));
+              ${WATER_OPT === 2 ? 'float sunGate = clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1)) * 1.4, 0.0, 1.0);\n              reflectedLight.directDiffuse += cauLight * sunGate;' : 'totalEmissiveRadiance += cauLight;'}
+            }`;
+        mat.onBeforeCompile = (sh) => {
+          sh.uniforms.uMossA = { value: new THREE.Color(MS.colors[0]) }; sh.uniforms.uMossB = { value: new THREE.Color(MS.colors[1]) };
+          sh.uniforms.uMossCover = { value: MS.cover }; sh.uniforms.uMossRamp = { value: new THREE.Vector2(MS.ramp[0], MS.ramp[1]) };
+          const CA = R.caustic || { strength: 1.1, shallow: 1.0, shallowDepth: 6, attenuation: 0.28, maxDepth: 14, scale: 0.68, speed: 0.5, width: 0.22 };
+          sh.uniforms.uCauT = { value: new THREE.Vector3(CA.scale, CA.width, CA.speed) }; sh.uniforms.uCauS = { value: new THREE.Vector4(CA.strength, CA.shallowDepth, CA.attenuation, CA.maxDepth) }; sh.uniforms.uCauClock = clock;
+          const baseFrag = RK_LACE + 'uniform vec3 uCauT;\nuniform vec4 uCauS;\nuniform float uCauClock;\nuniform vec3 uMossA;\nuniform vec3 uMossB;\nuniform float uMossCover;\nuniform vec2 uMossRamp;\n' + sh.fragmentShader.replace('#include <normal_fragment_maps>',
+            `#include <normal_fragment_maps>
+            {
+              float mUp = (vec4(normal, 0.0) * viewMatrix).y;   // world-space up-facing (view-space normal rotated back)
+              vec3 mWp = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
+              float mN = 0.5 + 0.5 * sin(mWp.x * 3.1 + 1.7 * sin(mWp.z * 2.3)) * sin(mWp.z * 3.7 + 1.3 * sin(mWp.x * 1.9));
+              float mM = smoothstep(uMossRamp.x, uMossRamp.y, mUp) * smoothstep(1.0 - uMossCover - 0.25, 1.0 - uMossCover + 0.2, mN + 0.4 * mUp);
+              diffuseColor.rgb = mix(diffuseColor.rgb, mix(uMossB, uMossA, mN), 0.92 * mM);
             }`);
+          sh.fragmentShader = WATER_OPT === 2
+            ? baseFrag.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${cauInject}`)
+            : baseFrag.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n${cauInject}`);
         };
-        mat.customProgramCacheKey = () => 'uwRockMossCau';
+        mat.customProgramCacheKey = () => `uwRockMossCau_v${WATER_OPT}`;
       }
       disposables.push(mat);
       for (let gi = 0; gi < geos.length; gi++) {
@@ -307,8 +328,35 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
           m4.compose(v.set(x, y, z), q, sc.set(sx, sy, sz)); im.setMatrixAt(i, m4);
           c.setHex(R.palette[Math.floor(rnd() * R.palette.length)]).multiplyScalar(0.85 + 0.3 * rnd()); im.setColorAt(i, c);
         });
-        im.name = 'terrain.uwRocks'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+        im.name = 'terrain.uwRocks'; im.userData.nearOnly = true; im.userData.noReflect = true;
+        im.castShadow = false; im.receiveShadow = WATER_OPT >= 1; im.frustumCulled = false;
         group.add(im); stats.meshes++;
+      }
+      if (WATER_OPT >= 1) {
+        const sz = 32, data = new Uint8Array(sz * sz * 4);
+        for (let py = 0; py < sz; py++) for (let px = 0; px < sz; px++) {
+          const dx = (px + 0.5) / sz * 2 - 1, dy = (py + 0.5) / sz * 2 - 1, r = Math.hypot(dx, dy);
+          const a = Math.max(0, 1 - Math.min(1, r));
+          const k = (py * sz + px) * 4;
+          data[k] = 12; data[k + 1] = 28; data[k + 2] = 32; data[k + 3] = Math.round(255 * a * a * 0.62);
+        }
+        const stex = new THREE.DataTexture(data, sz, sz, THREE.RGBAFormat);
+        stex.needsUpdate = true; disposables.push(stex);
+        const sgeo = new THREE.PlaneGeometry(1, 1); sgeo.rotateX(-Math.PI / 2); disposables.push(sgeo);
+        const smat = new THREE.MeshBasicMaterial({ map: stex, transparent: true, depthWrite: false });
+        disposables.push(smat);
+        const sim = new THREE.InstancedMesh(sgeo, smat, rocks.length);
+        const sun = bearingToDir(215);
+        rocks.forEach(([x, , z, sx, sy, sz2], i) => {
+          const bedY = -depthAt(x, z) + 0.04;
+          const off = sy * 0.45;
+          e.set(0, 0, 0); q.setFromEuler(e);
+          m4.compose(v.set(x - sun.x * off, bedY, z - sun.z * off), q, sc.set(sx * 1.15, 1, sz2 * 1.15));
+          sim.setMatrixAt(i, m4);
+        });
+        sim.name = 'terrain.uwRockShadows'; sim.userData.nearOnly = true; sim.userData.noReflect = true;
+        sim.renderOrder = 1; sim.castShadow = false; sim.receiveShadow = false; sim.frustumCulled = false;
+        group.add(sim); stats.meshes++;
       }
       stats.triangles += 80 * rocks.length; out.rocks = rocks.length; out.rockTris = 80 * rocks.length;
       rockList.push(...rocks);
@@ -366,7 +414,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
         c.setHex(T.tip).multiplyScalar(j); im.setColorAt(i, c);
       });
       geo.setAttribute('aKBase', new THREE.InstancedBufferAttribute(baseA, 3));
-      im.name = 'terrain.uwKelp'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.name = 'terrain.uwKelp'; im.userData.nearOnly = true; im.userData.noReflect = true;
+      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
       im.onBeforeRender = tick;
       const triPer = geo.index.count / 3;
       group.add(im); stats.meshes++; stats.triangles += triPer * list.length; out.kelp += list.length; out.kelpTris += triPer * list.length;
@@ -422,7 +471,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
         c.setHex(B.palette[p]).multiplyScalar(j); im.setColorAt(i, c);
       });
       geo.setAttribute('aKBase', new THREE.InstancedBufferAttribute(baseA, 3));
-      im.name = 'terrain.uwBush'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.name = 'terrain.uwBush'; im.userData.nearOnly = true; im.userData.noReflect = true;
+      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
       im.onBeforeRender = tick;
       const triPer = geo.index.count / 3;
       group.add(im); stats.meshes++; stats.triangles += triPer * items.length; out.bush = items.length; out.bushTris = triPer * items.length;
@@ -457,7 +507,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
         m4.compose(v.set(x, y, z), q, sc.set(w, s, w * (0.8 + 0.4 * rnd()))); im.setMatrixAt(i, m4);
         c.setHex(C.palette[p]).multiplyScalar(0.85 + 0.3 * rnd()); im.setColorAt(i, c);
       });
-      im.name = 'terrain.uwCoral'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.name = 'terrain.uwCoral'; im.userData.nearOnly = true; im.userData.noReflect = true;
+      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
       const triPer = geo.attributes.position.count / 3;
       group.add(im); stats.meshes++; stats.triangles += triPer * list.length; out.coral += list.length; out.coralTris += triPer * list.length;
     }
@@ -529,7 +580,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
       };
       update();
       im.onBeforeRender = update;
-      im.name = 'terrain.uwFish'; im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.name = 'terrain.uwFish'; im.userData.nearOnly = true; im.userData.noReflect = true;
+      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
       group.add(im); stats.meshes++; stats.triangles += 11 * total; out.fish = total; out.fishTris = 11 * total;
     }
   }

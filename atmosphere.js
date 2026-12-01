@@ -44,6 +44,7 @@ import { toneMap, invertToneMap, tmKind } from './tonemap.js';
 // look 23: LOOK.daylight.sunsetSky = the look 15–17 calm sunset sky (sun, sky stops, clouds, haze) as the fallback until a
 // skybox lands; only the HDRI hook (DL.hdr) is kept from the daylight block
 const DL = LOOK.daylight?.sunsetSky ? { hdr: LOOK.daylight.hdr, elevation: LOOK.daylight.sunsetSun?.elevation, sun: LOOK.daylight.sunsetSun?.color } : (LOOK.daylight || {});   // look 25: + golden-hour sun
+const FW = LOOK.firewatch || null;
 const DAY_TM = tmKind(LOOK.toneMapping);   // look 18: the day tone mapper (AgX) for every display-referred colour here
 
 const FAR_LAYER = 1;
@@ -57,7 +58,7 @@ const calmHex = (h, t, k = CALM) => { const c = (x, s) => (x >> s) & 255, m = (s
 const calmVec = (v, t, k = CALM) => v.map((x, i) => x + (t[i] - x) * k);
 export const SKY_DEFAULTS = {
   elevation: DL.elevation ?? 14,   /* look 18: PNW afternoon (was 14) */          // deg — sunset pass: the start of a July sunset (~7:45 pm PDT at 47.7° N); was 35
-  bearing: 215,           // deg — SW
+  bearing: DL.bearing ?? 215,      // deg — SW
   turbidity: DL.turbidity ?? 2.6,   /* look 18 */         // sunset pass: a little more evening haze (was 1.9) for a warmer sun glow
   rayleigh: DL.rayleigh ?? 0.38,   /* look 33: 2.2 */         // below 1: a darker, deeper zenith (pass 5: 0.5 → 0.38, deeper cobalt)
   mieCoefficient: DL.mie ?? 0.0055,   /* look 18 */ // sunset pass: a broader warm glow round the low sun (was 0.0038)
@@ -84,7 +85,7 @@ export const SKY_DEFAULTS = {
   hemiIntensity: LOOK.hemi.day.intensity,   // was 0.28
   // sunset pass: stylised sky gradient (displayed sRGB; atmStylize). 'amount' blends it over the Preetham dome.
   style: {
-    amount: 0.86,
+    amount: FW ? FW.styleAmt : 0.86,
     horizonSun: DL.sky?.horizonSun ?? calmHex(0xf98a48, 0xf7d39a),   /* look 18 */   // look 15: toward warm gold
       // pass 6b: soft golden-orange glow (was burnt coral #ff7a3e)
     //   // pass 4: burnt coral-orange (was apricot #ffb27a) // apricot, toward the sun
@@ -95,11 +96,11 @@ export const SKY_DEFAULTS = {
       // pass 6b: gentle salmon-pink (pass 6 #e06a78 read magenta)
     zenith: DL.sky?.zenith ?? calmHex(0x9a88b4, 0x7fa6d6),   /* look 18 */   // look 15: toward clear blue
       // pass 6b: soft lilac, like the reference photo (pass 6 #2a2c5e read purple)
-    midAt: 0.34,   // pass 6b: a taller orange band before the pink (was 0.26)
+    midAt: FW ? FW.midAt : 0.34,   // pass 6b: a taller orange band before the pink (was 0.26)
     //          // sin(elevation) of the lavender band (~15°)
-    sunGlow: 0.12,  // pass 6b: less bleaching round the sun (was 0.35)
+    sunGlow: FW ? FW.sunGlow : 0.12,  // pass 6b: less bleaching round the sun (was 0.35)
     //        // warm apricot glow round the sun: broad lobe (cos^24) …
-    sunCore: DL.sky ? 0.35 : 0.8,   /* look 18: less golden core */         // … and a tight golden core (cos^300); the solar disc itself stays Preetham's
+    sunCore: FW ? FW.sunCore : (DL.sky ? 0.35 : 0.8),   /* look 18: less golden core */         // … and a tight golden core (cos^300); the solar disc itself stays Preetham's
   },
   // pass 2: a thin, semi-translucent cloud wisp across the lower part of the sun disc (atmWisp / wisp()):
   // amount (optical depth scale), offset of the strand below the sun centre, gaussian half-thickness and length
@@ -794,11 +795,11 @@ export function createAtmosphere(renderer, opts = {}) {
     // bases a blue-grey lit by the sky and the lake
     const sc = rig.sunColor, k = rig.sunIntensity * 0.95 / Math.PI;
     // sunset pass: sunlit edges warm gold-peach (the amber sun lifted a quarter of the way to white)
-    const ct = DL.sky ? [1.0, 1.0, 1.0] : [1.12, 0.82, 0.66];   // look 18: white tops (sunset: coral-peach)
+    const ct = FW ? FW.cloudLit : (DL.sky ? [1.0, 1.0, 1.0] : [1.12, 0.82, 0.66]);   // look 18: white tops (sunset: coral-peach)
     C.lit[0] = (sc.r * 0.75 + 0.25) * k * ct[0]; C.lit[1] = (sc.g * 0.75 + 0.25) * k * ct[1]; C.lit[2] = (sc.b * 0.75 + 0.25) * k * ct[2];   // pass 6b: coral-peach tops
     const zen = skyRadiance({ x: 0, y: 1, z: 0 }, sun, params, { sunDisc: 0, clouds: false });
     // sunset pass: cool slate-blue undersides (#4f5f80 chroma at the old base luminance, plus the twilight zenith)
-    const ls = lum(C.lit) * 0.20, sl = DL.sky ? [0.12, 0.14, 0.18] : [0.17, 0.11, 0.12], sL = lum(sl);   // look 18: blue-grey bases   // pass 6b: soft rose-grey undersides (pass 6 mauve read purple)
+    const ls = lum(C.lit) * (FW ? 0.28 : 0.20), sl = FW ? FW.cloudShade : (DL.sky ? [0.12, 0.14, 0.18] : [0.17, 0.11, 0.12]), sL = lum(sl);   // look 18: blue-grey bases   // pass 6b: soft rose-grey undersides (pass 6 mauve read purple)
     C.shade[0] = ls * sl[0] / sL * 0.9 + zen[0] * 0.12; C.shade[1] = ls * sl[1] / sL * 0.9 + zen[1] * 0.12; C.shade[2] = ls * sl[2] / sL * 0.9 + zen[2] * 0.12;
     syncCloudUniforms();
 
