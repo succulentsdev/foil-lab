@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Hobie Foil Lab</title>
+<meta name="description" content="A three.js simulator of a modified Hobie 14 Turbo on J, Z and T hydrofoils: wind, trim, crew position and foil rake, with a step-by-step takeoff demo.">
+<meta name="theme-color" content="#03060d">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Hanken+Grotesk:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<h1 class="fl-sr">Hobie 14 Turbo — Foil Lab</h1>
+
+<!-- app.js puts the WebGL canvas in here -->
+<div id="stage" aria-label="3D view of the foiling catamaran. In Free Orbit, drag to rotate and scroll or pinch to zoom."></div>
+
+<!-- app.js calls createUI(document.getElementById('ui'), handlers) -->
+<div id="ui"></div>
+
+<button id="fl-test-toggle" style="position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:20;padding:7px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.12);color:rgba(255,255,255,.65);font:11px/1 'Geist Mono',monospace;letter-spacing:.02em;backdrop-filter:blur(6px);cursor:pointer;transition:color .15s,background .15s"></button>
+<script>
+(function(){
+  var btn = document.getElementById('fl-test-toggle');
+  // default mode is the normal sim; lab mode only with ?lab=1 (Grant's call 2026-12-01)
+  var isLab = /[?&]lab=1\b/.test(location.search);
+  btn.textContent = isLab ? '⚡ lab mode' : 'lab mode';
+  btn.title = isLab ? 'Water lab active — click to exit (?lab=1)' : 'Open water lab (?lab=1): slim load, fly cam, hot-reload on save';
+  btn.style.background = isLab ? 'rgba(255,160,60,.15)' : 'rgba(0,0,0,.55)';
+  btn.style.borderColor = isLab ? 'rgba(255,160,60,.35)' : 'rgba(255,255,255,.12)';
+  btn.style.color = isLab ? 'rgba(255,200,100,.9)' : 'rgba(255,255,255,.65)';
+  btn.onclick = function(){
+    try {
+      var u = new URL(location.href);
+      if (isLab) { u.searchParams.set('lab', '0'); } else { u.searchParams.set('lab', '1'); }
+      location.href = u.href;
+    } catch(_){ location.reload(); }
+  };
+})();
+</script>
+
+<div id="veil" role="status" aria-live="polite">
+  <div class="fl-veil-card">
+    <span class="fl-spinner" aria-hidden="true"></span>
+    <p class="fl-veil-title">Foil Lab<b>.</b></p>
+    <p class="fl-veil-msg" id="veil-msg">Rigging the boat…</p>
+  </div>
+</div>
+<noscript><style>#veil .fl-spinner{display:none}</style><p style="position:fixed;inset:auto 0 40% 0;z-index:60;text-align:center;color:#EDE8DC;font:14px system-ui">Foil Lab needs JavaScript and WebGL2.</p></noscript>
+
+<script>
+// Loading veil. Hidden by: window.FoilLabVeil.hide(), a 'foillab:ready' event on window, the UI api's
+// hideVeil(), or as a fallback once a canvas has appeared in #stage and two frames have rendered.
+(function () {
+  var veil = document.getElementById('veil');
+  var msg = document.getElementById('veil-msg');
+  var done = false;
+  function hide() {
+    if (done) return;
+    done = true;
+    veil.classList.add('is-hidden');
+    veil.setAttribute('aria-busy', 'false');
+  }
+  function fail(text) {
+    if (done) return;
+    veil.classList.add('is-error');
+    msg.textContent = text || "Couldn't start the 3D scene. Try reloading the page.";
+  }
+  window.FoilLabVeil = { hide: hide, fail: fail };
+  window.addEventListener('foillab:ready', hide);
+  veil.setAttribute('aria-busy', 'true');
+
+  try {
+    var c = document.createElement('canvas');
+    if (!c.getContext('webgl2')) fail('This browser has no WebGL2, which the 3D scene needs. A recent Chrome, Edge, Firefox or Safari will run it.');
+  } catch (e) { /* leave it to app.js */ }
+
+  window.addEventListener('error', function (e) {
+    if (!done && e && e.message) fail("Couldn't start the 3D scene (" + e.message + ').');
+  });
+  window.addEventListener('unhandledrejection', function () { fail(); });
+
+  var stage = document.getElementById('stage');
+  function watch() {
+    if (!stage.querySelector('canvas')) return false;
+    requestAnimationFrame(function () { requestAnimationFrame(function () { if (!veil.classList.contains('is-error') && !(window.FoilLabVeil && window.FoilLabVeil.hold)) hide(); }); });
+    return true;
+  }
+  if (!watch() && 'MutationObserver' in window) {
+    var mo = new MutationObserver(function () { if (watch()) mo.disconnect(); });
+    mo.observe(stage, { childList: true, subtree: true });
+  }
+})();
+</script>
+<script type="module" src="./app.js" onerror="window.FoilLabVeil && window.FoilLabVeil.fail('The simulator script failed to load. Check your connection and reload.')"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+node_modules/
+.DS_Store
+# Test files are stored in tests/ and copied to the root to run; keep the copies out of git.
+/_*.mjs

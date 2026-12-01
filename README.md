@@ -1,0 +1,75 @@
+# Foil Lab
+
+A 3D simulator of a Hobie 14 Turbo foiling catamaran on Lake Coeur d'Alene,
+Idaho. It is built with three.js r160 and runs in the browser. The course
+runs from the NIC waterfront to City Park and the Resort, with an autopilot
+loop and a four stage takeoff demo. It has a day mode and a night mode
+(moonlit, with stars).
+
+This is the sim that is embedded on the portfolio sailing page. The page
+loads it in an iframe only when the visitor clicks Launch.
+
+## Run it
+
+Serve this folder over http, then open index.html. Do not open it from
+file://, the modules and the data files will not load.
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000 in the browser. It needs WebGL2. If the
+scene is blank white on a weak machine, switch the quality control in the
+sim to Mobile.
+
+## Layout
+
+One module per file, each doing one job:
+
+- `app.js` wires everything together and starts the sim.
+- `physics.js` is the foil and boat physics. `waves.js` is the sea.
+- `terrain.js` builds the lakebed from the DEMs. `env.js` is the water
+  and sky lighting. `waterOptics.js` holds the water colour presets
+  (day and night).
+- `look.js` holds the look tunables. `atmosphere.js` is the sky.
+- `assets/` holds the lake data: the DEM images (`cda-near.png`,
+  `cda-mid.png`, `cda-far.png`), the building footprints
+  (`cda-buildings.json`), the trees (`cda-trees.json`), and
+  `manifest.json`.
+- `tests/` holds the Node checks. See below.
+
+## Rules
+
+Do not edit `physics.js` or `waves.js`. The sea state and the foil physics
+are the owner's, and the water shader depends on the sea the way it is.
+
+Do not merge this into the portfolio page. The sim takes over the viewport
+and has its own CSS, so it stays in its own folder and the site embeds it
+in an iframe.
+
+## Tests
+
+The tests need three.js, so install it first:
+
+```
+npm install
+```
+
+The test files live in `tests/`, but several of them import the sim files
+with a relative path, so they only run next to `app.js`. Copy them to the
+repo root and run them from there:
+
+```
+cp tests/*.mjs .
+node _app_smoke.mjs
+```
+
+The root copies are not committed (`.gitignore` keeps them out). To run
+more, use the same pattern: `node _foil_behaviour.mjs`,
+`node _intro_test.mjs`, `node _look01_test.mjs`, `node _wave_sync.mjs`,
+`node _sky_post_test.mjs`. Those pass. `_water_optics.mjs` has three
+failing colour checks at depth, where the water colour has drifted a
+little from the values in the design brief. `_assets_test.mjs` and
+`_render_trace.mjs` need a `_terr_png.mjs` helper that is not in this
+repo. `_terr_test.mjs` and `_sky_test.mjs` need the
+`@shaderfrog/glsl-parser` package, which is not installed.

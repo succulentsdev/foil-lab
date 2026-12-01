@@ -1,0 +1,10 @@
+{
+  "name": "foil-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "3D foiling catamaran simulator (Hobie 14 Turbo on Lake Coeur d'Alene), built with three.js.",
+  "devDependencies": {
+    "three": "0.160.0"
+  },
+  "type": "module"
+}
