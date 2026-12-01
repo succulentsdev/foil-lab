@@ -167,7 +167,7 @@ async function makeGUI() {
 
 export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null } = {}) {
   if (!ON) return { update() {}, enabled: false, water: 'classic', setWater() {} };
-  if (typeof document !== 'undefined') { const b = document.getElementById('fl-test-toggle'); if (b) b.style.display = 'none'; }
+  // NOTE (2026-12-01): do not hide #fl-test-toggle here. Grant wants the lab/normal toggle visible so he can get back to normal mode from lab mode. An earlier firewatch build hid it with display:none, which made the toggle unreachable.
   const sky = makeSky();
   sky.layers.set(FAR_LAYER);
   scene.add(sky);
