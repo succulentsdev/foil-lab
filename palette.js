@@ -94,7 +94,7 @@ export const PRESETS = {
 
 // ---- live state ----
 const C_KEYS = Object.keys(PRESETS.morning.c), N_KEYS = Object.keys(PRESETS.morning.n);
-export const P = { timeOfDay: 2, c: {}, n: {}, lut: '', sunDir: new THREE.Vector3(0, 0.1, 1) };
+export const P = { timeOfDay: 0, c: {}, n: {}, lut: '', sunDir: new THREE.Vector3(0, 0.1, 1) };
 for (const k of C_KEYS) P.c[k] = new THREE.Color();
 for (const k of N_KEYS) P.n[k] = 0;
 
@@ -147,4 +147,4 @@ export function setTimeOfDay(t) {
 }
 
 const q = typeof location !== 'undefined' ? /[?&]tod=([\d.]+)/.exec(location.search) : null;
-setTimeOfDay(q ? +q[1] : 2);
+setTimeOfDay(q ? +q[1] : 0);

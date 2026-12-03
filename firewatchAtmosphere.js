@@ -146,7 +146,7 @@ async function makeGUI() {
   const { GUI } = await import('three/addons/libs/lil-gui.module.min.js');
   const gui = new GUI({ title: 'Firewatch palette' });
   gui.domElement.style.top = '44px';
-  const st = { timeOfDay: P.timeOfDay, edit: 'golden', dump: () => console.log(JSON.stringify(PRESETS, null, 2)) };
+  const st = { timeOfDay: P.timeOfDay, edit: 'morning', dump: () => console.log(JSON.stringify(PRESETS, null, 2)) };
   gui.add(st, 'timeOfDay', 0, PRESET_ORDER.length - 1, 0.01).name('time of day (0 morn · 3 dusk)').onChange((v) => setTimeOfDay(v));
   for (const [i, k] of PRESET_ORDER.entries()) gui.add({ [k]: () => { st.timeOfDay = i; setTimeOfDay(i); gui.controllersRecursive().forEach((c) => c.updateDisplay()); } }, k);
   let folder = null;
