@@ -26,6 +26,7 @@ import { installFirewatch, FW_ON } from './firewatchAtmosphere.js';   // firewat
 import { AREA, AREA_ID, IS_CDA } from './areas.js';   // ?lake= sailing area (CdA default)
 import { applyPreset, setWaterLook } from './palette.js';
 import { createPerfMeter, devFlags } from './devtools.js';
+import { FANTASY_IDS, fantasyFromURL } from './src/maps/fantasy/index.js';   // fantasy maps: registry only (the maps load on first pick)
 
 const R2D = 180 / Math.PI;
 const CONTROL_KEYS = ['tws', 'twa', 'mainSheet', 'jibSheet', 'crewX', 'crewMode', 'rake'];
@@ -285,9 +286,12 @@ export function start(opts = {}) {
   // the shift back. Safe before terrain loads.
   const sx = () => (terrain && terrain.shift ? terrain.shift.x || 0 : 0);
   const sz = () => (terrain && terrain.shift ? terrain.shift.z || 0 : 0);
-  const distanceToShore = (x, z) => (terrain && isFn(terrain, 'distanceToShore') ? terrain.distanceToShore(x + sx(), z + sz()) : NaN);
-  const isWater = (x, z) => (terrain && isFn(terrain, 'isWater') ? terrain.isWater(x + sx(), z + sz()) : true);
-  const heightAt = (x, z) => (terrain && isFn(terrain, 'heightAt') ? terrain.heightAt(x + sx(), z + sz()) : 0);
+  // fantasy maps (src/maps/fantasy): open water everywhere, bar the walls a map names (canyon, glacier)
+  let fantasy = null, fantasyP = null, waterAmp = 1;
+  const fantasyOn = () => !!(fantasy && fantasy.active);
+  const distanceToShore = (x, z) => (fantasyOn() ? fantasy.distanceToShore(x, z) : terrain && isFn(terrain, 'distanceToShore') ? terrain.distanceToShore(x + sx(), z + sz()) : NaN);
+  const isWater = (x, z) => (fantasyOn() ? true : terrain && isFn(terrain, 'isWater') ? terrain.isWater(x + sx(), z + sz()) : true);
+  const heightAt = (x, z) => (fantasyOn() ? 0 : terrain && isFn(terrain, 'heightAt') ? terrain.heightAt(x + sx(), z + sz()) : 0);
 
   const _landmarksMod = LAB || !IS_CDA ? Promise.resolve(null) : load('landmarks');   // start module fetch in parallel with terrain data
   const landmarksReady = terrainReady.then((t) => (t ? _landmarksMod : null)).then((mod) => {
@@ -453,6 +457,35 @@ export function start(opts = {}) {
   }
 
   const sim = createSim({ ...DEFAULTS, waves });
+
+  // ---- fantasy maps: loaded on first use (Scene ▸ Lake picker, [ / ] keys, ?map=<id>), switched without a reload ----
+  function loadFantasy() {
+    return fantasyP || (fantasyP = import('./src/maps/fantasy/runtime.js')
+      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws })))
+      .catch((e) => { warn('fantasy maps unavailable', e); fantasyP = null; return null; }));
+  }
+  function setMapParam(id) {
+    try { const u = new URL(win.location.href); if (id) u.searchParams.set('map', id); else u.searchParams.delete('map'); win.history.replaceState(null, '', u.href); } catch (_e) { /* no history */ }
+  }
+  function pickFantasy(id) {
+    return loadFantasy().then((h) => {
+      if (!h) return null;
+      if (!id) { h.clear(); setMapParam(null); if (isFn(ui, 'setScene')) ui.setScene('lake', AREA_ID); ui.toast(`Back to ${AREA.name}.`); return null; }
+      return h.setMap(id).then((ok) => {
+        if (!ok) return null;
+        if (demoActive) { stopDemo(false); ui.setDemoState('idle'); }
+        if (helm === 'auto' || pendingAuto) setHelm('manual', { quiet: true });
+        cancelCourseManoeuvre();
+        const sp = (h.map && h.map.spawn) || { x: 0, z: 0 };
+        sim.reset({ ...sim.ctl, u0: Math.max(sim.st.u || 0, 3), px: sp.x, pz: sp.z, tackSide: sim.st.tackSide });
+        rig.setPreset('follow', { instant: true }); ui.setCamera('follow');
+        if (isFn(ui, 'setScene')) ui.setScene('lake', `fantasy:${id}`);
+        setMapParam(id);
+        ui.toast(`${h.map.name}: ${h.map.tagline}`);
+        return id;
+      });
+    }).catch((e) => { warn('fantasy map', e); ui.toast("That map couldn't load. The console has the error."); return null; });
+  }
   boat.setFoil(sim.ctl.foil);
 
   // onInterrupt: a drag on the canvas during the intro hands the view to Orbit (ui is created below)
@@ -703,9 +736,17 @@ export function start(opts = {}) {
       } else if (kind === 'water' && WATER_LOOKS[v]) {
         const W = WATER_LOOKS[v];
         setWaterLook(W.c, W.n);
-        if (isFn(waves, 'setAmpScale')) waves.setAmpScale(W.amp);
+        waterAmp = W.amp;
+        if (isFn(waves, 'setAmpScale') && !fantasyOn()) waves.setAmpScale(W.amp);   // a fantasy map sets its own sea
+      } else if (kind === 'lake' && /^fantasy:/.test(v)) {   // fantasy map: switched in place
+        pickFantasy(v.slice(8));
+        return;
+      } else if (kind === 'lake' && v === AREA_ID && fantasyOn()) {   // back to this lake from a fantasy map
+        pickFantasy(null);
+        return;
       } else if (kind === 'lake' && v !== AREA_ID && win.location) {   // new DEM + frame: reload with ?lake=
         const u = new URL(win.location.href);
+        u.searchParams.delete('map');
         if (v === 'cda') u.searchParams.delete('lake'); else u.searchParams.set('lake', v);
         win.location.href = u.href;
         return;
@@ -1098,6 +1139,15 @@ export function start(opts = {}) {
       if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
       gybeNow();
     });
+    // [ / ]: previous / next fantasy map; \: back to the lake
+    doc.addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key !== '[' && e.key !== ']' && e.key !== '\\')) return;
+      const tg = e.target && e.target.tagName;
+      if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      if (e.key === '\\') { if (fantasyOn()) pickFantasy(null); return; }
+      const n = FANTASY_IDS.length, i = fantasyOn() ? FANTASY_IDS.indexOf(fantasy.id) : -1;
+      pickFantasy(FANTASY_IDS[e.key === ']' ? (i + 1) % n : i <= 0 ? n - 1 : i - 1]);
+    });
   }
   function gybeNow() {
     if (demoActive || !course || !isFn(course, 'gybe')) return false;
@@ -1151,7 +1201,9 @@ export function start(opts = {}) {
     manualStep(dt);   // pass 5: WASD + auto-trim
     if (LAB) { const st = sim.st; st.px = LAB.x; st.pz = LAB.z; st.u = 0; st.w = 0; }   // shortcut: a mooring that just holds x/z, waves still heave/pitch/roll it
     // course.update is a no-op in Manual unless a one-off gybe ('G') is in progress
+    const fwind = fantasyOn() ? fantasy.windBegin(sim, dt) : null;   // fantasy maps: the map's wind field → this step's TWS / TWA
     const o = sim.advance(dt, demoActive ? demo.tick : course && !courseBroken && isFn(course, 'update') ? courseStep : null);
+    if (fwind) fwind();
     buildState(o, dt);
     boat.group.position.copy(S.position);
     boat.group.quaternion.copy(S.quaternion);
@@ -1192,6 +1244,7 @@ export function start(opts = {}) {
     }
     if (atm && isFn(atm, 'update')) atm.update(camera, VIEW.key ? 0 : undefined);
     safe('fw.update', () => fw.update({ camera, atm, terrain, post, mode }));   // firewatch prototype
+    if (fantasyOn()) safe('fantasy.update', () => fantasy.update(S, camera, dt, { post }));   // after firewatch: the map's sky, lights, fog
     if (landmarks && isFn(landmarks, 'update')) landmarks.update(camera, dt, mode);
     if (buoys) safe('buoys.update', () => buoys.update(S.t ?? clock.elapsedTime, isFn(env, 'waterHeightAt') ? env.waterHeightAt : null));
     // pass 4: conifer wrap/rim light follows the sun (by day) or the moon (night, faint and cool)
@@ -1203,11 +1256,14 @@ export function start(opts = {}) {
     }
     if (assets && isFn(assets, 'sync')) safe('assets.sync', () => assets.sync());   // glb trees follow the instanced forests
     if (VIEW.preroll) return o;   // pass 01: a screenshot view's preroll steps the sim and effects without drawing
-    if (gpuT) gpuT.begin('refr');
-    if (env.prepass) env.prepass(camera);
-    if (gpuT) { gpuT.end(); gpuT.begin('planar'); }
-    if (isFn(env, 'planarPass')) safe('env.planarPass', () => env.planarPass(camera));   // pass 4: planar water reflection
-    if (gpuT) gpuT.end();
+    if (fantasyOn()) safe('fantasy.prepass', () => fantasy.prepass(camera));   // the lake water is hidden: its passes are skipped
+    else {
+      if (gpuT) gpuT.begin('refr');
+      if (env.prepass) env.prepass(camera);
+      if (gpuT) { gpuT.end(); gpuT.begin('planar'); }
+      if (isFn(env, 'planarPass')) safe('env.planarPass', () => env.planarPass(camera));   // pass 4: planar water reflection
+      if (gpuT) gpuT.end();
+    }
     // far pass (no shadow-map update here: the near pass owns it)
     camera.updateMatrixWorld();
     farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion);
@@ -1422,6 +1478,8 @@ export function start(opts = {}) {
   }
   // ?view=a…: wait for the optional modules (sky, terrain, shadows, post) so the frame is the finished look
   if (FLAGS.view && LOOK.views && LOOK.views[FLAGS.view]) ready.then(() => safe('jumpView', () => jumpView(FLAGS.view)));
+  const startMap = fantasyFromURL(win);   // ?map=<id>: start in a fantasy map
+  if (startMap && !LAB) ready.then(() => pickFantasy(startMap));
   if (LAB) ready.then(() => {
     autoOnLoad = false; MAN.autoTrim = false;
     sim.reset({ ...sim.ctl, mainSheet: 0, jibSheet: 0, crewMode: 'tramp', u0: 0, px: LAB.x, pz: LAB.z });
