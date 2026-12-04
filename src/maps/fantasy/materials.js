@@ -1,0 +1,594 @@
+// materials.js — the fantasy maps' shaders. One flexible lit prop shader (fxMaterial, features picked by defines),
+// the sky dome, the water, the wind particles and the boat's trail. All share the map's uniform objects (core.js),
+// do their own exp2 height fog, tone-map through three's chunks, and wrap instanced props round the boat.
+import * as THREE from 'three';
+import { NOISE_GLSL, SKY_GLSL, FOG_GLSL } from './core.js';
+
+const TAIL = /* glsl */`
+  if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.0);   // one bad pixel must not blank the bloom
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>`;
+
+// ---------------------------------------------------------------------------------------------------------------
+// fxMaterial: stylised lit props. features (defines): BARK, MOSS, VEINS, PULSE, IRID, ICE, WINDOWS, LEAF, GRAD, GLOW,
+// BEAM (light shaft), RADIAL (ribs), METAL, SWAY, STRATA, CORAL, SPECKLE, WET (dark wet rim at the waterline),
+// FROND (palm/fern frond cards), STRAND (hanging moss fibres), RIPPLE (rings on the water round a root), POOL (sun spot
+// on the water), SALT (salt crust with hex cracks on up-facing faces), FAR (horizon backdrop: no wrap-seam fade),
+// DETAIL (multi-octave bump and patchy roughness, from o.detail). o.detail[3] (roughness) also sets the sun highlight.
+// params / params2: per-feature numbers (see each block). SWAY leans with the shared wind (uWind).
+const FX_VS = /* glsl */`
+uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway; uniform vec3 uWind;
+varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
+void main(){
+  vec3 p = position; vec3 n = normal; float seed = 0.0; vec3 swayOff = vec3(0.0);
+#ifdef USE_INSTANCING
+  seed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
+#endif
+#ifdef SWAY
+  float h = clamp(p.y / (abs(uSway.z) < 0.001 ? 0.001 : uSway.z), 0.0, 1.0);   // z < 0: hangs down from y = 0
+  float ph = uTime * uSway.y + seed * 6.2831;
+  vec2 sw = vec2(sin(ph), cos(ph * 0.83 + 1.3) * 0.7) * uSway.x;
+  sw += uWind.xz * uSway.x * (0.45 + 0.25 * sin(uTime * 0.7 + seed * 11.0)) * (1.0 + uWind.y);   // lean downwind, gusting
+  swayOff = vec3(sw.x, 0.08 * dot(sw, sw), sw.y) * h * h;      // world space, so it follows the wind whatever the instance turn
+#endif
+  vec4 w = vec4(p, 1.0);
+#ifdef USE_INSTANCING
+  w = instanceMatrix * w; n = mat3(instanceMatrix) * n;
+#endif
+  w = modelMatrix * w; n = mat3(modelMatrix) * n; w.xyz += swayOff;
+#ifdef USE_INSTANCING
+  if (uWrapT > 0.0) { vec3 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; w.xz -= uWrapT * floor((o.xz - uWrapC) / uWrapT + 0.5); }
+#endif
+#ifdef USE_INSTANCING_COLOR
+  vIC = instanceColor;
+#else
+  vIC = vec3(1.0);
+#endif
+  vW = w.xyz; vN = normalize(n); vL = position; vUv = uv; vSeed = seed;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const FX_FS = /* glsl */`
+uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbSky; uniform vec3 uAmbGround;
+uniform vec3 uColor; uniform vec3 uColor2; uniform vec3 uEmissive; uniform vec3 uEmissive2; uniform vec3 uRim;
+uniform vec4 uParams; uniform vec4 uParams2; uniform vec4 uDetail; uniform float uRimPow; uniform float uAlpha; uniform float uSpec;
+uniform vec2 uWrapC; uniform float uWrapT;
+${FOG_GLSL}
+${NOISE_GLSL}
+varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
+// bump from a scalar height (metres) without tangents: screen-space derivatives (Mikkelsen)
+vec3 bumpN(vec3 N, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h), hy = dFdy(h);
+  vec3 r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2);
+  return normalize(abs(det) * N - g); }
+void main(){
+  vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
+  vec3 V = normalize(cameraPosition - vW); float ndv = clamp(dot(N, V), 0.0, 1.0);
+  vec3 base = uColor * vIC; vec3 emi = uEmissive; float alpha = uAlpha; float spec = uSpec; float rough = uDetail.w;
+#ifdef GRAD
+  base = mix(uColor, uColor2, smoothstep(uParams.z, uParams.w, vL.y)) * vIC;   // z..w: local height range
+#endif
+#ifdef BARK
+  // organicTube uv: x metres along the wood, y turns round it. params.x fissures per turn, .y bump depth (m)
+  { float a = vUv.y * 6.2831853, rr = uParams.x / 6.2831853;
+    vec3 bp = vec3(cos(a) * rr, sin(a) * rr, vUv.x * 0.09 + vSeed * 7.0);
+    float plate = 1.0 - abs(2.0 * fbm3g(bp) - 1.0);                                   // ridged bark plates, long along the grain
+    float grain = vn3(vec3(cos(a) * rr * 3.3, sin(a) * rr * 3.3, vUv.x * 0.8));      // fine fibre streaks
+    float knot = smoothstep(0.72, 0.9, vn3(bp * vec3(0.35, 0.35, 2.5) + 4.0));
+    float bh = plate * 0.72 + grain * 0.28 - knot * 0.35;
+    float fiss = 1.0 - smoothstep(0.06, 0.34, plate);
+    base *= (0.5 + 0.62 * bh) * (1.0 - 0.55 * fiss);
+    base *= mix(vec3(1.0), vec3(1.12, 1.03, 0.84), vn3(bp * 0.3 + 9.0));                // warm and grey patches
+    N = bumpN(N, vW, bh * uParams.y); }
+#endif
+#ifdef MOSS
+  // painterly moss: patches on up-facing wood, broken by a two-scale dapple, emerald to gold, a faint glint at most
+  { float up = smoothstep(-0.3, 0.75, N.y);
+    float patchy = fbm2g(vW.xz * 0.09 + vW.y * 0.07);
+    float dap = vn2(vW.xz * 1.3 + vW.y * 1.7) * 0.6 + vn2(vW.xz * 4.3 - vW.y * 3.1) * 0.4;
+    float m = smoothstep(0.5, 0.68, patchy + 0.22 * up - 0.08) * smoothstep(0.28, 0.62, dap)
+            * (1.0 - smoothstep(uParams2.x, uParams2.y, vW.y)) * smoothstep(uParams2.w, uParams2.w + 1.9, vW.y);   // params2.w: lowest moss (m)
+    vec3 mc = mix(uColor2, uColor2 * vec3(1.85, 1.5, 0.55), smoothstep(0.55, 0.88, dap));
+    base = mix(base, mc * (0.7 + 0.5 * dap), m * 0.9);
+    emi += uEmissive2 * m * smoothstep(0.78, 0.97, dap); }
+#endif
+#ifdef WET
+  // wet wood at the waterline: dark, a little green, glossy; params2.z rim height (m)
+  { float edge = uParams2.z * (0.75 + 0.5 * vn2(vW.xz * 0.35 + vW.y * 0.2));
+    float wet = 1.0 - smoothstep(-0.2, edge, vW.y);
+    float algae = smoothstep(0.0, 0.25, vW.y) * (1.0 - smoothstep(0.25, 0.7, vW.y));
+    base *= mix(1.0, 0.36, wet); base = mix(base, base * vec3(0.8, 1.05, 0.75), wet * 0.5 + algae * 0.4);
+    if (vW.y < 0.0) base *= 0.55;
+    spec += wet * 0.55; rough = mix(rough, 0.14, wet); }
+#endif
+#ifdef DETAIL
+  // multi-octave surface detail: a world-space bump (uDetail.x per metre, .y depth in m) and patchy roughness
+  // (.w base 0 glossy .. 1 matte, .z how much it varies), so faces catch the sun crisply instead of looking flat
+  { vec3 q = vW * uDetail.x; float h = fbm3g(q) * 0.58 + vn3(q * 4.1 + 3.0) * 0.28 + vn3(q * 13.7 + 7.0) * 0.14;
+    N = bumpN(N, vW, h * uDetail.y);
+    rough = clamp(uDetail.w + (vn3(q * 0.31 + 5.0) - 0.5) * uDetail.z * 2.0, 0.03, 1.0);
+    base *= 0.88 + 0.24 * h; }
+#endif
+#ifdef STRATA
+  { // sandstone strata: crisp layers of orange, violet and teal stone, each layer its own shade, with thin opal seams
+    float b = vW.y * uParams.x + fbm2g(vW.xz * 0.008) * 2.5 + sin(vW.x * 0.006) * 1.2;
+    float id = floor(b), f = fract(b), h = fh2(vec2(id, 3.7));
+    vec3 teal = mix(uColor2, vec3(0.16, 0.5, 0.52), 0.75);
+    vec3 band = h < 0.45 ? uColor : (h < 0.8 ? uColor2 : teal);
+    band *= 0.75 + 0.45 * fh2(vec2(id, 9.1)) + 0.12 * smoothstep(0.0, 1.0, f);
+    float seam = 1.0 - smoothstep(0.0, 0.07, min(f, 1.0 - f));
+    vec3 opal = hue3(fract(id * 0.13 + dot(vW.xz, vec2(0.0005)) + uTime * 0.01)) * 0.9;
+    base = mix(band, opal, seam * uParams.y) * (0.85 + 0.25 * vn2(vW.xz * 0.2 + vW.y * 0.6)); }
+#endif
+#ifdef SPECKLE
+  base *= 0.85 + 0.3 * vn2(vW.xz * 1.7 + vW.y);
+#endif
+#ifdef SALT
+  // salt crust: color2 on up-facing faces, broken by hex-ish cracks (params2.x cells per metre) and a crusty grain
+  { float top = smoothstep(0.25, 0.85, N.y);
+    vec2 c = cell2(vW.xz * uParams2.x + 7.0); float crack = 1.0 - smoothstep(0.0, 0.07, c.y);
+    float grain = vn2(vW.xz * 2.7 + vW.y * 3.1) * 0.6 + vn2(vW.xz * 9.0) * 0.4;
+    base = mix(base, uColor2 * (0.8 + 0.3 * grain), top * smoothstep(0.25, 0.55, grain + 0.3 * top));
+    base *= 1.0 - 0.5 * crack * top;
+    spec += top * 0.25 * grain; }
+#endif
+#ifdef RADIAL
+  { float a = atan(vL.z, vL.x); float rr = length(vL.xz);   // ribs from the centre (lily pads, flowers): params2.x rib count
+    base *= 0.82 + 0.3 * smoothstep(0.85, 1.0, abs(sin(a * uParams2.x * 0.5))) * smoothstep(0.1, 0.5, rr) + 0.12 * vn2(vL.xz * 2.0); }
+#endif
+#ifdef LEAF
+  { vec2 q = vUv * uParams.x; vec2 c = cell2(q + vSeed * 3.0);
+    float leaf = smoothstep(0.62, 0.35, c.x) * smoothstep(0.0, 0.08, c.y);
+    float edge = 1.0 - length(vUv - 0.5) * 1.7;
+    if (leaf * edge < 0.12) discard;
+    base *= mix(0.65, 1.2, fh2(floor(q + vSeed * 3.0))); base = mix(base, uColor2, fh2(floor(q) + 9.0) * 0.55); }
+#endif
+#ifdef FROND
+  // a frond card: uv.x across (rib at 0.5), uv.y from the hub to the tip. params.x leaflets along it
+  { float y = vUv.y, x = abs(vUv.x - 0.5) * 2.0;
+    float env = pow(sin(3.14159 * min(y * 1.08, 1.0)), 0.6) * (0.85 + 0.15 * vn2(vec2(y * 9.0, vSeed * 7.0)));
+    float f = y * uParams.x - x * 1.1 + vSeed * 3.0, q = fract(f), id = floor(f);
+    float leaflet = step(q, 0.74 - 0.25 * x * x) * step(x, env);
+    if (leaflet < 0.5 && x > 0.05) discard;
+    float tone = fh2(vec2(id, vSeed * 9.0));
+    base = mix(uColor, uColor2, clamp(y * 0.75 + x * 0.35 + (tone - 0.5) * 0.5, 0.0, 1.0)) * vIC;
+    base *= 0.72 + 0.4 * tone + 0.18 * vn2(vec2(id * 1.7, x * 6.0));
+    base *= 0.8 + 0.2 * smoothstep(0.0, 0.25, x); }
+#endif
+#ifdef STRAND
+  // hanging moss: fibres across uv.x, each its own length down uv.y (0 at the top). params.x fibres per strand
+  { float x = vUv.x, y = vUv.y;
+    float f = x * uParams.x + 1.4 * vn2(vec2(x * 2.5, y * 3.0 + vSeed * 5.0)), id = floor(f), fx = fract(f);
+    float len = 0.3 + 0.7 * fh2(vec2(id, vSeed * 13.0)), k = y / len;
+    if (k > 1.0 || abs(fx - 0.5) > mix(0.36, 0.08, k)) discard;
+    base *= 0.65 + 0.55 * fh2(vec2(id, 3.0));
+    base = mix(base, uColor2, smoothstep(0.25, 1.0, k) * 0.75);
+    emi = uEmissive * smoothstep(0.6, 1.0, k); }
+#endif
+  vec3 L = normalize(uSunDir);
+  float dif = max(dot(N, L), 0.0);
+#if defined(LEAF) || defined(FROND) || defined(STRAND)
+  dif = max(dif, max(dot(-N, L), 0.0) * 0.8);           // light through the leaves
+#endif
+  vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5);
+  vec3 col = base * (amb + uSunCol * (dif * 0.85 + 0.15 * smoothstep(-0.3, 0.6, dot(N, L))));
+  vec3 H = normalize(L + V);
+  { float sp = mix(420.0, 14.0, rough);                                  // roughness sets the highlight's size, (sp + 8) / 56 keeps its energy
+    col += uSunCol * spec * pow(max(dot(N, H), 0.0), sp) * (sp + 8.0) / 56.0;
+    vec3 Rv = reflect(-V, N); float fr = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+    col += mix(uAmbGround, uAmbSky * 1.6, smoothstep(-0.25, 0.6, Rv.y)) * spec * (1.0 - rough) * fr * 0.7; }   // glossy sky sheen
+#ifdef ICE
+  { float back = pow(max(dot(V, -L), 0.0), 3.0); float th = pow(1.0 - ndv, 2.0);
+    vec3 deep = uColor * 0.35, bright = uColor2;
+    col = mix(deep, bright, th) * (amb * 1.6 + uSunCol * 0.4) + bright * back * 0.9 * uSunCol;
+    vec2 f = cell2(vW.xz * 0.08 + vW.y * 0.05); col += uRim * pow(f.y, 0.3) * 0.08;
+    col += uSunCol * pow(max(dot(N, H), 0.0), 220.0) * 2.0; }
+#endif
+#ifdef METAL
+  { vec3 R = reflect(-V, N); float sky = smoothstep(-0.2, 0.8, R.y);
+    float sp = mix(500.0, 20.0, rough);
+    col = base * (amb * 0.6 + mix(uAmbGround, uAmbSky * 2.0, sky) * (1.0 - 0.6 * rough)) + uSunCol * mix(base, vec3(1.0), 0.3) * 2.5 * pow(max(dot(R, L), 0.0), sp) * (sp + 8.0) / 68.0; }
+#endif
+#ifdef IRID
+  { vec3 tf = thinFilm(uParams.x * (0.6 + 0.4 * fbm2g(vW.xz * 0.05 + vW.y * 0.03)) + uTime * 0.03, ndv);
+    col = mix(col, tf * (amb * 1.5 + uSunCol * (0.4 + dif)), uParams.y * mix(1.0, pow(1.0 - ndv, 2.5), uParams.w));   // .w = 1: film only at grazing angles
+    col += tf * pow(1.0 - ndv, 3.0) * uParams.z + uSunCol * pow(max(dot(N, H), 0.0), 90.0) * 1.5; }
+#endif
+#ifdef VEINS
+  { float n = fbm3g(vW * uParams.x + vec3(0.0, uTime * 0.05, 0.0));
+    // thin crack lines of steady world width: distance to the n=0.5 contour in metres, not in noise units,
+    // so flat stretches of noise don't fill in as glowing blobs
+    float pw = length(fwidth(vW)) + 1e-5; float dm = abs(n - 0.5) * pw / (fwidth(n) + 1e-5);
+    float th = uParams.y * 20.0;
+    float v = 1.0 - smoothstep(th * 0.4, th + pw * 0.7, dm) + exp(-dm / (th * 3.0)) * 0.3;
+    float wl = exp(-max(vW.y, 0.0) / max(uParams.z, 0.1));
+    float pulse = 0.6 + 0.4 * sin(uTime * uParams.w - vW.y * 0.15 + vSeed * 6.0);
+    emi += mix(uEmissive, uEmissive2, n) * v * wl * pulse * 3.0; emi -= uEmissive; }
+#endif
+#ifdef WINDOWS
+  { emi -= uEmissive;   // the emissive colours light the windows only, not the whole facade
+    vec2 g = vUv * uParams.xy; vec2 id = floor(g); vec2 f = fract(g);
+    float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.78);
+    float side = 1.0 - smoothstep(0.6, 0.9, abs(N.y));
+    float lit = step(uParams.z, fh2(id + vSeed * 17.0)) * (0.7 + 0.3 * sin(uTime * 0.7 + fh2(id) * 40.0));
+    col = mix(col, col * 0.6 + uAmbSky * 0.2, win * side);
+    emi += mix(uEmissive, uEmissive2, fh2(id + 3.0)) * win * side * lit;
+    emi *= 1.0 - smoothstep(-0.5, 0.5, -vW.y) * 0.9; }
+#endif
+#ifdef CORAL
+  { float t = smoothstep(uParams.z, uParams.w, vL.y); base = mix(uColor, uColor2, t) * vIC;
+    col = base * (amb + uSunCol * dif * 0.6); emi += mix(uEmissive, uEmissive2, t) * (0.6 + 0.4 * sin(uTime * 1.7 + vSeed * 9.0 + vL.y));
+    emi *= 0.4 + 0.6 * pow(1.0 - ndv, 1.5); }
+#endif
+#ifdef PULSE
+  emi *= 0.55 + 0.45 * sin(uTime * uParams2.z + vSeed * 6.2831 + vW.y * uParams2.w);
+#endif
+  col += uRim * pow(1.0 - ndv, uRimPow);
+#ifdef GLOW
+  col = base * (0.35 + 0.65 * pow(1.0 - ndv, 1.2)) + emi;
+  alpha *= 0.35 + 0.65 * pow(1.0 - ndv, 0.8);
+#elif defined(BEAM)
+  { float h = clamp(vL.y / max(uParams.w, 1.0), 0.0, 1.0);   // light shaft: soft core, fades at both ends; params.x gain, .w length
+    float ang = atan(vL.z, vL.x);
+    float rays = 0.45 + 0.55 * vn2(vec2(ang * 2.2 + vSeed * 17.0, h * 1.5 - uTime * 0.03));   // finer rays inside the shaft
+    float n = 0.55 + 0.45 * vn2(vec2(vW.x * 0.04 + vW.z * 0.03 + uTime * 0.12, vW.y * 0.015 - uTime * 0.05));
+    float near = smoothstep(6.0, 40.0, length(cameraPosition - vW));                    // thin out when you sail into one
+    col = base * n * rays * uParams.x * (0.75 + 0.25 * sin(uTime * 0.4 + vSeed * 6.2831)) * (0.65 + 0.7 * (1.0 - h)) * near;
+    alpha *= pow(ndv, 1.6) * smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(0.5, 1.0, h)) * near; }
+#elif defined(RIPPLE)
+  // rings spreading on the water round a root: uv on a flat quad. params.x contact radius (0..1 of the half-size),
+  // .y rings across, .z speed, .w gain
+  { float r = length(vUv - 0.5) * 2.0, ph = (r - uParams.x) * uParams.y - uTime * uParams.z + vSeed * 6.2831;
+    float ring = pow(0.5 + 0.5 * cos(ph * 6.2831), 10.0) * smoothstep(uParams.x, uParams.x + 0.05, r) * (1.0 - smoothstep(0.45, 1.0, r));
+    float lip = exp(-pow((r - uParams.x) / 0.035, 2.0)) * (0.7 + 0.3 * vn2(vec2(atan(vUv.y - 0.5, vUv.x - 0.5) * 3.0, uTime * 0.6)));
+    float k = (ring * (1.0 - r) + lip * 0.8) * uParams.w;
+    col = base * k; alpha *= k; }
+#elif defined(POOL)
+  // a soft sun spot on the water under a shaft. params.x gain
+  { float r = length(vUv - 0.5) * 2.0, dap = 0.55 + 0.45 * vn2(vW.xz * 0.35 + vec2(uTime * 0.2, -uTime * 0.13));
+    float k = (1.0 - smoothstep(0.15, 1.0, r)) * dap * uParams.x * (0.8 + 0.2 * sin(uTime * 0.4 + vSeed * 6.2831));
+    col = base * k; alpha *= k; }
+#else
+  col += emi;
+#endif
+  float ff = fogFactor(vW, cameraPosition);
+#ifndef FAR
+  if (uWrapT > 0.0) { vec2 e = abs(vW.xz - uWrapC); ff = max(ff, smoothstep(0.36 * uWrapT, 0.49 * uWrapT, max(e.x, e.y))); }   // hide the wrap seam
+#endif
+#ifdef ADDITIVE
+  col *= 1.0 - ff; alpha *= 1.0 - ff;
+#else
+  col = mix(col, fogTint(vW, cameraPosition, uSunDir), ff);
+#endif
+  gl_FragColor = vec4(col, alpha);
+  ${TAIL}
+}`;
+
+export function fxMaterial(U, o = {}) {
+  const c = (v, d) => new THREE.Color(v ?? d);
+  const defines = {}; for (const f of o.features || []) defines[f] = ''; if (o.additive) defines.ADDITIVE = '';
+  const m = new THREE.ShaderMaterial({
+    name: o.name || 'fantasy.fx',
+    defines,
+    uniforms: {
+      uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbSky: U.uAmbSky, uAmbGround: U.uAmbGround,
+      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uWrapC: U.uWrapC, uWrapT: U.uWrapT,
+      uWind: U.uWind || { value: new THREE.Vector3() },
+      uColor: { value: c(o.color, 0x888888) }, uColor2: { value: c(o.color2, o.color ?? 0x888888) },
+      uEmissive: { value: c(o.emissive, 0x000000) }, uEmissive2: { value: c(o.emissive2, o.emissive ?? 0x000000) },
+      uRim: { value: c(o.rim, 0x000000) }, uRimPow: { value: o.rimPow ?? 3 },
+      uParams: { value: new THREE.Vector4(...(o.params || [1, 1, 0, 1])) }, uParams2: { value: new THREE.Vector4(...(o.params2 || [0, 1, 1, 0])) },
+      uDetail: { value: new THREE.Vector4(...(o.detail || [0.5, 0, 0, 0.9167])) },   // DETAIL: scale /m, bump m, rough variation, rough (0.9167 = the old fixed highlight)
+      uAlpha: { value: o.alpha ?? 1 }, uSpec: { value: o.spec ?? 0.15 }, uSway: { value: new THREE.Vector3(...(o.sway || [0, 1, 1])) },
+    },
+    vertexShader: FX_VS, fragmentShader: FX_FS,
+    side: o.side ?? THREE.FrontSide,
+    transparent: !!o.transparent || (o.alpha ?? 1) < 1,
+    depthWrite: o.depthWrite ?? !(o.transparent || (o.alpha ?? 1) < 1),
+    blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// sky dome
+const SKY_VS = /* glsl */`
+varying vec3 vDir;
+void main(){ vDir = normalize(position); vec4 w = modelMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z = gl_Position.w * 0.99999; }`;
+const SKY_FS = /* glsl */`
+${NOISE_GLSL}
+${SKY_GLSL}
+varying vec3 vDir;
+void main(){ vec3 c = skyColor(normalize(vDir), 1.0); gl_FragColor = vec4(c, 1.0); ${TAIL} }`;
+export function skyMaterial(U) {
+  const u = {}; for (const k of ['uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDir', 'uSunDisc', 'uSun', 'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars', 'uSkyTime']) u[k] = U[k];
+  return new THREE.ShaderMaterial({ name: 'fantasy.sky', uniforms: u, vertexShader: SKY_VS, fragmentShader: SKY_FS, side: THREE.BackSide, depthWrite: false, fog: false });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// water: a polar grid round the camera, displaced by the same 14 Gerstner components the boat floats on (waves.js),
+// shaded per map: sky reflection (+ optional planar mirror), body colours, foam, and glow effects by weight.
+export const NWAVES = 14;
+const WATER_VS = /* glsl */`
+uniform vec4 uWaveA[${NWAVES}]; uniform vec4 uWaveB[${NWAVES}]; uniform float uWaveT; uniform vec2 uCenter; uniform float uDispFade;
+uniform mat4 uReflMatrix;
+varying vec3 vW; varying float vR; varying vec4 vRefl;
+void main(){
+  vec2 xz = position.xz + uCenter; float r = length(position.xz);
+  float fade = 1.0 - smoothstep(uDispFade * 0.4, uDispFade, r);
+  vec3 d = vec3(0.0);
+  for (int i = 0; i < ${NWAVES}; i++) { vec4 A = uWaveA[i], B = uWaveB[i]; if (B.x <= 0.0) continue;
+    float th = A.z * dot(A.xy, xz) - A.w * uWaveT + B.z; float s = sin(th), c = cos(th);
+    d.x -= B.y * A.x * s; d.z -= B.y * A.y * s; d.y += B.x * c; }
+  vec3 w = vec3(xz.x, 0.0, xz.y) + d * fade;
+  vW = w; vR = r; vRefl = uReflMatrix * vec4(w, 1.0);
+  gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
+}`;
+
+const WATER_FS = /* glsl */`
+uniform vec4 uWaveA[${NWAVES}]; uniform vec4 uWaveB[${NWAVES}]; uniform float uWaveT; uniform float uTime;
+uniform vec3 uSunCol; uniform vec3 uBoat; uniform vec3 uBoatVel;
+uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uGlowA; uniform vec3 uGlowB; uniform vec3 uGlowC;
+uniform vec4 uLook;      // x reflectivity, y fresnel power, z clarity (0 opaque .. 1 glass), w chop (detail normal)
+uniform vec4 uFx;        // x bio glow, y magma cracks, z caustics/moss, w rings
+uniform vec4 uFx2;       // x cloud sea, y wind lanes, z dapple (leaf shadow), w iridescence
+uniform vec4 uLanes;     // x dir (rad), y spacing, z width, w drift speed
+uniform vec4 uRing;      // xy centre (world, wrapped), z wavelength, w speed
+uniform float uMirror; uniform float uSpecPow; uniform float uFoamAmt; uniform float uR0; uniform float uSalt;
+uniform sampler2D uReflTex;
+${FOG_GLSL}
+${NOISE_GLSL}
+${SKY_GLSL}
+varying vec3 vW; varying float vR; varying vec4 vRefl;
+void main(){
+  vec2 xz = vW.xz;
+  // analytic Gerstner normal (approximation at the displaced point)
+  vec3 g = vec3(0.0); float crest = 0.0;
+  for (int i = 0; i < ${NWAVES}; i++) { vec4 A = uWaveA[i], B = uWaveB[i]; if (B.x <= 0.0) continue;
+    float th = A.z * dot(A.xy, xz) - A.w * uWaveT + B.z; float s = sin(th), c = cos(th);
+    g.x += A.x * A.z * B.x * s; g.z += A.y * A.z * B.x * s; crest += B.x * c * A.z; }
+  vec3 N = normalize(vec3(g.x, 1.0, g.z));
+  float df = 1.0 - smoothstep(60.0, 900.0, vR);
+  if (uLook.w > 0.0) {
+    vec2 q = xz * 0.35 + vec2(uTime * 0.3, uTime * 0.17);
+    float e = 0.15; float h0 = fbm2g(q), hx = fbm2g(q + vec2(e, 0.0)), hz = fbm2g(q + vec2(0.0, e));
+    N = normalize(N + vec3(h0 - hx, 0.0, h0 - hz) * (uLook.w * 6.0 * df));
+  }
+  vec3 V = normalize(cameraPosition - vW); float ndv = clamp(dot(N, V), 0.0, 1.0);
+  vec3 L = normalize(uSunDir);
+  float F = uLook.x * (uR0 + (1.0 - uR0) * pow(1.0 - ndv, uLook.y));
+  vec3 R = reflect(-V, N); R.y = abs(R.y);
+  vec3 refl = skyColor(R, 0.0);
+  if (uMirror > 0.0) {
+    // guard the mirror: behind-camera texels, edge smear and NaN / Inf from the half-float target would
+    // otherwise reach the bloom chain and blank the whole frame
+    if (vRefl.w > 1e-4) {
+      vec2 uv = clamp(vRefl.xy / vRefl.w + N.xz * 0.03 * df, vec2(0.001), vec2(0.999));
+      vec3 pl = texture2D(uReflTex, uv).rgb;
+      if (!(any(isnan(pl)) || any(isinf(pl)))) refl = mix(refl, clamp(pl, 0.0, 16.0), uMirror);
+    }
+  }
+  // body: shallow tint looking down, deep at grazing; a little depth-ish noise
+  float body = smoothstep(0.0, 0.9, ndv);
+  vec3 col = mix(uDeep, uShallow, body * (0.6 + 0.4 * fbm2g(xz * 0.01)));
+  col *= 0.55 + 0.45 * max(dot(N, L), 0.0);
+  if (uSalt > 0.0) {    // salt-flat crust under a skin of water: polygon ridges (seen near the boat, looking down)
+    vec2 cc = cell2(xz * 0.22 + 3.0); vec2 c2 = cell2(xz * 0.9);
+    float ridge = (1.0 - smoothstep(0.0, 0.07, cc.y)) + 0.35 * (1.0 - smoothstep(0.0, 0.05, c2.y));
+    col = mix(col, uFoam, clamp(ridge, 0.0, 1.0) * uSalt * df);
+  }
+  float dap = 1.0;
+  if (uFx2.z > 0.0) {   // dappled leaf shadow from a canopy overhead
+    vec2 q = xz * 0.045 + vec2(uTime * 0.02, -uTime * 0.015);
+    dap = mix(1.0, smoothstep(0.38, 0.62, fbm2g(q) + 0.25 * vn2(q * 4.0 + uTime * 0.3)), uFx2.z);
+    col *= mix(0.5, 1.15, dap);
+  }
+  vec3 c = mix(col, refl, F);
+  c += uSunCol * pow(max(dot(R, L), 0.0), uSpecPow) * (0.6 + 2.5 * F) * dap;
+  // foam on steep crests
+  float foam = smoothstep(0.55, 1.0, crest * uFoamAmt) * (0.6 + 0.4 * vn2(xz * 1.3 + uTime));
+  c = mix(c, uFoam, foam * 0.8);
+  vec3 glow = vec3(0.0);
+  float bd = length(xz - uBoat.xz); float spd = length(uBoatVel);
+  if (uFx.x > 0.0) {   // bioluminescence: boat disturbance + wind puffs
+    float puff = smoothstep(0.66, 0.95, fbm2g(xz * 0.03 + vec2(uTime * 0.05, uTime * 0.09)));
+    float spark = smoothstep(0.82, 1.0, vn2(xz * 2.2 + uTime * 0.8)) * (puff + 0.15);
+    float hull = exp(-bd * 0.18) * clamp(spd * 0.15, 0.0, 1.5);
+    vec3 bc = mix(uGlowA, uGlowB, vn2(xz * 0.07 + uTime * 0.1));
+    vec3 sc = mix(bc, uGlowC, step(0.72, vn2(xz * 3.1 + 7.0)));   // the third colour only in single sparks, never as patches
+    glow += (bc * (puff * 0.06 + hull * 1.6 + abs(crest) * 0.2) + sc * spark * (0.9 + 0.5 * puff)) * uFx.x;   // puffs show as sparkle, not flat paint
+  }
+  if (uFx2.y > 0.0) {   // wind lanes (glowing boost corridors)
+    vec2 dir = vec2(cos(uLanes.x), sin(uLanes.x)); vec2 per = vec2(-dir.y, dir.x);
+    float u = dot(xz, per) / uLanes.y + 0.12 * sin(dot(xz, dir) * 6.2831853 / (uLanes.y * 15.0));   // wiggle repeats every 15 lane spacings (= the map tile)
+    float lane = 1.0 - smoothstep(0.0, uLanes.z, abs(fract(u) - 0.5));
+    float flow = 0.6 + 0.4 * sin(dot(xz, dir) * 0.08 - uTime * uLanes.w);
+    glow += mix(uGlowA, uGlowB, flow) * lane * flow * uFx2.y * (0.5 + 0.5 * vn2(xz * 0.5 + uTime));
+  }
+  if (uFx.y > 0.0) {   // magma cracks under dark basalt water
+    // the cell edges are domain-warped so the cracks wander, swell and pinch, and some cool off and go dark,
+    // instead of reading as a hex grid; ridged noise adds stray veins between them
+    vec2 wq = xz * 0.022 + vec2(0.0, uTime * 0.004) + (vec2(fbm2g(xz * 0.009), fbm2g(xz * 0.009 + 17.3)) - 0.5) * 1.6;
+    vec2 cc = cell2(wq); vec2 c2 = cell2(xz * 0.07 + 5.0 + (vec2(vn2(xz * 0.04), vn2(xz * 0.04 + 9.0)) - 0.5) * 0.9);
+    float wid = 0.025 + 0.06 * vn2(xz * 0.012 + 3.0);
+    float hot = 0.3 + 0.7 * smoothstep(0.25, 0.65, vn2(xz * 0.015 + 7.0));
+    float rv = 1.0 - abs(2.0 * fbm2g(xz * 0.016 + 4.0) - 1.0);
+    float crack = (1.0 - smoothstep(0.0, wid, cc.y)) * 0.9 * hot + (1.0 - smoothstep(0.0, 0.035, c2.y)) * 0.35 * smoothstep(0.45, 0.8, vn2(xz * 0.03 + 2.0))
+                + smoothstep(0.94, 0.99, rv) * 0.45 + (1.0 - smoothstep(0.0, 0.3, cc.y)) * 0.07 * hot;
+    float heat = 0.6 + 0.4 * sin(uTime * 0.8 + cc.x * 9.0);
+    glow += mix(uGlowA, uGlowB, heat) * crack * heat * uFx.y * (1.0 - 0.6 * F);
+  }
+  if (uFx.z > 0.0) {   // underwater moss / caustic light
+    vec2 q = xz * 0.11; float k = 0.0;
+    k += smoothstep(0.75, 1.0, 1.0 - abs(vn2(q + uTime * 0.12) - vn2(q * 1.3 - uTime * 0.1)) * 2.0);
+    float moss = smoothstep(0.5, 0.8, fbm2g(xz * 0.02));
+    glow += (uGlowA * k * 0.5 + uGlowB * moss * 0.6) * uFx.z * (1.0 - F);
+  }
+  if (uFx.w > 0.0) {   // concentric rings from a centre (lotus sanctuary)
+    float rd = length(xz - uRing.xy);
+    float ring = pow(0.5 + 0.5 * sin(rd / uRing.z * 6.2831 - uTime * uRing.w), 6.0) * exp(-rd * 0.0012);
+    float lot = pow(0.5 + 0.5 * sin(length(fract(xz / 70.0) - 0.5) * 70.0 * 0.5 - uTime * 2.0), 10.0) * 0.25;
+    glow += mix(uGlowA, uGlowB, 0.5 + 0.5 * sin(rd * 0.01 - uTime * 0.2)) * (ring + lot) * uFx.w;
+  }
+  if (uFx2.w > 0.0) {   // thin-film shimmer on the mirror
+    c += thinFilm(fbm2g(xz * 0.02 + uTime * 0.02), ndv) * uFx2.w * (0.3 + F) * 0.5;
+  }
+  if (uFx2.x > 0.0) {   // cloud sea: soft lit billows instead of water
+    vec2 q = xz * 0.012 + vec2(uTime * 0.01, 0.0);
+    float n = fbm2g(q), n2 = fbm2g(q * 3.1 + n);
+    float lit = clamp(0.45 + 1.6 * (n - fbm2g(q - L.xz * 0.06)) + 0.4 * max(dot(N, L), 0.0), 0.0, 1.0);
+    float puff = smoothstep(0.3, 0.72, n2 * 0.6 + n * 0.6);   // cauliflower tops, shaded valleys between them
+    vec3 cl = mix(uDeep, uShallow, lit * (0.55 + 0.45 * puff)) + uFoam * pow(n2, 3.0) * 0.6;
+    cl *= 0.78 + 0.3 * puff;
+    cl += uSunCol * 0.25 * pow(max(dot(V, -L) * 0.5 + 0.5, 0.0), 6.0);
+    c = mix(c, cl, uFx2.x);
+  }
+  c += glow;
+  c = applyFog(c, vW, cameraPosition, uSunDir);
+  float a = mix(1.0, mix(1.0, 0.25 + 0.75 * F, uLook.z), smoothstep(0.0, 1.0, df));
+  a = max(a, length(glow) * 0.5);
+  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+  ${TAIL}
+}`;
+
+export function waterMaterial(U, reflTex) {
+  const A = Array.from({ length: NWAVES }, () => new THREE.Vector4()), B = Array.from({ length: NWAVES }, () => new THREE.Vector4());
+  const u = {
+    uWaveA: { value: A }, uWaveB: { value: B }, uCenter: { value: new THREE.Vector2() }, uDispFade: { value: 650 },
+    uReflMatrix: { value: new THREE.Matrix4() }, uReflTex: { value: reflTex },
+    uDeep: { value: new THREE.Color(0x0a2030) }, uShallow: { value: new THREE.Color(0x2a6a70) }, uFoam: { value: new THREE.Color(0xe8f2f0) },
+    uGlowA: { value: new THREE.Color(0x00ffff) }, uGlowB: { value: new THREE.Color(0xff00ff) }, uGlowC: { value: new THREE.Color(0x7a3cff) },
+    uLook: { value: new THREE.Vector4(1, 5, 0, 0.3) }, uFx: { value: new THREE.Vector4() }, uFx2: { value: new THREE.Vector4() },
+    uLanes: { value: new THREE.Vector4(0, 200, 0.08, 1) }, uRing: { value: new THREE.Vector4(0, 0, 40, 1) },
+    uMirror: { value: 0 }, uSpecPow: { value: 400 }, uFoamAmt: { value: 1 }, uR0: { value: 0.02 }, uSalt: { value: 0 },
+  };
+  for (const k of ['uWaveT', 'uTime', 'uSunCol', 'uBoat', 'uBoatVel', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight',
+    'uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDir', 'uSunDisc', 'uSun', 'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars', 'uSkyTime']) u[k] = U[k];
+  return new THREE.ShaderMaterial({ name: 'fantasy.water', uniforms: u, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: true });
+}
+
+// fills the water material from a map's waterUniforms block (see index.js for the shape)
+export function applyWater(mat, W = {}) {
+  const u = mat.uniforms, set = (k, v) => { if (v !== undefined) u[k].value.set(v); };
+  set('uDeep', W.deep); set('uShallow', W.shallow); set('uFoam', W.foam);
+  const g = W.glow || {}; set('uGlowA', g.a); set('uGlowB', g.b); set('uGlowC', g.c ?? g.b);
+  u.uLook.value.set(W.reflectivity ?? 1, W.fresnelPower ?? 5, W.clarity ?? 0, W.chop ?? 0.3);
+  u.uFx.value.set(g.bio ?? 0, g.magma ?? 0, g.caustics ?? 0, g.rings ?? 0);
+  u.uFx2.value.set(W.cloud ?? 0, g.lanes ?? 0, W.dapple ?? 0, W.iridescence ?? 0);
+  if (W.lanes) u.uLanes.value.set(W.lanes.dir ?? 0, W.lanes.spacing ?? 200, W.lanes.width ?? 0.08, W.lanes.speed ?? 1);
+  if (W.ring) u.uRing.value.set(W.ring.x ?? 0, W.ring.z ?? 0, W.ring.wavelength ?? 40, W.ring.speed ?? 1);
+  u.uMirror.value = W.mirror ?? 0; u.uR0.value = W.r0 ?? 0.02; u.uSalt.value = W.salt ?? 0; u.uSpecPow.value = W.specPower ?? 400; u.uFoamAmt.value = W.foamAmount ?? 1;
+}
+
+// polar grid: dense under the boat, sparse to the horizon (rings × segments)
+export function polarGrid(rMin = 0.6, rMax = 30000, rings = 150, segs = 192) {
+  const n = (rings + 1) * segs + 1, pos = new Float32Array(n * 3), idx = [];
+  pos[0] = pos[1] = pos[2] = 0;
+  for (let j = 0; j <= rings; j++) {
+    const r = rMin * Math.pow(rMax / rMin, j / rings);
+    for (let i = 0; i < segs; i++) { const a = (i / segs) * Math.PI * 2, k = 1 + j * segs + i; pos[k * 3] = Math.cos(a) * r; pos[k * 3 + 2] = Math.sin(a) * r; }
+  }
+  for (let i = 0; i < segs; i++) idx.push(0, 1 + ((i + 1) % segs), 1 + i);
+  for (let j = 0; j < rings; j++) for (let i = 0; i < segs; i++) {
+    const a = 1 + j * segs + i, b = 1 + j * segs + ((i + 1) % segs), c = a + segs, d = b + segs;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), rMax);
+  return g;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// wind particles (Points): shapes 0 dot, 1 spark (flicker), 2 flake, 3 petal, 4 streak
+const PT_VS = /* glsl */`
+uniform float uSize; uniform float uTime; uniform float uPixel;
+attribute float aSeed; attribute float aLife;
+varying float vSeed; varying float vLife; varying vec3 vW;
+void main(){
+  vec4 mv = viewMatrix * modelMatrix * vec4(position, 1.0);
+  vSeed = aSeed; vLife = aLife; vW = (modelMatrix * vec4(position, 1.0)).xyz;
+  gl_PointSize = clamp(uSize * uPixel * (0.6 + 0.8 * aSeed) / max(-mv.z, 0.5), 1.0, 64.0);
+  gl_Position = projectionMatrix * mv;
+}`;
+const PT_FS = /* glsl */`
+uniform vec3 uColA; uniform vec3 uColB; uniform float uTime; uniform float uShape; uniform float uBright;
+${FOG_GLSL}
+uniform vec3 uSunDir;
+varying float vSeed; varying float vLife; varying vec3 vW;
+void main(){
+  vec2 p = gl_PointCoord - 0.5; float a = 0.0;
+  if (uShape < 0.5) a = smoothstep(0.5, 0.0, length(p));
+  else if (uShape < 1.5) { a = smoothstep(0.5, 0.05, length(p)); a = a * a * (0.5 + 0.5 * sin(uTime * (6.0 + 8.0 * vSeed) + vSeed * 50.0)); }
+  else if (uShape < 2.5) { float r = length(p); float ang = atan(p.y, p.x); a = smoothstep(0.5, 0.2, r * (0.8 + 0.25 * cos(ang * 6.0))); }
+  else if (uShape < 3.5) { float ang = uTime * (1.0 + vSeed * 2.0) + vSeed * 9.0; vec2 q = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * p; a = smoothstep(0.5, 0.35, length(q * vec2(1.0, 2.4))); }
+  else { a = smoothstep(0.5, 0.0, abs(p.y) * 3.0 + abs(p.x) * 0.6); }
+  a *= smoothstep(0.0, 0.15, vLife) * smoothstep(1.0, 0.8, vLife);
+  if (a < 0.01) discard;
+  vec3 c = mix(uColA, uColB, vSeed) * uBright;
+#ifdef ADDITIVE
+  c *= 1.0 - fogFactor(vW, cameraPosition);
+#else
+  c = applyFog(c, vW, cameraPosition, uSunDir);
+#endif
+  gl_FragColor = vec4(c, a);
+  ${TAIL}
+}`;
+export function particleMaterial(U, P = {}) {
+  return new THREE.ShaderMaterial({
+    name: 'fantasy.particles',
+    uniforms: { uSize: { value: P.size ?? 1 }, uTime: U.uTime, uPixel: { value: 600 }, uColA: { value: new THREE.Color(P.color ?? 0xffffff) }, uColB: { value: new THREE.Color(P.color2 ?? P.color ?? 0xffffff) },
+      uShape: { value: ({ dot: 0, spark: 1, flake: 2, petal: 3, streak: 4 })[P.shape || 'dot'] ?? 0 }, uBright: { value: P.brightness ?? 1 },
+      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir },
+    defines: P.additive === false ? {} : { ADDITIVE: '' },
+    vertexShader: PT_VS, fragmentShader: PT_FS, transparent: true, depthWrite: false,
+    blending: P.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// boat trail ribbon: modes 0 foam, 1 bioluminescent, 2 chromatic rainbow, 3 gold ripples
+const TR_VS = /* glsl */`
+attribute float aAge; attribute float aSide; attribute float aHalf; attribute float aDist;
+varying float vAge; varying float vSide; varying vec3 vW; varying float vHalf; varying float vDist;
+void main(){ vAge = aAge; vSide = aSide; vHalf = aHalf; vDist = aDist; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const TR_FS = /* glsl */`
+uniform vec3 uColA; uniform vec3 uColB; uniform float uMode; uniform float uTime; uniform float uBright;
+${FOG_GLSL}
+${NOISE_GLSL}
+uniform vec3 uSunDir;
+varying float vAge; varying float vSide; varying vec3 vW; varying float vHalf; varying float vDist;
+void main(){
+  // a crisp Kelvin V: two thin foam arms along the ribbon's edges, a short turbulent wash right behind the stern,
+  // faint transverse ripples between the arms. Widths are in metres (vHalf = half-width, vDist = metres behind the boat).
+  float life = 1.0 - vAge, fromArm = (1.0 - abs(vSide)) * vHalf, fromTrack = abs(vSide) * vHalf;
+  float lw = 0.18 + 0.05 * vDist * 0.1 + 0.5 * vAge;                                                 // arms widen and soften with age
+  float brk = 0.55 + 0.45 * vn2(vW.xz * 2.2 + vec2(uTime * 0.4, -uTime * 0.3));                      // foam breakup
+  float arm = exp(-pow((fromArm - 0.25) / lw, 2.0)) * brk * smoothstep(0.0, 2.5, vDist);
+  float wash = exp(-pow(fromTrack / (0.5 + 0.08 * vDist), 2.0)) * (1.0 - smoothstep(4.0, 28.0, vDist)) * (0.5 + 0.5 * vn2(vW.xz * 3.5 - uTime));
+  float rip = 0.16 * pow(0.5 + 0.5 * cos(vDist * 1.9 - uTime * 2.0), 8.0) * smoothstep(0.6, 2.0, fromArm) * (1.0 - smoothstep(0.2, 0.7, abs(vSide) - 0.3)) * (1.0 - vAge);
+  float shape = max(arm, wash * 0.8) + rip;
+  float a = shape * pow(life, 1.4); vec3 c;
+  if (uMode < 0.5) { c = uColA; }
+  else if (uMode < 1.5) { float s = smoothstep(0.75, 1.0, vn2(vW.xz * 3.0 + uTime * 2.0)); c = mix(uColA, uColB, vAge) * (1.0 + 1.2 * s); a *= 0.85; }
+  else if (uMode < 2.5) { c = hue3(fract(vDist * 0.02 + vSide * 0.15 - uTime * 0.15)) * (1.1 + 0.4 * arm); a *= 0.9; }
+  else { float r = pow(0.5 + 0.5 * sin(vDist * 0.9 - uTime * 4.0), 4.0); c = mix(uColA, uColB, r); a *= 0.5 + 0.5 * r; }
+#ifdef ADDITIVE
+  c *= uBright * (1.0 - fogFactor(vW, cameraPosition));
+#else
+  c = applyFog(c * uBright, vW, cameraPosition, uSunDir);
+#endif
+  gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
+  ${TAIL}
+}`;
+export function trailMaterial(U, T = {}) {
+  const mode = ({ foam: 0, glow: 1, rainbow: 2, gold: 3 })[T.mode || 'foam'] ?? 0;
+  return new THREE.ShaderMaterial({
+    name: 'fantasy.trail',
+    uniforms: { uColA: { value: new THREE.Color(T.color ?? 0xffffff) }, uColB: { value: new THREE.Color(T.color2 ?? T.color ?? 0xffffff) }, uMode: { value: mode }, uTime: U.uTime, uBright: { value: T.brightness ?? 1 },
+      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir },
+    defines: mode === 0 ? {} : { ADDITIVE: '' },
+    vertexShader: TR_VS, fragmentShader: TR_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: mode === 0 ? THREE.NormalBlending : THREE.AdditiveBlending,
+  });
+}
