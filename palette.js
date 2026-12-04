@@ -146,5 +146,42 @@ export function setTimeOfDay(t) {
   return P;
 }
 
+// ---- extra colour / day looks (UI "Sky" picker). Each = a base preset + overrides; applyPreset() copies one in directly.
+const LOOKS_X = {
+  dawn: { base: 'morning', c: { skyZenith: 0x4a6a94, skyMid: 0xc8a8b8, skyHorizon: 0xffc8a0, sunColor: 0xffc890, sunGlow: 0xffd8b0, cloudLit: 0xffd0c0, fogMid: 0xc8b8c0, fogHorizon: 0xf8c8a8, waterNear: 0x5a8a94, waterFar: 0x3a5a7a, gradeHighlight: 0xffb890 }, n: { sunElevation: 5, sunAzimuth: 100, sunIntensity: 1.8, exposure: 1.1, fogDensity: 1.0, shaftStrength: 0.5 } },
+  overcast: { base: 'midday', c: { skyZenith: 0x8a969e, skyMid: 0xa8b0b4, skyHorizon: 0xc8ccc8, skyBelow: 0xa0a8a8, sunColor: 0xe8ecec, sunGlow: 0xd8dcdc, cloudLit: 0xd0d4d4, cloudShade: 0x7a848c, fogNear: 0x8a969c, fogMid: 0x9ca4a8, fogFar: 0xb0b8b8, fogHorizon: 0xc4c8c4, waterNear: 0x4a6a6e, waterFar: 0x3a5058, gradeHighlight: 0xe8ece8 }, n: { sunIntensity: 1.2, hemiIntensity: 1.5, fogDensity: 1.1, saturation: 0.75, bloomStrength: 0.08, shaftStrength: 0 } },
+  storm: { base: 'midday', c: { skyZenith: 0x2a323c, skyMid: 0x48525c, skyHorizon: 0x7a8288, skyBelow: 0x404850, sunColor: 0xb8c0c8, sunGlow: 0x8a949c, cloudLit: 0x8a929a, cloudShade: 0x2a3038, fogNear: 0x4a545c, fogMid: 0x58626a, fogFar: 0x6a747a, fogHorizon: 0x7a848a, waterNear: 0x2a3a40, waterFar: 0x1a262e, gradeLift: 0x101820, gradeHighlight: 0xc0c8d0 }, n: { sunIntensity: 0.9, hemiIntensity: 1.1, exposure: 1.05, fogDensity: 1.2, saturation: 0.65, vignette: 0.3, shaftStrength: 0, bloomStrength: 0.05 } },
+  fog: { base: 'morning', c: { skyZenith: 0xb8c4c8, skyMid: 0xccd4d4, skyHorizon: 0xe0e2da, fogNear: 0xc8d0d0, fogMid: 0xd4d8d4, fogFar: 0xdcdedA, fogHorizon: 0xe4e4dc, waterNear: 0x6a8a8a, waterFar: 0x9aacac }, n: { fogStart: 10, fogEnd: 900, fogDensity: 1.0, fogPeak: 0.9, saturation: 0.8, shaftStrength: 0.6, sunIntensity: 1.6 } },
+  pastel: { base: 'morning', c: { skyZenith: 0x8ab4d8, skyMid: 0xd0c4e0, skyHorizon: 0xffd8d0, cloudLit: 0xfff0f4, cloudShade: 0xc8b8d8, fogMid: 0xd8c8d8, fogFar: 0xb8c0e0, fogHorizon: 0xffe0d8, waterNear: 0x6ab0b8, waterFar: 0x6a88b8, treeMid: 0x5a7a68, treeTip: 0x98a878, gradeHighlight: 0xffd8e0 }, n: { sunElevation: 22, saturation: 0.9, exposure: 1.1 } },
+  alpenglow: { base: 'dusk', c: { skyZenith: 0x3a4a7a, skyMid: 0xb87a9a, skyHorizon: 0xffa0a0, cloudLit: 0xffb0c0, fogFar: 0xc87a9a, fogHorizon: 0xffa8a8, treeTip: 0xc85a6a, treeRim: 0xffa0b0, waterNear: 0x6a5a8a, waterFar: 0x3a3a6a }, n: { sunElevation: 3, sunIntensity: 2.0, exposure: 1.1 } },
+  arctic: { base: 'midday', c: { skyZenith: 0x2a5a9a, skyMid: 0x7aa8d8, skyHorizon: 0xd8ecf8, skyBelow: 0xb8d0e0, sunColor: 0xf4f8ff, cloudLit: 0xffffff, fogNear: 0x9ab8d0, fogMid: 0xb0c8e0, fogFar: 0xc8dcf0, fogHorizon: 0xe0f0fa, treeMid: 0x2a4a50, ground: 0x8a9aa8, grass: 0x7a8a90, beach: 0xd8dcdc, waterNear: 0x2a7aa0, waterFar: 0x1a4a7a, gradeHighlight: 0xe8f4ff, gradeShadow: 0x1a3060 }, n: { sunElevation: 18, saturation: 0.85, exposure: 1.05 } },
+  autumn: { base: 'midday', c: { skyZenith: 0x4a7aa0, skyMid: 0x9ab8c0, skyHorizon: 0xf0d8a8, treeBase: 0x3a1a0c, treeMid: 0x8a3a14, treeTip: 0xd8822a, treeRim: 0xffc870, grass: 0x6a5a2a, ground: 0x4a3a2a, waterNear: 0x3a7a78, waterFar: 0x2a4a5a, gradeHighlight: 0xffd090 }, n: { sunElevation: 28, saturation: 1.1 } },
+  tropical: { base: 'midday', c: { skyZenith: 0x1a6ac0, skyMid: 0x5ab0e0, skyHorizon: 0xd8f4f8, skyBelow: 0xa8e0e8, sunColor: 0xfff8e0, cloudLit: 0xffffff, fogNear: 0x6ab8d8, fogMid: 0x8ac8e0, fogFar: 0xa8d8e8, fogHorizon: 0xd0f0f4, treeMid: 0x2a7a3a, treeTip: 0x6ab84a, beach: 0xf0e0b0, waterNear: 0x20c8c0, waterFar: 0x1070b0, gradeHighlight: 0xfffae0 }, n: { sunElevation: 62, sunIntensity: 3.0, saturation: 1.15 } },
+  noon: { base: 'midday', c: { skyZenith: 0x2a6aa8, skyMid: 0x6aa0c8, skyHorizon: 0xd0e4ec, waterNear: 0x2a8a98, waterFar: 0x1a5a80 }, n: { sunElevation: 70, sunIntensity: 3.2, shaftStrength: 0, saturation: 1.0 } },
+};
+export const SKY_PRESETS = [...PRESET_ORDER, ...Object.keys(LOOKS_X)];
+// copy one named look into P / PU (no lerp). Water presets may then override waterNear/Far/Flat via setWaterLook().
+const _waterOv = { c: {}, n: {} };
+export function applyPreset(name) {
+  const X = LOOKS_X[name], A = PRESETS[X ? X.base : name];
+  if (!A) return P;
+  const ci = PRESET_ORDER.indexOf(name); P.timeOfDay = ci >= 0 ? ci : PRESET_ORDER.indexOf(X.base);
+  for (const k of C_KEYS) P.c[k].setHex((X && X.c[k] != null ? X.c[k] : A.c[k]));
+  for (const k of N_KEYS) { P.n[k] = X && X.n[k] != null ? X.n[k] : A.n[k]; PU['uP_' + k].value = P.n[k]; }
+  P.lut = A.lut || '';
+  for (const k in _waterOv.c) P.c[k].setHex(_waterOv.c[k]);
+  for (const k in _waterOv.n) { P.n[k] = _waterOv.n[k]; PU['uP_' + k].value = P.n[k]; }
+  const e = P.n.sunElevation * Math.PI / 180, az = P.n.sunAzimuth * Math.PI / 180, ce = Math.cos(e);
+  P.sunDir.set(Math.sin(az) * ce, Math.sin(e), Math.cos(az) * ce).normalize();
+  buildRamp();
+  P.preset = name;
+  return P;
+}
+// water look override on top of the sky preset: { waterNear, waterFar } hex, { waterFlat } number; null clears
+export function setWaterLook(c, n) {
+  _waterOv.c = c || {}; _waterOv.n = n || {};
+  return applyPreset(P.preset || 'morning');
+}
+
 const q = typeof location !== 'undefined' ? /[?&]tod=([\d.]+)/.exec(location.search) : null;
-setTimeOfDay(q ? +q[1] : 0);
+if (q) setTimeOfDay(+q[1]); else applyPreset('morning');   // morning by default

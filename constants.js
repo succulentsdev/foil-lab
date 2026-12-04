@@ -16,8 +16,8 @@ export const MASS = {
   total: 395 * LB,                     // 179.2 kg, boat + crew (Grant)
   crew: 68,                            // assumed share of the 395 lb
   get boat() { return this.total - this.crew; },
-  Ipitch: 260,                         // kg·m² about CG
-  Iroll: 140,                         // kg·m² about the centreline, boat alone; physics.js adds the crew's share
+  Ipitch: 330,                         // kg·m² about CG (hulls + mast)
+  Iroll: 200,                         // kg·m² about the centreline, boat alone; physics.js adds the crew's share
 };
 
 export const HULL = {
@@ -92,8 +92,8 @@ export const CREW = {
 export const RUDDER = {
   x: -2.195, z: 0.92,                 // pintle line just aft of the transom (stern at x -2.135)
   tipY: -0.85,
-  elevatorSpan: 0.6, elevatorChord: 0.10,
-  elevatorRake: -1 * Math.PI / 180,   // fixed elevator incidence
+  elevatorSpan: 0.54, elevatorChord: 0.095,
+  elevatorRake: -0.5 * Math.PI / 180,   // fixed elevator incidence
 };
 
 export const COLORS = {
@@ -112,3 +112,73 @@ export const SIM = {
   windRange: [4, 22],                  // kts
   twaRange: [40, 180],                 // deg
 };
+
+// ---- Boat classes (selectable in the UI; physics.setBoatClass applies one). The Hobie is the base: the other
+// profiles override MASS / HULL / RIG / CREW / RUDDER / physics HYDRO keys in place and bring their own foils.
+// foil.main / foil.rudder: polylines [[z, y], ...] in the boat frame for the STARBOARD side (port mirrors), at x.
+//   centre: one centreline appendage (not mirrored). cant { upKt, downKt }: above upKt the windward main foil is raised clear
+//   (AC75 arm / AC50 board) so only the leeward one acts; both go back down below downKt (displacement sailing). rideCtl: flap ride-height controller on the main wing (target keel height m,
+//   kp rad/m, kd rad/(m/s), kh rad of flap off per rad of windward heel, max rad), as the AC75 FCS / AC50 board
+//   rake. The AC75 sails with the windward arm always up (cant upKt 0). rig.cdK: sail drag factor
+//   (twin-skin main / rigid wing are cleaner than the Hobie's soft Dacron); hydro.cd0: big, high-Re foil sections.
+export const BOAT = { id: 'hobie' };
+export const BOAT_CLASSES = {
+  hobie: { id: 'hobie', name: 'Hobie 14 Turbo', short: 'Hobie', sub: 'Foiling cat' },
+  // ILCA 7: non-foiling planing monohull. Centreline + ±0.42 m buoyancy points (16 % of the waterplane each side: the
+  // points sit at the keel, so they must also cover the CG height above it) give GM ≈ 0.45 m of form stability; the sailor's hiking does the rest. Planing lift above Fr 0.55 lifts the bow onto a plane.
+  ilca: {
+    id: 'ilca', name: 'ILCA 7 (Laser)', short: 'ILCA', sub: 'Dinghy, no foils', mode: 'displacement-planing',
+    mass: { total: 138, crew: 79, Ipitch: 180, Iroll: 120 },   // 59 kg hull + 79 kg sailor
+    hull: { count: 1, length: 4.23, halfLength: 2.115, centreZ: 0, beamOverall: 1.39, depth: 0.40, deckY: 0.40, tramY: 0.40,
+      rockerBow: 0.16, rockerStern: 0.03, waterplaneStiffness: 24000, springPointsX: [1.3, 0.0, -1.4],
+      springPointsZ: [-0.42, 0, 0.42], springWeightsZ: [0.16, 0.68, 0.16] },
+    rig: { type: 'soft', mainArea: 7.06, jibArea: 0, mainCE: [-0.25, 2.75, 0], jibCE: [0.8, 1.5, 0], mastX: 0.75, mastTopY: 6.45 },
+    crew: { lever: { tramp: 0.25, hike: 0.95, trapeze: 1.25 }, xRange: [-1.5, 0.1], cgBoatX: -0.1, cgBoatY: 0.25,   // trapeze = hard hike
+      autoHike: { upwindDeg: 13, reachDeg: 4, rate: 0.12, min: 0.2 } },
+    rudder: { x: -2.15, z: 0, tipY: -0.68, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
+    hydro: { waveHump: 0.045, waveHumpFr: 0.42, waveHumpW: 0.12, waveBase: 0.008, hullWetAreaPt: 0.32, refDraft: 0.08, buoyZeta: 0.5,
+      platformCdA: 0.70, autoEaseStartDeg: 18, yawRateMax: 0.5, turnHeelGain: 0.5,
+      planing: { liftK: 1.6, frStart: 0.45, frFull: 0.75, xCP: 0.1, cl0: 0.06, clPitch: 0.8, pitchMax: 0.14, pitchBias: 0.5, trimEq: 0.07 } },
+    foil: { centre: true, x: 0.10, main: [[[0, 0.05], [0, -0.82]]], chords: [[0.26]], kinds: [['strut']],
+      rudder: { x: -2.15, z: 0, yTop: 0.15, tipY: -0.68, chord: 0.22, elevSpan: 0, elevChord: 0 } },
+  },
+  // AC75: foiling monohull, canting ballast T-foil arms (1.35 t each, windward one swung up and out), twin-skin main,
+  // flap ride-height controller on the leeward T wing.
+  ac75: {
+    id: 'ac75', name: 'AC75', short: 'AC75', sub: 'Foiling monohull', mode: 'active-foil',
+    mass: { total: 6900, crew: 700, Ipitch: 240000, Iroll: 95000 },
+    hull: { count: 1, length: 20.7, halfLength: 10.35, centreZ: 0, beamOverall: 5.0, depth: 1.8, deckY: 1.8, tramY: 1.9,
+      rockerBow: 0.9, rockerStern: 0.12, waterplaneStiffness: 300000, springPointsX: [7.0, 0.0, -7.5],
+      springPointsZ: [-1.75, 0, 1.75], springWeightsZ: [0.15, 0.70, 0.15] },
+    rig: { type: 'double-wing', trim: 'awa', mainArea: 145, jibArea: 85, mainCE: [-1.0, 13.0, 0], jibCE: [5.8, 9.5, 0], mastX: 1.8, mastTopY: 28.5,
+      sailPolar: { clMax: 1.65, alphaPeak: 0.28, cd0: 0.028, kInduced: 0.048, luffAlpha: 0.03 } },
+    crew: { lever: { tramp: 1.45, hike: 1.45, trapeze: 1.45 }, xRange: [-3.0, 1.0], cgBoatX: -0.6, cgBoatY: 1.2 },
+    rudder: { x: -10.0, z: 0, tipY: -2.8, elevatorSpan: 2.1, elevatorChord: 0.28, elevatorRake: 0 },
+    hydro: { waveHump: 0.02, waveHumpFr: 0.55, waveHumpW: 0.20, waveBase: 0.0, hullWetAreaPt: 6.7, refDraft: 0.35, buoyZeta: 0.5,
+      platformCdA: 4.2, cd0: 0.0045, kInduced: 0.045, wingCL0: 0.25, autoEaseStartDeg: 3.5, autoEaseDispDeg: 16, twistCE: 0.6, yawRateMax: 0.18, turnHeelGain: 0.3 },
+    foil: { cant: { mode: 'arms', upKt: 12, downKt: 8, travel: 2.0, bothDownT: 2.5, armMass: 1350 }, x: 1.0,
+      rideCtl: { target: 1.45, kp: 0.10, kd: 0.08, ki: 0.04, kh: 0, max: 0.14, rake0: 2, heelT: 0, pitchT: 0.8 },
+      main: [[[2.3, 0.5], [2.8, -0.567], [3.3, -1.633], [3.8, -2.7]], [[1.8, -2.7], [3.8, -2.7], [5.8, -2.7]]],
+      chords: [[0.6, 0.6, 0.6], [0.5, 0.5]], kinds: [['strut', 'strut', 'strut'], ['wing', 'wing']],
+      rudder: { x: -10.0, z: 0, yTop: 0.4, tipY: -2.8, chord: 0.45, elevSpan: 2.1, elevChord: 0.28 } },
+  },
+  // AC50: foiling wing-sail catamaran. L boards with the windward one retracted 2.4 m up its case, flap ride control.
+  ac50: {
+    id: 'ac50', name: 'AC50', short: 'AC50', sub: 'Foiling wing cat', mode: 'active-foil',
+    mass: { total: 2400, crew: 550, Ipitch: 42000, Iroll: 28000 },   // 6 sailors on the windward hull
+    hull: { count: 2, length: 15.0, halfLength: 7.5, centreZ: 3.9, beamOverall: 8.48, depth: 1.3, deckY: 1.3, tramY: 1.35,
+      rockerBow: 0.5, rockerStern: 0.1, waterplaneStiffness: 165000, springPointsX: [5.2, 0.0, -5.4] },
+    rig: { type: 'wing', trim: 'awa', mainArea: 102, jibArea: 28, mainCE: [-0.5, 11.5, 0], jibCE: [4.5, 8.0, 0], mastX: 1.0, mastTopY: 23.6,
+      sailPolar: { clMax: 1.75, alphaPeak: 0.28, cd0: 0.025, kInduced: 0.045, luffAlpha: 0.02 } },
+    crew: { lever: { tramp: 3.6, hike: 3.9, trapeze: 4.1 }, xRange: [-2.5, 1.0], cgBoatX: -0.4, cgBoatY: 1.2 },
+    rudder: { x: -7.2, z: 3.9, tipY: -2.2, elevatorSpan: 1.2, elevatorChord: 0.22, elevatorRake: 0 },
+    hydro: { waveHump: 0.02, waveHumpFr: 0.60, waveHumpW: 0.18, waveBase: 0.0, hullWetAreaPt: 9, refDraft: 0.25, buoyZeta: 0.5,
+      platformCdA: 3.2, cd0: 0.0045, kInduced: 0.045, wingCL0: 0.22, autoEaseStartDeg: 5, autoEaseDispDeg: 9, twistCE: 0.6, yawRateMax: 0.25, turnHeelGain: 0.3 },
+    foil: { cant: { mode: 'retract', yOffset: 2.4, upKt: 12, downKt: 9, travel: 1.5, bothDownT: 1.0 }, x: 1.0,
+      rideCtl: { target: 1.25, kp: 0.12, kd: 0.08, ki: 0.05, kh: 0, max: 0.14, rake0: 2, heelT: 2, pitchT: 0.8 },
+      main: [[[3.9, 0.6], [3.9, -0.8], [3.9, -2.2]], [[3.9, -2.2], [2.95, -2.25], [2.0, -2.3]]],
+      chords: [[0.42, 0.42], [0.42, 0.42]], kinds: [['strut', 'strut'], ['wing', 'wing']],
+      rudder: { x: -7.2, z: 3.9, yTop: 0.3, tipY: -2.2, chord: 0.3, elevSpan: 1.2, elevChord: 0.22 } },
+  },
+};
+export const BOAT_CLASS_IDS = ['hobie', 'ilca', 'ac75', 'ac50'];

@@ -192,8 +192,9 @@ export function createWaves(opts = {}) {
   // dt s, tws m/s, travel = world angle (atan2(z, x)) the wind blows TOWARD
   function update(dt, tws = 14 * KT, travel = -Math.PI / 2) {
     const target = st.mode === 'chop' ? 1 : 0;
-    const sc = 0.6 * clamp(Math.pow(tws / REF_CALM, 1.5), 0.15, 2.0);      // calm: Hs ≈ 5 cm at 14 kt
-    const sh = clamp(Math.pow(tws / REF_CHOP, 1.6), 0.55, 1.45);           // chop: 10 kt ≈ 0.7, 15 kt ≈ 1.35
+    const am = st.amp ?? 1;   // water preset height multiplier (setAmpScale)
+    const sc = am * 0.6 * clamp(Math.pow(tws / REF_CALM, 1.5), 0.15, 2.0);      // calm: Hs ≈ 5 cm at 14 kt
+    const sh = am * clamp(Math.pow(tws / REF_CHOP, 1.6), 0.55, 1.45);           // chop: 10 kt ≈ 0.7, 15 kt ≈ 1.35
     if (!st.init) { st.scaleCalm = sc; st.scaleChop = sh; st.base = travel; st.init = true; }
     const k = 1 - Math.exp(-dt / 2.5);
     st.scaleCalm += (sc - st.scaleCalm) * k;
@@ -203,11 +204,12 @@ export function createWaves(opts = {}) {
     let d = travel - st.base; d = Math.atan2(Math.sin(d), Math.cos(d));
     st.base += d * (1 - Math.exp(-dt / 6));
     st.windKt = tws / KT;
-    const g4t = chopScale(st.windKt);   // look 36: 1.0 at 10 kt
+    const g4t = am * chopScale(st.windKt);   // look 36: 1.0 at 10 kt
     st.g4Scale = st.init2 ? st.g4Scale + (g4t - st.g4Scale) * k : g4t; st.init2 = true;
     rebuild();
   }
   function setMode(mode) { st.mode = mode === 'chop' ? 'chop' : 'calm'; }
+  function setAmpScale(m) { st.amp = clamp(+m || 0, 0, 4); }
 
   // Gerstner displacement of undisplaced point (px, pz)
   const _d = { x: 0, y: 0, z: 0 };
@@ -265,8 +267,15 @@ export function createWaves(opts = {}) {
     }
   }
 
+  // scaling rule: the boat's spatial filter follows its length (PHYS_L ≈ 0.6 × LOA; physics.js calls this per class):
+  // an AC75 (≈13.7 m) slices through the short chop, an ILCA (≈2.5 m) feels every wave
+  function setPhysLength(L) {
+    if (!G4 || !(L > 0)) return;
+    for (const w of W) if (!w.empty) w.pf = 1 / (1 + (L / w.lam) * (L / w.lam));
+  }
+
   return {
-    NW, comps: W, update, setMode, heightAt, velocityAt, disp, crest, hs, fillUniforms, sample, setDepthFn, spectrum,
+    NW, comps: W, update, setMode, setAmpScale, heightAt, velocityAt, disp, crest, hs, fillUniforms, sample, setDepthFn, spectrum, setPhysLength,
     physicsSync: G4,   // look 35: physics.js blends 42 % orbital flow and damps crest re-entry (classic: off)
     get mode() { return st.mode; }, get mix() { return st.mix; }, get base() { return st.base; },
   };

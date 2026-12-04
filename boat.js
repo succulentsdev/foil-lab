@@ -8,6 +8,7 @@ import { LOOK } from './look.js';
 import { FOILS, FOIL_TYPES, RUDDER_FOIL, MOUNT_Z } from './foils.js';
 import { bearingToDir } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createClassBoats } from './classBoats.js';
 
 const PI = Math.PI, TAU = PI * 2, HALF_PI = PI / 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1201,6 +1202,11 @@ export function createBoat(opts = {}) {
   const foilLow = {};
   for (const id of FOIL_TYPES) {
     const f = FOILS[id];
+    if (id === 'N') {   // stock boat: nothing hangs off the hulls
+      const g = add(new THREE.Group()); g.name = 'foilN'; g.visible = false;
+      foilGroups[id] = g; foilLow[id] = [f.points[0][0], -0.15, MOUNT_Z];
+      continue;
+    }
     const g = add(new THREE.Group());
     g.name = 'foil' + id;
     const mk = (geo) => { const m = new THREE.Mesh(geo, M.foil); m.userData.isFoil = true; m.userData.foil = id; return m; };
@@ -1254,7 +1260,7 @@ export function createBoat(opts = {}) {
   }
 
   // ------------------------------------------------------------ rudders + tiller gear
-  const rudderPivots = [];
+  const rudderPivots = [], rudderElevators = [];
   for (const side of [1, -1]) {
     const pv = add(new THREE.Group());
     pv.position.set(RUDDER.x, 0, side * RUDDER.z);
@@ -1268,8 +1274,9 @@ export function createBoat(opts = {}) {
     const ec = e1.chord;
     const ePts = [V(0, e1.a[1], (e1.a[2] - RUDDER.z) * side), V(0, e1.b[1], 0), V(0, e2.b[1], (e2.b[2] - RUDDER.z) * side)];
     if (side < 0) ePts.reverse();
-    add(mk(sweepFoil(ePts, [ec * 0.75, ec * 1.15, ec * 0.75], { rake: RUDDER.elevatorRake, le: 0.45, tipStart: true, tipEnd: true })), pv);
+    const elev = add(mk(sweepFoil(ePts, [ec * 0.75, ec * 1.15, ec * 0.75], { rake: RUDDER.elevatorRake, le: 0.45, tipStart: true, tipEnd: true })), pv);
     const bulb = add(mk(new THREE.SphereGeometry(0.022, 12, 8)), pv);
+    rudderElevators.push(elev, bulb);
     bulb.scale.set(3.2, 1, 1); bulb.position.set(-0.01, yTip, 0);
     // rudder head casting on the stern deck
     const headY = deckY(RUDDER.x) + 0.05;
@@ -1414,6 +1421,7 @@ export function createBoat(opts = {}) {
     if (!FOILS[id]) return;
     currentFoil = id;
     for (const k of FOIL_TYPES) foilGroups[k].visible = k === id;
+    for (const m of rudderElevators) m.visible = id !== 'N';   // stock rudders carry no elevator
     const lo = foilLow[id];
     anchors.foilStbd.position.set(lo[0], lo[1], Math.abs(lo[2]));
     anchors.foilPort.position.set(lo[0], lo[1], -Math.abs(lo[2]));
@@ -1733,5 +1741,17 @@ export function createBoat(opts = {}) {
       jib: { ...measure(jibPoint, 0.5), angle: JP.angle, leeS: JP.leeS, depth: JP.depth, trim: JP.trim, luffV: JP.luffV },
     };
   }
-  return { group, setFoil, update, anchors, setSunDir, setDaylight, sailStats, sailMaterials: [...M.stripes, M.jib], refractive, navU: M.bncU, _dynamic: dynamic };
+  // Boat classes (classBoats.js): ILCA / AC75 / AC50 models sit beside the Hobie under one root; setBoatClass(id)
+  // shows one ('hobie' or unknown: the Hobie) and update() drives whichever is shown.
+  const root = new THREE.Group(); root.name = 'boatRoot'; root.add(group);
+  const classBoats = createClassBoats(root);
+  refractive.push(...classBoats.refractive);
+  let classModel = null;
+  function setBoatClass(id) {
+    classModel = classBoats.models[id] || null;
+    group.visible = !classModel;
+    for (const m of Object.values(classBoats.models)) m.group.visible = m === classModel;
+  }
+  const updateShown = (S) => (classModel ? classModel.update(S) : update(S));
+  return { group: root, setFoil, update: updateShown, setBoatClass, anchors, setSunDir, setDaylight, sailStats, sailMaterials: [...M.stripes, M.jib], refractive, navU: M.bncU, _dynamic: dynamic };
 }

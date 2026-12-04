@@ -14,6 +14,7 @@
 // material.fog = false so scene.fog is never applied twice.
 import * as THREE from 'three';
 import { WORLD_SCALE, latLonToWorld } from './world.js';
+import { AREA, IS_CDA } from './areas.js';   // ?lake=: DEM files, default capsule; CdA-only masks/bakes are off elsewhere
 import { LOOK } from './look.js';
 import { buildUnderwaterLife } from './underwaterLife.js';   // look 31
 import { weedMaskGLSL } from './weedMask.js';   // look 32
@@ -37,7 +38,7 @@ export const curvatureDropCPU = (d) => (d * d * 0.87) / (2 * EARTH_RADIUS_WORLD)
 // Default bounds capsule (world m): the shoreline corridor from off the NIC beach to off the resort.
 // The course owner replaces it with setBounds(course.bounds). TERRAIN_DISC is kept for old callers
 // (app.js uses its centre as the skyline eye) and is the capsule's enclosing disc.
-export const DEFAULT_BOUNDS = Object.freeze({ ax: -250, az: -40, bx: 1000, bz: -70, r: 230 });
+export const DEFAULT_BOUNDS = Object.freeze(AREA.bounds || { ax: -250, az: -40, bx: 1000, bz: -70, r: 230 });
 function discOf(b) {
   const L = Math.hypot(b.bx - b.ax, b.bz - b.az);
   return { center: new THREE.Vector3((b.ax + b.bx) / 2, 0, (b.az + b.bz) / 2), radius: L / 2 + b.r };
@@ -45,9 +46,9 @@ function discOf(b) {
 export const TERRAIN_DISC = discOf(DEFAULT_BOUNDS);
 
 const LEVELS = [ // finest first; half = geo metres, waterY = world metres
-  { name: 'near', half: 1600, file: 'cda-near.png', waterY: -2.1 },
-  { name: 'mid', half: 8000, file: 'cda-mid.png', waterY: -2.1 },
-  { name: 'far', half: 40000, file: 'cda-far.png', waterY: -5.6 }, // a bit deeper far out (depth precision)
+  { name: 'near', half: 1600, file: `${AREA.dem}-near.png`, waterY: -2.1 },
+  { name: 'mid', half: 8000, file: `${AREA.dem}-mid.png`, waterY: -2.1 },
+  { name: 'far', half: 40000, file: `${AREA.dem}-far.png`, waterY: -5.6 }, // a bit deeper far out (depth precision)
 ];
 // Segment counts chosen so each inner grid's edge falls exactly on the outer grid's vertex lines.
 const QUALITY = {
@@ -64,14 +65,14 @@ const QUALITY = {
 };
 const SKIRT = { near: 6, mid: 28, far: 210 };     // world m
 const TREE_RADIUS = 4200;                        // world m around TREE_C
-const TREE_C = { x: 500, z: 0 };
+const TREE_C = IS_CDA ? { x: 500, z: 0 } : { x: 0, z: 0 };
 const TREE_NEAR = 1100;                          // full tree density this close to the course (detail: Q.treeNear)
 const TREE_SHORE_RADIUS = 2400;                  // world m from course: beyond this, no full 3D trees
 const TREE_SHORE_TAPER  = 150;                   // m: smooth scale-out zone at the outer edge
 const TREE_TILE = 320;                           // smallest culling tile (world m) for tighter near/far frustum culling
 const TREE_TILE_MIN = 120;                       // a tile with fewer trees merges back into its parent tile
 const TREE_PAD = 12;                             // bounding-sphere pad: curvature drop + sway
-const COURSE_SEG = { ax: -500, az: -60, bx: 1500, bz: -90 };   // NIC spit … resort … Tubbs (world m)
+const COURSE_SEG = IS_CDA ? { ax: -500, az: -60, bx: 1500, bz: -90 } : { ax: -700, az: 0, bx: 700, bz: 0 };   // NIC spit … resort … Tubbs (world m)
 function courseDist(x, z) {
   const c = COURSE_SEG, abx = c.bx - c.ax, abz = c.bz - c.az;
   const t = clamp(((x - c.ax) * abx + (z - c.az) * abz) / (abx * abx + abz * abz), 0, 1);
@@ -80,7 +81,7 @@ function courseDist(x, z) {
 export const TREE_SINK = 1.2;                    // trunk base below the drawn surface (m)
 const RESORT_GEO = { x: 1462, z: -232 };         // old optional tower (geo), only with opts.resort
 // Shore field (world m): square, centred on the course area (NIC beach … resort … Tubbs Hill), 4 m texels.
-export const SHORE_FIELD = Object.freeze({ cx: 700, cz: -100, size: 4096, res: 1024 });
+export const SHORE_FIELD = Object.freeze({ cx: IS_CDA ? 700 : 0, cz: IS_CDA ? -100 : 0, size: 4096, res: 1024 });
 
 // Places (world m) from lat/lon
 const P_TUBBS = latLonToWorld(47.6657, -116.7763);       // Tubbs Hill summit (GNIS, 772 m)
@@ -88,7 +89,7 @@ const P_TUBBS_FOOT = latLonToWorld(47.6705, -116.7770);  // its north foot (town
 const P_RESORT = latLonToWorld(47.67248, -116.78437);    // Coeur d'Alene Resort, Lake Tower
 const P_CITYPARK_LAWN = latLonToWorld(47.67456, -116.78960);  // City Park lawn centre (landmarks.js)
 // named points aligned with landmarks.points (world m, on the shore / tower footprint)
-const ACROSS_C = { x: 600, z: -120 };   // pass 3: centre of the across-lake view (= RIDGE_C)
+const ACROSS_C = IS_CDA ? { x: 600, z: -120 } : { x: 0, z: 0 };   // pass 3: centre of the across-lake view (= RIDGE_C)
 const POINTS = { nicBeach: { x: 286, z: -253 }, cityPark: { x: 725, z: -245 }, resortTower: { x: 1023, z: -178 } };
 
 // ---------------------------------------------------------------------------------------------
@@ -210,12 +211,12 @@ const PAL = {
   rock: lin(0x807c74), rock2: lin(0x6a655d),
 };
 // masks in GEO metres (the DEM frame)
-function cityMask(x, z, h) { return box(x, -500, 3500, 250) * box(z, -4500, -150, 120) * (1 - smooth(32, 50, h)); }
+function cityMask(x, z, h) { if (!IS_CDA) return 0; return box(x, -500, 3500, 250) * box(z, -4500, -150, 120) * (1 - smooth(32, 50, h)); }
 // Sandy beaches, as a function of a SHORE point (WORLD m): the NIC spit tip and Yap-Keehn-Um beach, City Park
 // and City Beach west of the resort (x ≈ 70…960, as landmarks.js's sand strip), and the river face of the spit
 // near its tip. Everything else (the river bank above the spit, the resort frontage, the marina, Tubbs Hill's
 // rocky shore, the far shores) is not a beach. ~30 m feathered ends.
-function beachShore(x, z) { return box(x, 70, 962, 16) * smooth(-452, -402, z) * (1 - smooth(-140, -110, z)); }
+function beachShore(x, z) { if (!IS_CDA) return 0; return box(x, 70, 962, 16) * smooth(-452, -402, z) * (1 - smooth(-140, -110, z)); }
 // sand width (world m) at a beach shore point (cf. landmarks.js sandW)
 function sandWidth(x, z) {
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -236,7 +237,7 @@ function townCanopy(x, z) {
   const lawn = smooth(0.18, 0.36, fbm(x / 210 - 3, z / 210 + 8, 2));
   return yard * (1 - lawn);
 }
-function nicMask(x, z) { return box(x, -720, 520, 80) * box(z, -620, -150, 60); }                // NIC campus point
+function nicMask(x, z) { if (!IS_CDA) return 0; return box(x, -720, 520, 80) * box(z, -620, -150, 60); }                // NIC campus point
 // Tubbs Hill: the forest starts at the hill's north base (≈ lat 47.6705), a feathered line in WORLD metres
 // through (1200, −52), (1480, −102), (1700, −62); the town strip north of it (3rd St lot, E Lakeside Ave)
 // stays open. Arguments are geo metres like the other masks.
@@ -248,9 +249,9 @@ function tubbsBaseZ(xw) {
   return B[B.length - 1][1];
 }
 const tubbsX = (xw) => box(xw, 1160, 1860, 50);
-function tubbsMask(x, z) { const xw = x * S, zw = z * S, zb = tubbsBaseZ(xw); return tubbsX(xw) * smooth(zb - 12, zb + 28, zw) * (1 - smooth(560, 640, zw)); }
+function tubbsMask(x, z) { if (!IS_CDA) return 0; const xw = x * S, zw = z * S, zb = tubbsBaseZ(xw); return tubbsX(xw) * smooth(zb - 12, zb + 28, zw) * (1 - smooth(560, 640, zw)); }
 // the town strip between the base line and ~350 m north of it
-function tubbsTownMask(x, z) { const xw = x * S, zw = z * S, zb = tubbsBaseZ(xw); return tubbsX(xw) * (1 - smooth(zb - 12, zb + 28, zw)) * smooth(zb - 400, zb - 320, zw); }
+function tubbsTownMask(x, z) { if (!IS_CDA) return 0; const xw = x * S, zw = z * S, zb = tubbsBaseZ(xw); return tubbsX(xw) * (1 - smooth(zb - 12, zb + 28, zw)) * smooth(zb - 400, zb - 320, zw); }
 
 // colour + detail amount for a land/shore point (all arguments geo metres except y = world drawn height)
 function surfaceColor(x, z, h, slopeDeg, dW, y) {
@@ -1730,7 +1731,7 @@ export function createTerrain(scene, opts = {}) {
     { x: P_RESORT.x, z: P_RESORT.z, r: 150 },       // resort tower, wings, plaza (landmarks.js)
     { x: P_CITYPARK_LAWN.x, z: P_CITYPARK_LAWN.z, r: 70 },     // City Park lawns
   ];
-  const excluded = (x, z) => { for (const e of defaultClear.concat(exclusions)) if ((x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r) return true; return false; };
+  const excluded = (x, z) => { for (const e of defaultClear) if ((x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r) return true; for (const e of exclusions) if ((x - e.x) ** 2 + (z - e.z) ** 2 < e.r * e.r) return true; return false; };
   function treeWeight(x, z) { // world coords → relative density (0 = no tree)
     if (waterLocal(x, z)) return 0;
     const h = sampleH(x, z), dW = Math.min(sampleD(x, z), -sdfLocal(x, z));
@@ -1886,7 +1887,7 @@ export function createTerrain(scene, opts = {}) {
     }
     return 0;
   }
-  const RIDGE_EYES = [{ x: 150, z: -110 }, { x: 1000, z: -130 }], RIDGE_C = { x: 600, z: -120 }, RIDGE_SECTORS = 6;
+  const RIDGE_EYES = IS_CDA ? [{ x: 150, z: -110 }, { x: 1000, z: -130 }] : [{ x: -400, z: 0 }, { x: 400, z: 0 }], RIDGE_C = ACROSS_C, RIDGE_SECTORS = 6;
   function buildRidgeForest() {
     if (!(Q.ridgeTrees > 0)) return;
     const rand = mulberry32(0x7e11), pts = new Map(), eyeY = 3, R0 = 2200, Rmax = levels[levels.length - 1].half * 0.97;
@@ -2206,6 +2207,7 @@ export function createTerrain(scene, opts = {}) {
   }
 
   async function loadBakedShore() {
+    if (!IS_CDA) return null;   // baked for the CdA frame only
     try {
       const [png, binResp] = await Promise.all([
         loadImage('baked/shore-field.png'),
@@ -2218,7 +2220,7 @@ export function createTerrain(scene, opts = {}) {
   }
 
   function loadBakedOrtho() {
-    if (typeof THREE.TextureLoader !== 'function') return;
+    if (!IS_CDA || typeof THREE.TextureLoader !== 'function') return;
     const loader = new THREE.TextureLoader();
     const maxAniso = Math.min(8, opts.renderer?.capabilities?.getMaxAnisotropy?.() || 4);
     const loadOne = (file) => new Promise((res) => {
@@ -2242,7 +2244,7 @@ export function createTerrain(scene, opts = {}) {
 
   // Lidar trees (optional): geo-metre positions + real heights from the CDA lidar. Missing file = procedural forest only.
   async function loadLidarTrees() {
-    if (opts.lidarTrees === false) return null;
+    if (opts.lidarTrees === false || !IS_CDA) return null;
     try {
       const r = await fetch(new URL('./assets/cda-trees.json', import.meta.url));
       if (!r.ok) return null;

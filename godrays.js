@@ -74,10 +74,13 @@ float cloudLit(vec3 p) {
   float o = 0.0;
   for (int i = 0; i < CLOUD_MAX; i++) {
     if (i >= uCloudN) break;
-    vec3 oc = (p - uCloudC[i].xyz) / uCloudR[i];
-    vec3 d = L / uCloudR[i];
+    vec4 c = uCloudC[i];
+    vec3 r = uCloudR[i];
+    if (p.y > c.y + r.y) continue;
+    vec3 oc = (p - c.xyz) / r;
+    vec3 d = L / r;
     float t = max(-dot(oc, d) / dot(d, d), 0.0);
-    o = max(o, (1.0 - smoothstep(0.6, 1.0, length(oc + d * t))) * uCloudC[i].w);
+    o = max(o, (1.0 - smoothstep(0.6, 1.0, length(oc + d * t))) * c.w);
   }
   return 1.0 - o;
 }
@@ -191,7 +194,7 @@ void main() {
 
   for (int i = 0; i < 128; i++) {
     if (i >= samples) break;
-    vec3 samplePos = mix(startPos, endPos, float(i) / samplesFloat);
+    vec3 samplePos = mix(startPos, endPos, (float(i) + noise) / samplesFloat);
     vec3 shadowInfo = inShadow(samplePos);
     float shadowAmount = (1.0 - shadowInfo.x) * shadowInfo.z * cloudLit(samplePos);
     float hWeight = exp(-max(samplePos.y, 0.0) * invHF);
@@ -273,6 +276,9 @@ uniform float near;
 uniform float far;
 uniform vec3 color;
 uniform float addGain;
+uniform float uSunElevation;
+uniform float uHorizonUvY;
+uniform vec2 uSunScreenPos;
 varying vec2 vUv;
 
 #define DITHERING
@@ -317,12 +323,21 @@ void main() {
   }
 
   float bestChoice = clamp(totalWeight > 0.0 ? totalIllum / totalWeight : 0.0, 0.0, 1.0);
+
+  // Clip rays below the horizon (water surface bleed)
+  float horizonMask = smoothstep(uHorizonUvY - 0.005, uHorizonUvY + 0.03, vUv.y);
+  // Radial falloff from sun — kills straight spokes to screen edges
+  vec2 toSun = (vUv - uSunScreenPos) * vec2(resolution.x / resolution.y, 1.0);
+  float radialFalloff = pow(clamp(1.0 - length(toSun), 0.0, 1.0), 2.5);
+  bestChoice *= horizonMask * radialFalloff;
+
   vec4 diffuse = texture2D(sceneDiffuse, vUv);
 
   #if defined(DEBUG_STEPS)
   gl_FragColor = vec4(totalWeight > 0.0 ? totalColor / totalWeight : vec3(0.0), diffuse.a);
   #else
-  vec3 scattered = mix(max(diffuse.rgb, vec3(0.0)), color, bestChoice * 0.55) + color * (bestChoice * addGain);
+  float sunsetBoost = 1.0 + 1.6 * smoothstep(0.28, 0.0, uSunElevation);
+  vec3 scattered = mix(max(diffuse.rgb, vec3(0.0)), color, bestChoice * 0.55) + color * (bestChoice * addGain * sunsetBoost);
   gl_FragColor = vec4(scattered, diffuse.a);
   #endif
 
@@ -441,6 +456,9 @@ export class GodraysPass extends Pass {
         far: { value: 320 },
         color: { value: this.params.color.clone() },
         addGain: { value: this.params.addGain },
+        uSunElevation: { value: 0.3 },
+        uHorizonUvY: { value: 0.5 },
+        uSunScreenPos: { value: new THREE.Vector2(0.5, 0.6) },
         resolution: { value: new THREE.Vector2(1, 1) },
         godraysResolution: { value: new THREE.Vector2(1, 1) },
       },
@@ -466,8 +484,15 @@ export class GodraysPass extends Pass {
 
   setSunDir(sunDir) {
     if (sunDir && sunDir.isVector3 && sunDir.lengthSq() > 1e-8) {
-      this.illumMat.uniforms.uSunDir.value.copy(sunDir).normalize();
+      const n = SCRATCH_VEC.copy(sunDir).normalize();
+      this.illumMat.uniforms.uSunDir.value.copy(n);
+      this.compositorMat.uniforms.uSunElevation.value = Math.max(0, n.y);
     }
+  }
+
+  updateTint(color, addGain) {
+    if (color != null) this.compositorMat.uniforms.color.value.copy(color);
+    if (Number.isFinite(addGain)) this.compositorMat.uniforms.addGain.value = addGain;
   }
 
   setParams(partial = {}) {
@@ -612,6 +637,19 @@ export class GodraysPass extends Pass {
     iu.far.value = cam.far;
     cu.near.value = cam.near;
     cu.far.value = cam.far;
+
+    // Horizon UV: project a waterline point (y=0) far in front of camera to screen y
+    cam.getWorldDirection(SCRATCH_FWD);
+    SCRATCH_FWD.y = 0;
+    if (SCRATCH_FWD.lengthSq() < 1e-6) SCRATCH_FWD.set(0, 0, -1);
+    else SCRATCH_FWD.normalize();
+    SCRATCH_POS.copy(cam.position).addScaledVector(SCRATCH_FWD, 500).setY(0);
+    SCRATCH_POS.project(cam);
+    cu.uHorizonUvY.value = (SCRATCH_POS.y + 1) * 0.5;
+
+    // Sun screen UV (project world light pos to NDC)
+    SCRATCH_VEC.copy(iu.lightPos.value).project(cam);
+    cu.uSunScreenPos.value.set((SCRATCH_VEC.x + 1) * 0.5, (SCRATCH_VEC.y + 1) * 0.5);
   }
 
   setSize(width, height) {

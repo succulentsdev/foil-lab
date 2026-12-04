@@ -10,9 +10,12 @@
 // keep their REAL size and are placed at scaled positions.
 // The boat, waves and physics are always real scale.
 
+import { AREA } from './areas.js';   // ?lake=: other areas use their own origin + bearing (CdA: 47.67251, -116.80418, 100°)
+
 export const WORLD_SCALE = 0.7;
-export const GEO_ORIGIN = { lat: 47.67251, lon: -116.80418 };
-const R = 6371000, B = 100 * Math.PI / 180;
+export const GEO_ORIGIN = { ...AREA.origin };
+export const FRAME_BEARING = AREA.bearing;
+const R = 6371000, B = FRAME_BEARING * Math.PI / 180;
 
 // geo metres <-> lat/lon (exactly as dem/build.py)
 export function geoToLatLon(x, z) {
@@ -32,5 +35,5 @@ export const worldToGeo = (x, z) => ({ x: x / WORLD_SCALE, z: z / WORLD_SCALE })
 export function latLonToWorld(lat, lon) { const g = latLonToGeo(lat, lon); return geoToWorld(g.x, g.z); }
 
 // World bearing helpers: compass bearing (deg) -> world (x, z) unit vector, and back.
-export function bearingToDir(deg) { const a = (deg - 100) * Math.PI / 180; return { x: Math.cos(a), z: Math.sin(a) }; }
-export function dirToBearing(x, z) { return ((Math.atan2(z, x) * 180 / Math.PI + 100) % 360 + 360) % 360; }
+export function bearingToDir(deg) { const a = (deg - FRAME_BEARING) * Math.PI / 180; return { x: Math.cos(a), z: Math.sin(a) }; }
+export function dirToBearing(x, z) { return ((Math.atan2(z, x) * 180 / Math.PI + FRAME_BEARING) % 360 + 360) % 360; }

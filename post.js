@@ -289,6 +289,7 @@ export function createPost(renderer, opts = {}) {
   function setGodraysSun(sunDir) { if (godraysPass) godraysPass.setSunDir(sunDir); }
   function setGodraysEnabled(on) { if (godraysPass) godraysPass.enabled = !!on; }
   function setGodraysParams(p) { if (godraysPass) godraysPass.setParams(p); }
+  function updateGodraysTint(color, addGain) { if (godraysPass) godraysPass.updateTint(color, addGain); }
 
   return {
     get enabled() { return enabled; },
@@ -299,7 +300,7 @@ export function createPost(renderer, opts = {}) {
     get composer() { return composer; },   // firewatch prototype: grade/shaft pass hook
     get godrays() { return godraysPass; },
     get godraysOn() { return !!(enabled && godraysPass && godraysPass.enabled && !godraysPass.blitFailed); },
-    setGodraysLight, setGodraysSun, setGodraysEnabled, setGodraysParams,
+    setGodraysLight, setGodraysSun, setGodraysEnabled, setGodraysParams, updateGodraysTint,
     setSize, render, setMode, dispose,
   };
 }

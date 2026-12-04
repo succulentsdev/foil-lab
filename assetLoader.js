@@ -33,7 +33,7 @@ export const DEFAULT_PATHS = {
   models: { hobie14: 'models/hobie14.glb', pine_a: 'models/pine_a.glb', pine_b: 'models/pine_b.glb', resort: 'models/resort.glb', hagadone: 'models/hagadone.glb' },
 };
 const ASSET_BASE = new URL('./assets/', import.meta.url);
-const assetURL = (p) => new URL(String(p).replace(/^\.?\/+/, '').replace(/^assets\//, ''), ASSET_BASE).href;
+export const assetURL = (p) => new URL(String(p).replace(/^\.?\/+/, '').replace(/^assets\//, ''), ASSET_BASE).href;
 const quiet = async (f) => { try { return await f(); } catch (e) { return null; } };
 
 // ---- fetching (silent: a 404 or a network error is just "not there") -----------------------------------------------
@@ -78,7 +78,7 @@ export function plan(manifest, tier = 'high', fastDev = false) {
 
 // ---- lazy loader modules (imported only when a file is listed) -------------------------------------------------------
 let gltfLoaderP = null;
-function gltfLoader(renderer) {
+export function gltfLoader(renderer) {
   return gltfLoaderP || (gltfLoaderP = Promise.all([
     import('three/addons/loaders/GLTFLoader.js'), import('three/addons/loaders/DRACOLoader.js'), import('three/addons/loaders/KTX2Loader.js'),
   ]).then(([{ GLTFLoader }, { DRACOLoader }, { KTX2Loader }]) => {

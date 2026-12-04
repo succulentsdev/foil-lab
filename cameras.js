@@ -47,6 +47,7 @@ const CFG = {
   bow: { omega: 4.5, hOmega: 9.0, fov: 60, minY: 0.25 },
   intro: { omega: 5.0, hOmega: 2.5, fov: 50, minY: 0.22 },
   orbit: { omega: 4.0, hOmega: 3.0, fov: 50, minY: 0.15 },
+  fpv: { omega: 22.0, hOmega: 12.0, fov: 74, minY: 0.3 },   // first person: the helm's eye on the windward rail
 };
 
 // Follow framing (Pass 4: the boat ~2–3x larger on screen than the Pass 3 build).
@@ -277,6 +278,14 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       _w2.set(MAIN_FOIL_X, aimWorldY - ride, lee * FOIL_STRUT_Z * 0.95).applyMatrix4(_mw);
       if (!Number.isFinite(_w2.x + _w2.y + _w2.z)) yawLocalToWorld(MAIN_FOIL_X, aimWorldY, lee * FOIL_STRUT_Z, boat, h, _w2);
       _desTgt.copy(_w2);
+    } else if (name === 'fpv') {
+      // helm's eye: crew station (physics crew x / lever) on the windward side, ~0.75 m above the crew CG,
+      // rigid to the boat (heel + pitch via matrixWorld); look 12 m ahead along the centreline
+      const c = S.crew || {}, cx = finite(c.x), cy = Number.isFinite(c.y) ? c.y : 0.9;
+      const lz = side * Math.min(Math.max(finite(c.lever), MOUNT_Z), 1.6);
+      _desPos.set(cx, cy + 0.75, lz).applyMatrix4(_mw);
+      _desTgt.set(cx + 12, cy + 0.2, lz * 0.3).applyMatrix4(_mw);
+      if (!Number.isFinite(_desPos.x + _desPos.y + _desPos.z + _desTgt.x)) { yawLocalToWorld(cx, 1.6 + ride, lz, boat, h, _desPos); yawLocalToWorld(cx + 12, 1.0 + ride, 0, boat, h, _desTgt); }
     } else if (name === 'intro') {
       introPose(S, boat, ride);
     } else { // orbit (glide-in target)
@@ -530,7 +539,7 @@ export function createCameraRig(camera, domElement = null, options = {}) {
     }
 
     // optional subtle shake when skimming hard (hulls still wet, fast)
-    if (shake && preset !== 'intro' && preset !== 'orbit') {
+    if (shake && preset !== 'intro' && preset !== 'orbit' && preset !== 'fpv') {
       const flight = clamp(finite(S.flight), 0, 1);
       const amp = 0.035 * clamp((finite(S.speed) - 4.5) / 5, 0, 1) * (1 - flight)
         + (S.ventilating && (S.ventilating[0] || S.ventilating[1]) ? 0.03 : 0);
@@ -587,6 +596,7 @@ export function createCameraRig(camera, domElement = null, options = {}) {
   }
 
   return {
+    follow,   // live follow-pose tuning (app.js scales it to the boat class)
     setPreset,
     playIntro,
     get introPlaying() { return intro.on; },

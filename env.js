@@ -1760,10 +1760,11 @@ void main() {
         glint += hdr * smoothstep(0.0, 0.08, L.y) * (1.0 - smoothstep(0.4 * GH_NEAR, GH_NEAR, dist));
       }
       #endif
-      { // look 27: dual-lobe sun specular: a broad low sheen (roughness 0.18 ≈ Blinn exponent 60) and a razor sparkle
-        // pow(N·H, 320) × 3.5, scaled by mix(0.35, 1.0, windFactor); in the glint colour (the warm sun), near-mid range
+      { // look 27: dual-lobe sun specular: a broad low sheen (flat-normal GGX-style) and a razor sparkle
+        // sheen uses H.y (macroscale flat normal) so it stays visible off-axis without fine-facet zero-out
         float nhS = max(dot(Nd, H), 0.0);
-        float sheen = SPEC_SHEEN * pow(nhS, 60.0);
+        float nhF = max(H.y, 0.0);   // flat world-up normal: broad atmospheric sheen visible at all view angles
+        float sheen = SPEC_SHEEN * pow(nhF, 6.0);
         float spark = pow(nhS, 360.0) * 4.0 *   /* look 30 (look 27: 320 × 3.5) */ mix(0.35, 1.0, windFactor()) * (1.0 - smoothstep(0.08, 0.3, foot));
         glint += (sheen + spark) * smoothstep(0.0, 0.08, L.y) * (1.0 - smoothstep(250.0, 900.0, dist));
       }
@@ -2864,14 +2865,18 @@ export function createEnvironment(renderer, scene, opts = {}) {
   const _rp = v3(), _rv = v3(), _rt = v3(), _rl = v3(), _rm = new THREE.Matrix4(), _rq = new THREE.Vector4(), _rc = new THREE.Vector4();
   const _rplane = new THREE.Plane(), _rbias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   const _rclear = new THREE.Color();
-  const PLANAR_HIDE = new Set(['env.water', 'env.patch', 'env.collars', 'env.wakes', 'env.sky', 'env.stars', 'env.deep', 'env.spray', 'env.fineSpray', 'atm.sky']);
+  const PLANAR_HIDE = new Set(['env.water', 'env.farWater', 'env.patch', 'env.collars', 'env.wakes', 'env.sky', 'env.stars', 'env.deep', 'env.spray', 'env.fineSpray', 'atm.sky', 'fw.sky']);
+  let _planarHideCache = null;
+  function invalidatePlanarCache() { _planarHideCache = null; }
   function collectPlanarHide() {
+    if (_planarHideCache) return _planarHideCache;
     const out = [];
     const walk = (o) => {
       if (PLANAR_HIDE.has(o.name) || (o.userData && o.userData.noReflect)) { out.push(o); return; }
       for (const ch of o.children) walk(ch);
     };
     walk(scene);
+    _planarHideCache = out;
     return out;
   }
   function setPlanarDefine(on) {   // perf 02: a uniform switch; the define is set once at creation
@@ -3467,7 +3472,6 @@ export function createEnvironment(renderer, scene, opts = {}) {
     st.day = day;
     const L = day ? LOOKS.day : LOOKS.night;
     setPal(L);
-
     // night water: the near-body (depthWater) optics switch to the moonlit values (LOOK.depthWater.night), so the
     // near and far bodies agree at night. The far-body optics mix by uDay in the shader (woScatter / woBody).
     {
@@ -3477,7 +3481,8 @@ export function createEnvironment(renderer, scene, opts = {}) {
       tintN(waterU.uShallowTint, DN.shallowTint ?? D.shallowTint ?? 0x2ec4b6);
       tintN(waterU.uMidTealColor, DN.midTeal ?? D.midTeal ?? 0x0c8c8e);
       waterU.uDeepEdgeColor.value.set(DN.deepEdge ?? D.deepEdge ?? 0x03243b);
-    }    U.uDay.value = day;
+    }
+    U.uDay.value = day;
     U.uHaloR.value = L.haloR;
     skyMat.uniforms.uMoonR.value = envSkyMat.uniforms.uMoonR.value = L.discR;
     envSkyMat.uniforms.uMoonBoost.value = opts.envMoonBoost ?? L.bakeBoost;
@@ -3628,7 +3633,7 @@ export function createEnvironment(renderer, scene, opts = {}) {
 
   return {
     refreshLook, waterMat,
-    update, prepass, planarPass, setPlanar, setIBL, iblBackground, setNoReflect, NO_REFLECT_LAYER, get ibl() { return st.ibl; }, setWideShadow(w) { wideRef = w || null; }, get planarOn() { return planarOn; }, waterHeightAt, lights, moonDir, setMoon, tintUnderwater, setUnderwaterTint, markRefractive, REFR_LAYER,
+    update, prepass, planarPass, setPlanar, setIBL, iblBackground, setNoReflect, NO_REFLECT_LAYER, get ibl() { return st.ibl; }, setWideShadow(w) { wideRef = w || null; }, get planarOn() { return planarOn; }, invalidatePlanarCache, waterHeightAt, lights, moonDir, setMoon, tintUnderwater, setUnderwaterTint, markRefractive, REFR_LAYER,
     setTimeOfDay, setHorizon, horizonFromHeights, waves, setAtmosphere, setShoreField, setDayHaze, setNightLights, setNavLights,
     get timeOfDay() { return st.day ? 'day' : 'night'; },
     isUnderwater: () => st.under, objects, stats, dispose,

@@ -12,21 +12,36 @@
 //
 // start(opts) returns a small handle (used by _app_smoke.mjs); in a browser it runs itself.
 import * as THREE from 'three';
-import { createSim, DEFAULTS } from './physics.js';
+import { createSim, DEFAULTS, setBoatClass } from './physics.js';
 import { createDemo, DEMO_START } from './demo.js';
 import { createBoat } from './boat.js';
 import { createEnvironment } from './env.js';
-import { createCameraRig } from './cameras.js';
-import { createUI } from './ui.js';
+import { createCameraRig, FOLLOW } from './cameras.js';
+import { createUI } from './ui.js?v=4';
 import { resolveQuality, saveChoice } from './quality.js';
 import { createWaves } from './waves.js';
-import { KT } from './constants.js';
+import { KT, HULL } from './constants.js';
 import { LOOK } from './look.js';
 import { installFirewatch } from './firewatchAtmosphere.js';   // firewatch prototype
+import { AREA, AREA_ID, IS_CDA } from './areas.js';   // ?lake= sailing area (CdA default)
+import { applyPreset, setWaterLook } from './palette.js';
 import { createPerfMeter, devFlags } from './devtools.js';
 
 const R2D = 180 / Math.PI;
 const CONTROL_KEYS = ['tws', 'twa', 'mainSheet', 'jibSheet', 'crewX', 'crewMode', 'rake'];
+// water presets (UI Scene → Water): palette water body colours / flatten + wave height multiplier
+const WATER_LOOKS = {
+  lake: { amp: 1 },
+  glass: { amp: 0.2, n: { waterFlat: 0.45 } },
+  mirror: { amp: 0.04, n: { waterFlat: 0.25 } },
+  alpine: { amp: 0.7, c: { waterNear: 0x2fa8b0, waterFar: 0x1a5f8c } },
+  lagoon: { amp: 0.6, c: { waterNear: 0x22d0c4, waterFar: 0x0e86b8 } },
+  emerald: { amp: 1, c: { waterNear: 0x1f9a6a, waterFar: 0x0e5a4a } },
+  glacial: { amp: 0.8, c: { waterNear: 0x8ac8c4, waterFar: 0x5a9aa8 }, n: { waterFlat: 0.7 } },
+  tannin: { amp: 0.8, c: { waterNear: 0x6a4a2a, waterFar: 0x2a1e14 } },
+  ocean: { amp: 2.2, c: { waterNear: 0x1a4a8a, waterFar: 0x0a2050 } },
+  rough: { amp: 3.0, c: { waterNear: 0x4a5a60, waterFar: 0x26343a }, n: { waterFlat: 0.45 } },
+};
 const HELM_KEYS = ['twa', 'mainSheet', 'jibSheet', 'crewMode'];   // the controls that take the helm off the autopilot
 const isFn = (o, k) => !!o && typeof o[k] === 'function';
 
@@ -81,7 +96,7 @@ export function start(opts = {}) {
   const onLocalhost = !!(win.location && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(win.location.host));
   const FAST_DEV = (onLocalhost && !/[?&#]full=1\b/.test(_qs)) || /[?&#]fast=1\b/.test(_qs);
   // ?lab=1 water lab: no town / autopilot / assets, boat moored on the shelf drop-off, orbit camera, reload on save
-  const LAB = /[?&#]lab=1\b/.test(_qs) ? { x: 361, z: -130 } : null;
+  const LAB = /[?&#]lab=1\b/.test(_qs) ? (AREA.lab || { x: 0, z: 0 }) : null;
   const tLog = (label, t0) => { if (FAST_DEV || FLAGS.dev || FLAGS.perf) console.log(`[foil load] ${label}: ${(performance.now() - t0).toFixed(0)} ms`); };
 
   let renderer = opts.renderer;
@@ -109,7 +124,7 @@ export function start(opts = {}) {
   // through ACES, and AgX greyed the oranges by ~20–30 % saturation while it only held their hue ~8° redder
   // look 18: AgX by day (LOOK.toneMapping), ACES at night (LOOK.toneMappingNight); three recompiles on the switch
   const tmFor = (v) => (v === 'agx' && THREE.AgXToneMapping != null ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping);
-  const dayTM = tmFor(LOOK.toneMapping), nightTM = tmFor(LOOK.toneMappingNight ?? 'aces');
+  let dayTM = tmFor(LOOK.toneMapping); const nightTM = tmFor(LOOK.toneMappingNight ?? 'aces');
   renderer.toneMapping = dayTM;
   if (renderer.shadowMap) {
     renderer.shadowMap.enabled = true;
@@ -142,12 +157,14 @@ export function start(opts = {}) {
   if (env.tintUnderwater) env.tintUnderwater(boat.group);
   if (isFn(env, 'setNavLights') && boat.navU) env.setNavLights(boat.navU);   // look 09: nav lights tint the water
   const o_ = env.objects || {};
-  for (const k of ['sky', 'stars']) if (o_[k]) o_[k].layers.set(FAR_LAYER);
+  for (const k of ['sky', 'stars', 'farWater']) if (o_[k]) o_[k].layers.set(FAR_LAYER);
   if (o_.water) o_.water.layers.enable(FAR_LAYER);
   for (const l of Object.values(env.lights || {})) l.layers.enable(FAR_LAYER);
+
   const sunLight = env.lights ? (env.lights.sun || env.lights.moon) : null;
   const hemiLight = env.lights ? env.lights.hemi : null;
   const fw = installFirewatch({ renderer, scene, env, FAR_LAYER, exclude: boat.group });   // firewatch prototype
+  if (fw && fw.enabled) { dayTM = THREE.ACESFilmicToneMapping; renderer.toneMapping = dayTM; }
 
   // ---------- optional modules (loaded in the background) ----------
   const loaders = {
@@ -161,6 +178,7 @@ export function start(opts = {}) {
     assets: () => import('./assetLoader.js'),
     // optional .hdr / .glb drop-ins (assets/manifest.json); none = no change
     models: () => import('./models/index.js'),  // img2threejs procedural models
+    boats: () => import('./boatAssetLoader.js'),  // add-boat pipeline .glb hulls (assets/models/boats/manifest.json)
     ...(opts.modules || {}),
   };
   function load(name) {
@@ -235,6 +253,8 @@ export function start(opts = {}) {
       // course's shore keeper turns the boat away instead (setHelm switches it off entirely for Auto)
       if (isFn(t, 'setSlide')) safe('terrain.setSlide', () => t.setSlide(helm !== 'auto', manualSlide()));
       onBothLayers(t.group);
+      if (isFn(env, 'invalidatePlanarCache')) env.invalidatePlanarCache();
+      if (fw && fw.enabled && fw.patchObject) fw.patchObject(t.group);
       if (isFn(env, 'tintUnderwater') && t.group) safe('env.tintUnderwater(terrain)', () => env.tintUnderwater(t.group)); // lake bed in the refraction pre-pass
       if (t.shoreField && isFn(env, 'setShoreField')) safe('env.setShoreField', () => env.setShoreField(t.shoreField));
       // far water fades exactly like the land: share terrain's day height-haze uniforms (0 at night)
@@ -255,7 +275,7 @@ export function start(opts = {}) {
   const isWater = (x, z) => (terrain && isFn(terrain, 'isWater') ? terrain.isWater(x + sx(), z + sz()) : true);
   const heightAt = (x, z) => (terrain && isFn(terrain, 'heightAt') ? terrain.heightAt(x + sx(), z + sz()) : 0);
 
-  const _landmarksMod = LAB ? Promise.resolve(null) : load('landmarks');   // start module fetch in parallel with terrain data
+  const _landmarksMod = LAB || !IS_CDA ? Promise.resolve(null) : load('landmarks');   // start module fetch in parallel with terrain data
   const landmarksReady = terrainReady.then((t) => (t ? _landmarksMod : null)).then((mod) => {
     const _t0 = performance.now();
     if (!mod || typeof mod.createLandmarks !== 'function' || !terrain) return null;
@@ -265,6 +285,8 @@ export function start(opts = {}) {
       if (!lm.group.parent) scene.add(lm.group);
       onBothLayers(lm.group);
       if (isFn(env, 'tintUnderwater')) safe('env.tintUnderwater(landmarks)', () => env.tintUnderwater(lm.group));
+      if (isFn(env, 'invalidatePlanarCache')) env.invalidatePlanarCache();
+      if (fw && fw.enabled && fw.patchObject) fw.patchObject(lm.group);
     }
     landmarks = lm;
     // keep terrain trees out of buildings and off the docks/boardwalk
@@ -277,7 +299,7 @@ export function start(opts = {}) {
   }).catch((e) => { warn('landmarks unavailable', e); return null; });
 
   // ---- shoreline course autopilot (after terrain + landmarks so it knows the shore and the marks) ----
-  const courseReady = Promise.all([LAB ? null : load('course'), landmarksReady]).then(([mod]) => {
+  const courseReady = Promise.all([LAB || !IS_CDA ? null : load('course'), landmarksReady]).then(([mod]) => {
     if (!mod || typeof mod.createCourse !== 'function') return null;
     const points = landmarks && landmarks.points ? landmarks.points : undefined;
     const c = safe('createCourse', () => mod.createCourse(sim, {
@@ -347,6 +369,10 @@ export function start(opts = {}) {
       atmosphere: atm, tier, fastDev: FAST_DEV, manifest: opts.assetManifest, fetch: opts.fetch, ...(opts.assetOptions || {}) }))
       .then((a) => { assets = a || null; tLog('assets', _t0); return assets; });
   }).catch(() => null);   // a missing or broken asset keeps the procedural scene, silently
+
+  // ---- add-boat pipeline hulls: glb hulls for the ILCA / AC75 / AC50 classes (procedural rig, foils, physics stay)
+  load('boats').then((mod) => (mod && typeof mod.attachClassHulls === 'function' && opts.assets !== false && !LAB
+    ? mod.attachClassHulls({ boat, env, renderer, fetch: opts.fetch }) : null)).catch(() => null);
 
   // ---- img2threejs procedural models (models/index.js) ----
   const modelsReady = Promise.all([load('models'), terrainReady]).then(([mod]) => {
@@ -513,7 +539,7 @@ export function start(opts = {}) {
     for (let i = 1; i < T.length; i++) if (a <= T[i][0]) { const p = T[i - 1], q = T[i], t = (a - p[0]) / (q[0] - p[0]); return [p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; }
     return [T[T.length - 1][1], T[T.length - 1][2]];
   }
-  const MAN = { keys: { a: false, d: false, w: false, s: false }, power: 0.8, autoTrim: true, autoRake: true, twa: null, uiAt: 0, hintAt: -Infinity, shown: '' };
+  const MAN = { keys: { a: false, d: false, w: false, s: false }, power: 0.8, autoTrim: true, autoCrew: true, crewAt: 0, autoRake: true, twa: null, uiAt: 0, hintAt: -Infinity, shown: '' };
   const TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55;   // deg/s, fraction/s
   function manualHint() {
     const now = sim.st.t;
@@ -522,7 +548,7 @@ export function start(opts = {}) {
     ui.toast('The autopilot has the helm. Press Manual to steer (A/D steer, W/S power).');
   }
   function manualStatus() {
-    const t = `Power ${Math.round(MAN.power * 100)} %${MAN.autoTrim ? ' · auto-trim' : ''} · A/D steer · W/S power`;
+    const t = `Power ${Math.round(MAN.power * 100)} %${MAN.autoTrim ? ' · auto-trim' : ''}${MAN.autoCrew ? ' · auto-weight' : ''} · A/D steer · W/S power`;
     if (t !== MAN.shown) { MAN.shown = t; ui.setHelm('manual', t); }
   }
   function manualStep(dt) {
@@ -537,7 +563,7 @@ export function start(opts = {}) {
     if (MAN.twa == null || !steer) MAN.twa = sim.ctl.twa;   // follow the slider / shore keeper between key presses
     if (steer) { MAN.twa = Math.min(Math.max(MAN.twa + steer * side * STEER_RATE * dt, TWA_MIN), TWA_MAX); changed = true; }
     const pw = (k.w ? 1 : 0) - (k.s ? 1 : 0);
-    if (pw) { MAN.power = Math.min(Math.max(MAN.power + pw * POWER_RATE * dt, 0), 1); MAN.autoTrim = true; changed = true; }
+    if (pw) { MAN.power = Math.min(Math.max(MAN.power + pw * POWER_RATE * dt, 0), 1); MAN.autoTrim = true; MAN.autoCrew = true; changed = true; }
     const c = {};
     if (steer) c.twa = MAN.twa;
     if (MAN.autoTrim) {
@@ -549,6 +575,14 @@ export function start(opts = {}) {
       if (Math.abs(m - sim.ctl.mainSheet) > 0.01) c.mainSheet = m;
       if (Math.abs(j - sim.ctl.jibSheet) > 0.01) c.jibSheet = j;
     }
+    // auto weight: the crew steps out (tramp → hike → trapeze) as she heels to leeward and back in when she heels
+    // to windward, with a short dwell per move so it does not hunt. Heel + roll-rate lead so a gust is caught early.
+    if (MAN.autoCrew && sim.st.t - MAN.crewAt > 0.6) {
+      const lee = -side, heel = (sim.st.ph * lee + 0.35 * sim.st.p * lee) * 57.2958;
+      const order = ['tramp', 'hike', 'trapeze'], i = Math.max(0, order.indexOf(sim.ctl.crewMode));
+      const ni = heel > 9 ? Math.min(i + 1, 2) : heel < -1.5 ? Math.max(i - 1, 0) : i;
+      if (ni !== i) { c.crewMode = order[ni]; MAN.crewAt = sim.st.t; }
+    }
     if (Object.keys(c).length) { sim.setControls(c); changed = true; }
     if (changed && sim.st.t - MAN.uiAt > 0.1) { MAN.uiAt = sim.st.t; ui.setControls(pickControls(sim.ctl)); }
     manualStatus();
@@ -558,7 +592,7 @@ export function start(opts = {}) {
   let demoActive = false;
   const pickControls = (o) => { const r = {}; for (const k of CONTROL_KEYS) if (o[k] !== undefined) r[k] = o[k]; return r; };
 
-  if (LAB && doc) { const u = doc.getElementById('ui'); if (u) u.style.display = 'none'; }   // lab = pure view: no panels
+  if (LAB && doc) { const u = doc.getElementById('ui'); if (u) u.setAttribute('data-lab', '1'); }   // lab: hide sim panels, keep GFX overlay
   const makeUI = opts.createUI || createUI;
   const ui = makeUI(opts.uiRoot || (doc ? doc.getElementById('ui') : null), {
     onControl(name, value) {
@@ -579,12 +613,31 @@ export function start(opts = {}) {
       cancelCourseManoeuvre();
       if (name === 'mainSheet' || name === 'jibSheet') { if (MAN.autoTrim) ui.toast('Auto-trim off: you are trimming. Press W or S to hand the sheets back.'); MAN.autoTrim = false; }
       if (name === 'twa') MAN.twa = value;
+      if (name === 'crewMode' && MAN.autoCrew && helm === 'manual') { MAN.autoCrew = false; ui.toast('Auto weight off: you placed the crew. Press W or S to hand the weight back.'); }
       sim.setControls({ [name]: value });
     },
     onAutoRake(on) {
       MAN.autoRake = !!on;
       if (helm === 'manual' && !demoActive) sim.setControls({ autoRake: MAN.autoRake });
       ui.toast(MAN.autoRake ? 'Auto rake on: once flying, rake comes off as she speeds up.' : 'Auto rake off: she flies on the slider\'s rake.');
+    },
+    onBoatClass(id) {
+      // boat class: swap the force model (physics.setBoatClass) and the model, keep position / heading / tack.
+      // The demo and Auto loop are tuned for the Hobie, so the helm comes back to Manual.
+      autoOnLoad = false;
+      if (demoActive) stopDemo(false);
+      if (helm === 'auto' || pendingAuto) setHelm('manual', { quiet: true });
+      cancelCourseManoeuvre();
+      const cls = setBoatClass(id), st = sim.st;
+      boat.setBoatClass(cls);
+      if (rig.follow) {   // follow camera scaled to the hull length (the Hobie is 4.27 m)
+        const k = Math.max(1, HULL.length / 4.27);
+        for (const key of ['dist', 'camY', 'flyY', 'tgtAhead', 'tgtY', 'fitW']) rig.follow[key] = FOLLOW[key] * k;
+      }
+      sim.reset({ ...sim.ctl, u0: Math.min(Math.max(st.u, 0.8), 6), px: st.px, pz: st.pz, tackSide: st.tackSide });
+      ui.setBoatClass(cls);
+      ui.toast(cls === 'ilca' ? 'ILCA: no foils, she sails on her hull. Hike hard upwind.' : cls === 'ac75' ? 'AC75: the windward arm is up; the leeward foil lifts her once she is past ~12 kt.'
+        : cls === 'ac50' ? 'AC50: wing sail, L boards; reach off to get her up on the foils.' : 'Hobie 14 Turbo.');
     },
     onFoil(id) {
       sim.setControls({ foil: id });
@@ -629,6 +682,22 @@ export function start(opts = {}) {
       const el = renderer.domElement, ft = LOOK.night.fadeTime;
       if (mode !== was && ft > 0 && el && isFn(el, 'animate')) safe('fade', () => el.animate([{ filter: 'brightness(0.15)' }, { filter: 'brightness(1)' }], { duration: ft * 1000, easing: 'ease-out' }));
     },
+    onScene(kind, v) {
+      if (kind === 'sky') {
+        if (mode !== 'day') ui.setTimeOfDay(applyLook('day'));
+        applyPreset(v);
+      } else if (kind === 'water' && WATER_LOOKS[v]) {
+        const W = WATER_LOOKS[v];
+        setWaterLook(W.c, W.n);
+        if (isFn(waves, 'setAmpScale')) waves.setAmpScale(W.amp);
+      } else if (kind === 'lake' && v !== AREA_ID && win.location) {   // new DEM + frame: reload with ?lake=
+        const u = new URL(win.location.href);
+        if (v === 'cda') u.searchParams.delete('lake'); else u.searchParams.set('lake', v);
+        win.location.href = u.href;
+        return;
+      }
+      ui.setScene(kind, v);
+    },
     onSea(m) {
       waves.setMode(m);
       ui.setSea(waves.mode);
@@ -661,6 +730,74 @@ export function start(opts = {}) {
       }
       ui.toast(`Switching to ${next.tier === 'high' ? 'High' : 'Mobile'} quality…`);
       setUrlQuality(next.choice, true, saved);
+    },
+    onLook(key, value) {
+      switch (key) {
+        case 'exposure':
+          LOOK.exposureDay = value;
+          if (mode === 'day') renderer.toneMappingExposure = value;
+          break;
+        case 'bloomStrength':
+          LOOK.bloom.strength = value;
+          if (post && post.bloom) post.bloom.strength = value;
+          break;
+        case 'bloomThreshold':
+          LOOK.bloom.threshold = value;
+          if (post && post.bloom) {
+            if (post.bloom.highPassUniforms && post.bloom.highPassUniforms.luminosityThreshold)
+              post.bloom.highPassUniforms.luminosityThreshold.value = value;
+            else post.bloom.threshold = value;
+          }
+          break;
+        case 'reflBlurNear':
+          LOOK.reflection.blurNear = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'reflBlurFar':
+          LOOK.reflection.blurFar = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'godraysDensity':
+          LOOK.godrays.density = value;
+          if (post && isFn(post, 'setGodraysParams')) post.setGodraysParams({ density: value });
+          break;
+        case 'skyTint':
+          LOOK.water.skyTint = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'sssIntensity':
+          if (LOOK.water.crestSSS) LOOK.water.crestSSS.intensity = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'glitterNear':
+          LOOK.water.glitterNear = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'glitterFar':
+          LOOK.water.glitterFar = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'reflDistortionShore':
+          LOOK.reflection.distortionShore = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'contactDark':
+          LOOK.reflection.contactDark = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'shadowBody':
+          LOOK.reflection.shadowBody = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'foamBright':
+          LOOK.foam.maxBright = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+        case 'foamScale':
+          LOOK.foam.scale = value;
+          if (isFn(env, 'refreshLook')) env.refreshLook();
+          break;
+      }
     },
   });
   // water toggle: start the UI on the mode the firewatch pass actually installed (?water=classic starts classic; ?fw=0 is classic)
@@ -887,8 +1024,7 @@ export function start(opts = {}) {
   if (win.visualViewport && isFn(win.visualViewport, 'addEventListener')) win.visualViewport.addEventListener('resize', resize);
   if (typeof win.ResizeObserver === 'function' && host && host.nodeType === 1) safe('ResizeObserver', () => new win.ResizeObserver(() => resize()).observe(host));
   function checkSize() {
-    const w = host.clientWidth || win.innerWidth || 1280, h = host.clientHeight || win.innerHeight || 800;
-    if (`${w}x${h}@${win.devicePixelRatio || 1}` !== sizeKey) resize();
+    if (renderer.getPixelRatio && Math.abs(renderer.getPixelRatio() - pixelRatio()) > 0.01) resize();
   }
   resize();
 
@@ -901,7 +1037,7 @@ export function start(opts = {}) {
     else if (doc.pointerLockElement && doc.exitPointerLock) doc.exitPointerLock();
   }
   function flyStep(dt) {
-    const k = fly.keys, sp = (k.ShiftLeft ? 40 : 10) * dt, sy = Math.sin(fly.yaw), cy = Math.cos(fly.yaw), sx = Math.sin(fly.pitch), cx = Math.cos(fly.pitch);
+    const k = fly.keys, sp = (k.ShiftLeft ? 200 : 10) * dt, sy = Math.sin(fly.yaw), cy = Math.cos(fly.yaw), sx = Math.sin(fly.pitch), cx = Math.cos(fly.pitch);
     const f = (k.KeyW ? 1 : 0) - (k.KeyS ? 1 : 0), r = (k.KeyD ? 1 : 0) - (k.KeyA ? 1 : 0), u = (k.Space ? 1 : 0) - (k.ControlLeft ? 1 : 0);
     camera.position.x += (-sy * cx * f + cy * r) * sp; camera.position.z += (-cy * cx * f - sy * r) * sp;   // W/S follow the view (pitch included), A/D strafe level
     camera.position.y += (sx * f + u) * sp;
@@ -912,7 +1048,7 @@ export function start(opts = {}) {
   if (doc && isFn(doc, 'addEventListener')) {
     doc.addEventListener('visibilitychange', () => { hidden = doc.hidden; clock.getDelta(); });
     // pass 5: W/A/S/D drive Manual mode (held keys; ignored while typing in a field)
-    // creative fly cam (always in ?lab=1; localhost dev on F): WASD move along the view, Space up, Ctrl down, Shift super speed (4×), click to mouse-look, F back to the rig
+    // creative fly cam (always in ?lab=1; localhost dev on F): WASD move along the view, Space up, Ctrl down, Shift super speed (20×), click to mouse-look, F back to the rig
     doc.addEventListener('keydown', (e) => {
       const tg = e.target && e.target.tagName;
       if (e.metaKey || e.altKey || tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
@@ -1191,6 +1327,14 @@ export function start(opts = {}) {
   const meter = (FLAGS.perf || (FLAGS.dev && !dbg)) && LOOK.dev.perfMeter
     ? createPerfMeter({ win, doc, renderer, LOOK, extra: () => `${tier}${perf.dropped.length ? ' −' + perf.dropped.join(' −') : ''}${VIEW.key ? '  view ' + VIEW.key.toUpperCase() : ''}` })
     : null;
+  // always-on FPS counter (top-left); P toggles it. The full dev meter (?dev / ?perf) replaces it.
+  const fpsEl = !meter && doc && doc.body ? doc.createElement('div') : null;
+  const fpsC = { acc: 0, n: 0 };
+  if (fpsEl) {
+    fpsEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:40;pointer-events:none;font:12px/1.3 ui-monospace,monospace;color:#e9f1ff;background:rgba(3,6,13,.6);padding:3px 7px;border-radius:5px;';
+    fpsEl.textContent = '-- fps'; doc.body.appendChild(fpsEl);
+    doc.addEventListener('keydown', (e) => { const tg = e.target && e.target.tagName; if (e.code === 'KeyP' && !e.repeat && !e.ctrlKey && !e.metaKey && tg !== 'INPUT' && tg !== 'TEXTAREA' && tg !== 'SELECT') fpsEl.hidden = !fpsEl.hidden; });
+  }
   if (doc && isFn(doc, 'addEventListener') && FLAGS.dev && LOOK.dev.viewKeys) {
     const KEYS = { 1: 'a', 2: 'b', 3: 'c', 4: 'd', 5: 'd2' };
     doc.addEventListener('keydown', (e) => {
@@ -1212,6 +1356,7 @@ export function start(opts = {}) {
     tick(VIEW.frozen ? 0 : Math.min(d, 0.1));
     if (dbg) dbg.end();
     if (meter) meter.update(d);
+    else if (fpsEl && d > 0) { fpsC.acc += d; fpsC.n++; if (fpsC.acc >= 0.5) { fpsEl.textContent = `${Math.round(fpsC.n / fpsC.acc)} fps`; fpsC.acc = fpsC.n = 0; } }
   }
   if (opts.loop !== false) {
     // perf 02: the first frame waits until the sky, shadows and post-processing are in place, so every shader (the
@@ -1264,17 +1409,18 @@ export function start(opts = {}) {
       return true;
     };
     const poll = async () => {
+      if (doc.hidden) { win.setTimeout(poll, 1500); return; }
       const changed = [];
       await Promise.all(files.map(async (f) => {
         try { const m = (await fetch(f, { method: 'HEAD', cache: 'no-store' })).headers.get('last-modified'); if (seen.has(f) && m && seen.get(f) !== m) changed.push(f); seen.set(f, m); } catch (_e) { /* server busy: next poll */ }
       }));
-      if (!changed.length) { win.setTimeout(poll, 700); return; }
+      if (!changed.length) { win.setTimeout(poll, 1500); return; }
       const hot = changed.every((f) => /\/(look|env|waterOptics)\.js$/.test(f));
-      if (hot) { try { if (await hotSwap(changed)) { console.log('[lab] water hot-swapped'); win.setTimeout(poll, 700); return; } } catch (e) { console.warn('[lab] hot swap failed, reloading', e); } }
+      if (hot) { try { if (await hotSwap(changed)) { console.log('[lab] water hot-swapped'); win.setTimeout(poll, 1500); return; } } catch (e) { console.warn('[lab] hot swap failed, reloading', e); } }
       await Promise.all(changed.map((f) => fetch(f, { cache: 'reload' }).catch(() => null)));
       win.location.reload();
     };
-    poll();
+    win.setTimeout(poll, 1500);
   });
 
   const handle = {

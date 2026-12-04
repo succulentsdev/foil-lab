@@ -166,8 +166,8 @@ async function makeGUI() {
 }
 
 export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null } = {}) {
-  if (!ON) return { update() {}, enabled: false, water: 'classic', setWater() {} };
-  // NOTE (2026-12-01): do not hide #fl-test-toggle here. Grant wants the lab/normal toggle visible so he can get back to normal mode from lab mode. An earlier firewatch build hid it with display:none, which made the toggle unreachable.
+  if (!ON) return { update() {}, enabled: false };
+  // toggle stays visible so lab mode can be switched off
   const sky = makeSky();
   sky.layers.set(FAR_LAYER);
   scene.add(sky);
@@ -178,16 +178,17 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
 
   const excluded = new Set();
   if (exclude) exclude.traverse((o) => excluded.add(o));
-  let sweepAt = 0, shaftsPass = null, gradePass = null, gradeTried = false, lutPass = null, lutUrl = '', comp = null;
+  let shaftsPass = null, gradePass = null, gradeTried = false, lutPass = null, lutUrl = '', comp = null;
   const tmpV = new THREE.Vector3();
 
-  function sweep() {
-    scene.traverse((o) => {
+  function patchObject(root) {
+    if (!root || !root.traverse) return;
+    root.traverse((o) => {
       if (!o.isMesh || excluded.has(o) || o === sky || o.name === 'fw.cloud') return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
       for (const m of ms) {
         if (!m) continue;
-        if (m.name === 'env_water') { flattenWater(m); continue; }
+        if (m.name === 'env_water' || m.name === 'env_far_water') { flattenWater(m); continue; }
         if (/water/i.test(o.name) || /water/i.test(m.name || '')) continue;
         const key = m.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? String(m.customProgramCacheKey()) : '';
         const t = /^cda-terrain-(\w+)/.exec(key);
@@ -195,6 +196,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
       }
     });
   }
+  patchObject(scene);
 
   function syncLUT() {
     if (!comp || P.lut === lutUrl) return;
@@ -240,7 +242,6 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     }
 
     const now = performance.now();
-    if (now > sweepAt) { sweepAt = now + 2000; sweep(); }
 
     // post: bloom + grade (+ LUT)
     if (post && post.bloom) {
@@ -249,8 +250,10 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
       if (b.highPassUniforms && b.highPassUniforms.luminosityThreshold) b.highPassUniforms.luminosityThreshold.value = P.n.bloomThreshold;
     }
     // volumetric godrays take the palette's shaft tint; strength follows shaftStrength (midday 0 keeps a faint floor)
-    if (post && post.godraysOn && typeof post.setGodraysParams === 'function' && P.c.shaftColor) {
-      post.setGodraysParams({ color: P.c.shaftColor, addGain: 0.1 + 0.6 * P.n.shaftStrength });
+    if (post && post.godraysOn && P.c.shaftColor) {
+      const gain = 0.1 + 0.6 * P.n.shaftStrength;
+      if (typeof post.updateGodraysTint === 'function') post.updateGodraysTint(P.c.shaftColor, gain);
+      else if (typeof post.setGodraysParams === 'function') post.setGodraysParams({ color: P.c.shaftColor, addGain: gain });
     }
     comp = post && post.composer;
     if (comp && !gradeTried) {
@@ -287,7 +290,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
   }
 
   applyWaterMode();   // ?water=classic starts on the classic body
-  return { update, P, setTimeOfDay, sky, clouds, enabled: true,
+  return { update, patchObject, P, setTimeOfDay, sky, clouds, enabled: true,
     setWater(mode) { if (mode === 'firewatch' || mode === 'classic') { waterMode = mode; applyWaterMode(); } },
     get water() { return waterMode; } };
 }

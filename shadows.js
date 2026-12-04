@@ -230,7 +230,7 @@ export function createShadowRig(renderer, sunLight, opts = {}) {
 
   // world casters (castShadow + layer 1, not under opts.exclude): switched out of the boat map
   const excl = [].concat(opts.exclude || []).filter(Boolean);
-  let world = [], worldAt = -Infinity, worldOff = false;
+  let world = [], worldAt = -Infinity, worldOff = false, lastRootCount = -1;
   const isExcluded = (ob) => { for (let p = ob; p; p = p.parent) if (excl.includes(p)) return true; return false; };
   function collectWorld() {
     world = [];
@@ -239,6 +239,7 @@ export function createShadowRig(renderer, sunLight, opts = {}) {
     root.traverse((ob) => {
       if ((ob.isMesh || ob.isLine || ob.isPoints) && ob.castShadow && ob.layers.isEnabled(FAR_LAYER) && !isExcluded(ob)) world.push(ob);
     });
+    lastRootCount = root ? root.children.length : -1;
     stats.worldCasters = world.length;
   }
 
@@ -308,7 +309,9 @@ export function createShadowRig(renderer, sunLight, opts = {}) {
     sunLight.position.copy(centre).addScaledVector(dir, o.distance);
     sunLight.updateMatrixWorld();
     if (wide) fitWide(bx, bz, camera);
-    if ((wide && wide.dirty) || stats.frames - worldAt > 120) { collectWorld(); worldAt = stats.frames; }
+    const root = opts.scene || sunLight.parent;
+    const rootCount = root ? root.children.length : -1;
+    if ((wide && wide.dirty) || stats.frames - worldAt > 120 || rootCount !== lastRootCount) { collectWorld(); worldAt = stats.frames; }
   }
 
   /** before a render: 'far' may refresh the shoreline map (returns true if it must), 'near' refreshes the boat map */

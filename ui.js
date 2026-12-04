@@ -2,7 +2,8 @@
 // export function createUI(root, handlers) -> api   (see SPEC.md, "ui.js + index.html + style.css")
 // Nothing touches the DOM at import time; everything happens inside createUI.
 import { FOILS, FOIL_TYPES } from './foils.js';
-import { SIM } from './constants.js';
+import { SIM, BOAT_CLASSES, BOAT_CLASS_IDS } from './constants.js';
+import { AREAS, AREA_ID } from './areas.js';   // Lake picker (switching reloads with ?lake=)
 
 const MINUS = '−';
 const STORE_KEY = 'foilLab.panelCollapsed';
@@ -10,7 +11,7 @@ const SPARK_WINDOW_MS = 10000;
 const LIFT_BAR_MAX = 150;                       // % of weight at the right end of the lift bar
 const DEFAULT_STAGES = ['Displacement', 'Hull skimming', 'Liftoff', 'Steady flight'];
 
-const FOIL_SUB = { J: 'Hook, rises inboard', Z: 'Canted knee', T: 'Fully submerged' };
+const FOIL_SUB = { J: 'Hook, rises inboard', Z: 'Canted knee', T: 'Fully submerged', N: 'Stock, no foils' };
 
 // Cross-sections seen from astern, starboard side: hull top right, centreline to the left,
 // dashed line = waterline when flying.
@@ -18,6 +19,7 @@ const FOIL_PATHS = {
   J: 'M34 9V28q0 5.4-5.6 5.2L8 21',
   Z: 'M34 9V18L23 29H10',
   T: 'M34 9V31M23 31H45',
+  N: 'M34 9V14',
 };
 
 const CAMERAS = [
@@ -25,10 +27,15 @@ const CAMERAS = [
     icon: '<path d="M4 12.5l6-6 6 6M4 17l6-6 6 6"/>' },
   { id: 'bow', short: 'Foil', name: 'Foil Close-up',
     icon: '<circle cx="8.5" cy="8.5" r="5"/><path d="M12.3 12.3L17 17"/>' },
+  { id: 'fpv', short: 'Helm', name: 'First Person (helm)',
+    icon: '<circle cx="10" cy="6" r="2.6"/><path d="M4.5 17.5q5.5-7 11 0"/>' },
   { id: 'orbit', short: 'Orbit', name: 'Free Orbit',
     icon: '<ellipse cx="10" cy="10" rx="8" ry="4.2"/><circle cx="10" cy="10" r="1.8"/><path d="M15.5 4.6l2.3 1.9-2.8.9"/>' },
 ];
 const CAMERA_IDS = CAMERAS.map(c => c.id);
+// Scene pickers (app.js maps them: palette.js applyPreset / WATER_LOOKS)
+const SKY_OPTS = ['morning', 'dawn', 'midday', 'noon', 'golden', 'dusk', 'alpenglow', 'pastel', 'overcast', 'fog', 'storm', 'arctic', 'autumn', 'tropical'];
+const WATER_OPTS = { lake: 'Lake (default)', glass: 'Glassy', mirror: 'Mirror calm', alpine: 'Alpine clear', lagoon: 'Tropical lagoon', emerald: 'Emerald', glacial: 'Glacial milk', tannin: 'Tannin / bog', ocean: 'Deep ocean', rough: 'Rough & grey' };
 
 // banner shown while something other than the user is steering (setDriven(true, kind))
 const DRIVEN_TEXT = {
@@ -92,6 +99,35 @@ const SLIDERS = {
   },
 };
 
+const LOOK_SLIDERS = {
+  // Post-Processing
+  exposure:            { label: 'Exposure',            min: 0.5, max: 2.0,  step: 0.01,  value: 1.0,  fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Overall scene brightness. Higher washes out whites; lower feels like underexposed film.' },
+  bloomStrength:       { label: 'Bloom',               min: 0.0, max: 2.0,  step: 0.01,  value: 0.5,  fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Glow intensity on bright surfaces — sun glints, wave crests. 0 = sharp and clinical. 1–2 = painterly halo.' },
+  bloomThreshold:      { label: 'Bloom threshold',     min: 0.5, max: 2.0,  step: 0.01,  value: 1.2,  fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Brightness floor for bloom. Lower lets more surfaces glow; raise to restrict it to the sun path and specular peaks only.' },
+  godraysDensity:      { label: 'God rays',            min: 0.0, max: 0.1,  step: 0.001, value: 0.02, fmt: v => v.toFixed(3), text: v => v.toFixed(3), hint: 'Density of volumetric light shafts through the forest and mast. 0 = off. Best at 0.01–0.03; higher reads as haze.' },
+  // Water Surface
+  skyTint:             { label: 'Sky tint',            min: 0.0, max: 0.5,  step: 0.01,  value: 0.2,  fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'How much horizon sky colour bleeds into the water body. Increases orange at sunset, blue on clear days.' },
+  sssIntensity:        { label: 'Crest SSS glow',      min: 0.0, max: 2.0,  step: 0.05,  value: 0.6,  fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Subsurface scatter: turquoise-teal glow at the lit side of wave crests. Best seen in choppy conditions.' },
+  glitterNear:         { label: 'Glitter near',        min: 2,   max: 60,   step: 1,     value: 20,   fmt: v => `${v}m`, text: v => `${v} metres`, hint: 'Radius of crisp sun-sparkle around the boat. Beyond this range sparkle softens into a broad glow band.' },
+  glitterFar:          { label: 'Glitter far',         min: 20,  max: 400,  step: 5,     value: 160,  fmt: v => `${v}m`, text: v => `${v} metres`, hint: 'Distance at which sparkle fully fades. Shorter = tighter sun path on water.' },
+  // Reflections
+  reflBlurNear:        { label: 'Refl. blur near',     min: 0.0, max: 8.0,  step: 0.1,   value: 0.6,  fmt: v => v.toFixed(1), text: v => v.toFixed(1), hint: 'Mip blur on close reflections. 0 = mirror-sharp. 3+ = soft and painterly. High values feel more natural on lake water.' },
+  reflBlurFar:         { label: 'Refl. blur far',      min: 0.0, max: 8.0,  step: 0.1,   value: 3.2,  fmt: v => v.toFixed(1), text: v => v.toFixed(1), hint: 'Blur on distant reflections (forest, resort). High values stop far reflections reading as sharp mirrors.' },
+  reflDistortionShore: { label: 'Shore refl. wobble',  min: 0.5, max: 6.0,  step: 0.1,   value: 2.0,  fmt: v => v.toFixed(1), text: v => v.toFixed(1), hint: 'Wave-normal bend of far-shore reflections. Higher = more animated watery wobble on the treeline.' },
+  contactDark:         { label: 'Hull contact shadow', min: 0.0, max: 0.8,  step: 0.02,  value: 0.38, fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Soft dark patch directly under the hulls and where the foil struts pierce the water.' },
+  shadowBody:          { label: 'Wave shadow',         min: 0.0, max: 0.5,  step: 0.01,  value: 0.22, fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'How much the boat darkens the water body beneath it. 0 = no shadow. 0.2 = visible dark patch.' },
+  // Foam
+  foamBright:          { label: 'Foam brightness',     min: 0.3, max: 1.5,  step: 0.02,  value: 0.88, fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Peak brightness of shore foam and wake. Above 1.0 glints bloom. Below 0.5 = muted grey foam.' },
+  foamScale:           { label: 'Foam scale',          min: 0.5, max: 2.0,  step: 0.05,  value: 1.0,  fmt: v => v.toFixed(2), text: v => v.toFixed(2), hint: 'Size of foam lace cells. Lower = fine-grained and dry. Higher = loose bubbly clusters.' },
+};
+
+const GFX_SECTIONS = [
+  { id: 'post',  label: 'Post-Processing', keys: ['exposure', 'bloomStrength', 'bloomThreshold', 'godraysDensity'] },
+  { id: 'water', label: 'Water Surface',   keys: ['skyTint', 'sssIntensity', 'glitterNear', 'glitterFar'] },
+  { id: 'refl',  label: 'Reflections',     keys: ['reflBlurNear', 'reflBlurFar', 'reflDistortionShore', 'contactDark', 'shadowBody'] },
+  { id: 'foam',  label: 'Foam',            keys: ['foamBright', 'foamScale'] },
+];
+
 // ---------------------------------------------------------------- markup helpers
 const svg = (cls, viewBox, inner) =>
   `<svg class="${cls}" viewBox="${viewBox}" aria-hidden="true" focusable="false">${inner}</svg>`;
@@ -114,6 +150,40 @@ function sliderRow(name) {
       <input class="fl-range" type="range" id="fl-in-${name}" min="${d.min}" max="${d.max}" step="${d.step}" value="${d.value}">
       <div class="fl-ends" aria-hidden="true"><span>${d.ends[0]}</span><span>${d.ends[1]}</span></div>
     </div>`;
+}
+
+function gfxSliderRow(name) {
+  const d = LOOK_SLIDERS[name];
+  return `
+    <div class="fl-gfx-ctl">
+      <div class="fl-gfx-ctl-head">
+        <label for="fl-gfx-in-${name}">${d.label}</label>
+        <div class="fl-gfx-ctl-right">
+          <output class="fl-badge fl-gfx-badge" id="fl-gfx-out-${name}" for="fl-gfx-in-${name}"></output>
+          ${d.hint ? `<button type="button" class="fl-gfx-hint-btn" data-hint="${name}" aria-expanded="false" aria-controls="fl-gfx-hint-${name}" title="What does this affect?">▸</button>` : ''}
+        </div>
+      </div>
+      <input class="fl-range fl-gfx-range" type="range" id="fl-gfx-in-${name}" min="${d.min}" max="${d.max}" step="${d.step}" value="${d.value}">
+      ${d.hint ? `<p class="fl-gfx-hint" id="fl-gfx-hint-${name}" hidden>${d.hint}</p>` : ''}
+    </div>`;
+}
+
+function gfxPanelMarkup() {
+  const sections = GFX_SECTIONS.map(sec => `
+    <section class="fl-gfx-sec" aria-labelledby="fl-gfx-h-${sec.id}">
+      <h3 class="fl-gfx-sec-h" id="fl-gfx-h-${sec.id}">${sec.label}</h3>
+      ${sec.keys.map(gfxSliderRow).join('')}
+    </section>`).join('');
+  return `
+  <div class="fl-gfx-panel fl-glass" id="fl-gfx-panel" role="dialog" aria-label="Graphics settings" aria-modal="false" hidden>
+    <div class="fl-gfx-head">
+      <h2 class="fl-gfx-title">Graphics<span class="fl-gfx-title-dot">.</span></h2>
+      <button type="button" class="fl-icon-btn" id="fl-gfx-close" aria-label="Close graphics panel" title="Close">
+        ${svg('fl-ico', '0 0 20 20', '<path d="M5 5l10 10M15 5L5 15"/>')}
+      </button>
+    </div>
+    <div class="fl-gfx-body">${sections}</div>
+  </div>`;
 }
 
 function markup() {
@@ -160,7 +230,7 @@ function markup() {
     <div class="fl-panel-body fl-glass" id="fl-panel-body">
       <div class="fl-panel-head">
         <div>
-          <p class="fl-eyebrow">Hobie 14 Turbo</p>
+          <p class="fl-eyebrow" id="fl-eyebrow-boat">Hobie 14 Turbo</p>
           <h2 class="fl-panel-title">Foil Lab</h2>
         </div>
         <button type="button" class="fl-icon-btn" id="fl-collapse" aria-expanded="true" aria-controls="fl-panel-body" aria-label="Collapse controls" title="Collapse">
@@ -170,6 +240,12 @@ function markup() {
       <p class="fl-driven" id="fl-driven" hidden><i aria-hidden="true"></i><span id="fl-driven-text">${DRIVEN_TEXT.demo}</span></p>
 
       <div class="fl-scroll">
+        <section class="fl-sec" aria-labelledby="fl-h-boat">
+          <h3 class="fl-sec-h" id="fl-h-boat">Boat</h3>
+          <div class="fl-seg" role="group" aria-labelledby="fl-h-boat" data-roving>${BOAT_CLASS_IDS.map(id =>
+            `<button type="button" class="fl-seg-btn" id="fl-boat-${id}" data-boat="${id}" aria-pressed="${id === 'hobie'}" title="${BOAT_CLASSES[id].name}: ${BOAT_CLASSES[id].sub}">${BOAT_CLASSES[id].short}</button>`).join('')}</div>
+        </section>
+
         <section class="fl-sec" aria-labelledby="fl-h-foil">
           <h3 class="fl-sec-h" id="fl-h-foil">Foil design</h3>
           <div class="fl-seg" role="group" aria-labelledby="fl-h-foil" data-roving>${panelFoilBtns}</div>
@@ -224,6 +300,13 @@ function markup() {
           </div>
         </section>
 
+        <section class="fl-sec" aria-labelledby="fl-h-scene">
+          <h3 class="fl-sec-h" id="fl-h-scene">Scene</h3>
+          <label class="fl-qrow"><span class="fl-q-k">Sky</span><select class="fl-select" id="fl-sel-sky">${SKY_OPTS.map(o => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
+          <label class="fl-qrow"><span class="fl-q-k">Lake</span><select class="fl-select" id="fl-sel-lake">${Object.keys(AREAS).map(o => `<option value="${o}"${o === AREA_ID ? ' selected' : ''}>${AREAS[o].name}</option>`).join('')}</select></label>
+          <label class="fl-qrow"><span class="fl-q-k">Water</span><select class="fl-select" id="fl-sel-water">${Object.keys(WATER_OPTS).map(o => `<option value="${o}">${WATER_OPTS[o]}</option>`).join('')}</select></label>
+        </section>
+
         <section class="fl-sec" aria-labelledby="fl-h-trim">
           <h3 class="fl-sec-h" id="fl-h-trim">Trim</h3>
           ${sliderRow('mainSheet')}
@@ -248,7 +331,13 @@ function markup() {
     </div>
   </aside>
 
+  ${gfxPanelMarkup()}
+
   <div class="fl-dock">
+    <button type="button" class="fl-gfx-btn fl-glass" id="fl-gfx-btn" aria-pressed="false" title="Graphics settings">
+      ${svg('fl-ico', '0 0 20 20', '<circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"/>')}
+      <span>GFX</span>
+    </button>
     <div class="fl-cams fl-glass" id="fl-cams" role="group" aria-label="Camera" data-roving>${camBtns}
     </div>
 
@@ -302,6 +391,7 @@ export function createUI(root, handlers = {}) {
   // ---- state
   const state = {
     controls: Object.fromEntries(Object.entries(SLIDERS).map(([k, d]) => [k, d.value])),
+    look: Object.fromEntries(Object.entries(LOOK_SLIDERS).map(([k, d]) => [k, d.value])),
     foil: FOIL_TYPES.includes('J') ? 'J' : FOIL_TYPES[0],
     camera: 'follow',
     demo: 'idle',
@@ -358,6 +448,11 @@ export function createUI(root, handlers = {}) {
   const camBtns = CAMERA_IDS.map(id => $(`fl-cam-${id}`));
   const sliders = {};
   for (const name of Object.keys(SLIDERS)) sliders[name] = { input: $(`fl-in-${name}`), out: $(`fl-out-${name}`) };
+  const lookSliderEls = {};
+  for (const name of Object.keys(LOOK_SLIDERS)) lookSliderEls[name] = { input: $(`fl-gfx-in-${name}`), out: $(`fl-gfx-out-${name}`) };
+  const gfxPanel = $('fl-gfx-panel');
+  const gfxBtn = $('fl-gfx-btn');
+  const gfxClose = $('fl-gfx-close');
 
   const cleanups = [];
   const on = (node, type, fn, opts) => { node.addEventListener(type, fn, opts); cleanups.push(() => node.removeEventListener(type, fn, opts)); };
@@ -371,6 +466,15 @@ export function createUI(root, handlers = {}) {
     const z = d.zero === undefined ? 0 : ((d.zero - d.min) / (d.max - d.min)) * 100;
     s.input.style.setProperty('--a', `${Math.min(p, z)}%`);
     s.input.style.setProperty('--b', `${Math.max(p, z)}%`);
+    s.out.textContent = d.fmt(v);
+    s.input.setAttribute('aria-valuetext', d.text(v));
+  }
+  function renderLookSlider(name) {
+    const d = LOOK_SLIDERS[name], s = lookSliderEls[name], v = state.look[name];
+    if (Number(s.input.value) !== v) s.input.value = String(v);
+    const p = ((v - d.min) / (d.max - d.min)) * 100;
+    s.input.style.setProperty('--a', '0%');
+    s.input.style.setProperty('--b', `${p}%`);
     s.out.textContent = d.fmt(v);
     s.input.setAttribute('aria-valuetext', d.text(v));
   }
@@ -584,6 +688,38 @@ export function createUI(root, handlers = {}) {
       call('onControl', name, v);
     });
   }
+  for (const [name, s] of Object.entries(lookSliderEls)) {
+    on(s.input, 'input', () => {
+      const v = Number(s.input.value);
+      if (!Number.isFinite(v)) return;
+      state.look[name] = v;
+      renderLookSlider(name);
+      call('onLook', name, v);
+    });
+  }
+  for (const name of Object.keys(LOOK_SLIDERS)) renderLookSlider(name);
+
+  // GFX panel open / close
+  function setGfxOpen(open) {
+    gfxPanel.hidden = !open;
+    gfxBtn.setAttribute('aria-pressed', String(open));
+  }
+  on(gfxBtn, 'click', () => setGfxOpen(gfxPanel.hidden));
+  on(gfxClose, 'click', () => setGfxOpen(false));
+  on(root, 'keydown', e => { if (e.key === 'Escape' && !gfxPanel.hidden) setGfxOpen(false); });
+
+  // hint toggles
+  on(gfxPanel, 'click', e => {
+    const btn = e.target && e.target.closest ? e.target.closest('.fl-gfx-hint-btn') : null;
+    if (!btn) return;
+    const name = btn.dataset.hint;
+    const hintEl = name && root.querySelector(`#fl-gfx-hint-${name}`);
+    if (!hintEl) return;
+    const open = hintEl.hidden;
+    hintEl.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    btn.textContent = open ? '▾' : '▸';
+  });
   for (const b of crewBtns) on(b, 'click', () => {
     const mode = b.dataset.mode;
     state.controls.crewMode = mode;
@@ -594,6 +730,10 @@ export function createUI(root, handlers = {}) {
     setPressed(todBtns, b => b.dataset.tod === state.tod);
     setPressed(seaBtns, b => b.dataset.sea === state.sea);
   };
+  const selSky = $('fl-sel-sky'), selWater = $('fl-sel-water'), selLake = $('fl-sel-lake');
+  on(selLake, 'change', () => call('onScene', 'lake', selLake.value));
+  on(selSky, 'change', () => call('onScene', 'sky', selSky.value));
+  on(selWater, 'change', () => call('onScene', 'water', selWater.value));
   for (const b of todBtns) on(b, 'click', () => {
     if (b.dataset.tod === state.tod) return;
     state.tod = b.dataset.tod; renderConditions(); call('onTimeOfDay', state.tod);
@@ -633,6 +773,21 @@ export function createUI(root, handlers = {}) {
     state.autoRake = v; renderAutoRake(); call('onAutoRake', v);
   });
   renderAutoRake();
+  // boat class (Hobie / ILCA / AC75 / AC50): the foil-design buttons only apply to the Hobie, so they hide for the others
+  const boatBtns = BOAT_CLASS_IDS.map(id => $(`fl-boat-${id}`)).filter(Boolean);
+  state.boat = 'hobie';
+  const renderBoat = () => {
+    setPressed(boatBtns, b => b.dataset.boat === state.boat);
+    const eb = $('fl-eyebrow-boat'); if (eb) eb.textContent = (BOAT_CLASSES[state.boat] || BOAT_CLASSES.hobie).name;
+    const hobie = state.boat === 'hobie', fs = $('fl-h-foil'), sw = $('fl-switcher');
+    if (fs && fs.parentElement) fs.parentElement.hidden = !hobie;
+    if (sw) sw.hidden = !hobie;
+    if (el.blurb) el.blurb.hidden = !hobie;
+  };
+  for (const b of boatBtns) on(b, 'click', () => {
+    if (b.dataset.boat === state.boat) return;
+    state.boat = b.dataset.boat; renderBoat(); call('onBoatClass', state.boat);
+  });
   for (const b of [...foilBtns, ...panelFoilBtns]) on(b, 'click', () => {
     const id = b.dataset.foil;
     if (id === state.foil) return;
@@ -738,12 +893,14 @@ export function createUI(root, handlers = {}) {
       state.demo = s;
       renderDemo();
     },
+    setBoatClass(id) { if (BOAT_CLASSES[id] && id !== state.boat) { state.boat = id; renderBoat(); } },
     setFoil(id) {
       if (!FOIL_TYPES.includes(id) || id === state.foil) return;
       state.foil = id;
       renderFoil();
     },
     setTimeOfDay(t) { if ((t === 'day' || t === 'night') && t !== state.tod) { state.tod = t; renderConditions(); } },
+    setScene(k, v) { const n = k === 'sky' ? selSky : k === 'water' ? selWater : k === 'lake' ? selLake : null; if (n && n.value !== v) n.value = v; },
     setSea(m) { if ((m === 'calm' || m === 'chop') && m !== state.sea) { state.sea = m; renderConditions(); } },
     setWater(m) { if ((m === 'firewatch' || m === 'classic') && m !== state.water) { state.water = m; renderWater(); } },
     setAutoRake(b) { b = !!b; if (b !== state.autoRake) { state.autoRake = b; renderAutoRake(); } },
@@ -776,6 +933,11 @@ export function createUI(root, handlers = {}) {
       el.driven.hidden = !b;
       root.classList.toggle('is-driven', b);
       renderPill();
+    },
+    setLookValues(vals) {
+      for (const [k, v] of Object.entries(vals)) {
+        if (LOOK_SLIDERS[k] && Number.isFinite(v)) { state.look[k] = v; renderLookSlider(k); }
+      }
     },
     setCollapsed(c) { setCollapsed(c); },
     hideVeil() {

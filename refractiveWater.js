@@ -6,7 +6,8 @@
 
 import * as THREE from 'three';
 import { NW, JONSWAP_SEA, SEA, chopScale } from './waves.js';
-import { LOOK } from './look.js';   // look 43: the water palette is LOOK.depthWater now (shared with env.js's far water)
+import { LOOK } from './look.js';
+import { PU, PALETTE_GLSL } from './palette.js';   // look 43: the water palette is LOOK.depthWater now (shared with env.js's far water)
 const rwTint = (hex) => { const c = new THREE.Color(hex), m = LOOK.depthWater.tintMul || [1, 1, 1]; return c.set(c.r * m[0], c.g * m[1], c.b * m[2]); };   // linear R,G,B gain, as env.js   // look 41: the sim's own sea (the boat rides these waves)
 
 // ---- look 41 (threejs-spectral-ocean / threejs-water-optics): spectral surface normals ------------------------------
@@ -32,6 +33,8 @@ const RW = Object.freeze({
   backK: 0.32,                 // shaded wave backs: share pulled toward the deep sapphire-teal
   frontSlope: 0.09,            // slope toward / away from the sun at which front / back reach full weight
   fresnelMax: 0.9,             // Schlick F0 0.02, capped here at the very horizon
+  broadRoughness: 0.42,        // broad atmospheric sheen lobe GGX α (tune: 0.35–0.55)
+  broadStrength: 0.55,         // its irradiance multiplier (tune: 0.3–0.8)
 });
 const TAIL = (() => {
   const g = 9.81, U = SEA.windKt * 0.514444, F = SEA.fetchKm * 1000, X = Math.min(g * F / (U * U), 2.17e4);
@@ -64,7 +67,7 @@ const vertexShader = /* glsl */ `
   }
 `;
 
-const fragmentShader = /* glsl */ `
+const fragmentShader = PALETTE_GLSL + /* glsl */ `
   uniform sampler2D tScene;
   uniform sampler2D tDepth;
   uniform sampler2D tNormal;
@@ -82,10 +85,9 @@ const fragmentShader = /* glsl */ `
   uniform float uRefractStrength; // screen-space UV offset
   uniform float uNormalStrength;  // base ripple steepness
   uniform vec2  uNormalScale;     // world-space tiling of the two normal layers
-  uniform vec3  uSkyHorizon;
-  uniform vec3  uSkyZenith;
-  uniform vec3  uSunDir;
-  uniform vec3  uSunColor;
+  uniform float uBroadRoughness;  // broad sheen lobe GGX α
+  uniform float uBroadStrength;   // broad sheen lobe strength
+  // sky/sun palette uniforms come from PALETTE_GLSL: uP_skyHorizon, uP_skyMid, uP_skyZenith, uP_sunGlow, uP_sunColor, uFwSunDir
   uniform float uFoamWidth;
   uniform float uCausticStrength; // look 38: env.js DW_CSTR (strength 1.2 x shallowBoost 1.35)
   // look 41: spectral surface
@@ -188,14 +190,24 @@ const fragmentShader = /* glsl */ `
     float F = 0.02 + 0.98 * pow(1.0 - vh, 5.0);
     return D * G * F / (4.0 * nv);   // = BRDF (D·G·F / 4·n·l·n·v) × the cosine n·l
   }
-  vec3 rwSky(vec3 R) { float ry = max(R.y, 0.02); return mix(uSkyHorizon, uSkyZenith, pow(ry, 0.48)); }
+  vec3 rwSky(vec3 R) {
+    float ry = max(R.y, 0.02);
+    // sun-azimuth warmth: reflected rays pointing toward the sun's horizontal direction get the warm horizon tint
+    vec2 Rxz = R.xz + vec2(1e-6, 0.0); vec2 Sxz = uFwSunDir.xz + vec2(1e-6, 0.0);
+    float sunAz = max(dot(normalize(Rxz), normalize(Sxz)), 0.0);
+    // warm horizon only near the horizon (ry < 0.25); above that it fades into the mid-sky band
+    vec3 horizCol = mix(uP_skyHorizon, uP_sunGlow, pow(sunAz, 2.0) * smoothstep(0.25, 0.0, ry));
+    // 3-zone gradient: horizon → mid-sky → zenith (matches sky.js and palette.js presets)
+    vec3 midCol = mix(horizCol, uP_skyMid, smoothstep(0.05, 0.3, ry));
+    return mix(midCol, uP_skyZenith, smoothstep(0.22, 0.75, ry));
+  }
 
   void main() {
     vec2 uv = gl_FragCoord.xy / uResolution;
     vec3 toCam = cameraPosition - vWorldPos;
     float dist = length(toCam);
     vec3 V = toCam / max(dist, 0.0001);
-    vec3 L = normalize(uSunDir);
+    vec3 L = normalize(uFwSunDir);
     float windFactor = clamp((uWindSpeed - 4.0) / 16.0, 0.0, 1.0);
 
     // look 41: spectral normal (resolved + tail + capillary), footprint-filtered; roughness from what it could not resolve
@@ -301,6 +313,15 @@ const fragmentShader = /* glsl */ `
     Fm *= 0.25;
     vec3 col = refracted * (1.0 - Fm) + skyAcc * 0.25;
 
+    // ---- broad atmospheric sunset sheen: soft warm lift across all off-axis water ----
+    // Uses the FLAT macroscale normal (0,1,0) so back-facing micro-facets never zero out the G term.
+    // The broad α spreads the lobe across all wave-slope orientations seen from outside the sun path.
+    {
+      float broadA2 = uBroadRoughness * uBroadRoughness;
+      float broadSpec = rwGGX(vec3(0.0, 1.0, 0.0), V, L, broadA2) * uBroadStrength * sunUp;
+      col += uP_sunColor * broadSpec;
+    }
+
     // ---- look 41: GGX sun specular (replaces the Blinn sheen + sparkle). Roughness = the unresolved slope variance, so
     // near facets give crisp HDR glints and far water a silky sheen. Added after tone mapping (below) as display-HDR,
     // so only these exceed bloom's 1.2 threshold.
@@ -327,7 +348,7 @@ const fragmentShader = /* glsl */ `
     gl_FragColor = vec4(col, edgeAlpha);
 
     #include <tonemapping_fragment>
-    gl_FragColor.rgb += uSunColor * glintHDR * (1.0 - foam) * edgeAlpha;   // look 41: HDR glint on top of the tone-mapped water
+    gl_FragColor.rgb += uP_sunColor * glintHDR * (1.0 - foam) * edgeAlpha;   // look 41: HDR glint on top of the tone-mapped water
     #include <colorspace_fragment>
   }
 `;
@@ -339,18 +360,16 @@ export function createRefractiveWater({
   normalMap,
   size = 4000,
   waterLevel = 0,
-  sunDir = new THREE.Vector3(0.4, 0.82, 0.35),
-  sunColor = new THREE.Color('#fff6e5'),
   absorb = new THREE.Vector3(...LOOK.depthWater.absorption),   // look 38: crisp, jewel-like, slightly less clear than look 36 (look 37: 0.54, 0.135, 0.165; look 36: 0.46, 0.095, 0.125). Mirrored in look.js depthWater.absorption
   shallowTint = rwTint(LOOK.depthWater.shallowTint),   // look 38 (look 37: #286e4c, look 36: #2a6b48). Mirrored in look.js depthWater
   midColor = rwTint(LOOK.depthWater.midTeal),      // look 38 (look 37: #0c7a72, look 36: #0a6e63)
   deepColor = new THREE.Color(LOOK.depthWater.deepEdge),     // look 38 (look 37: #053854, look 36: #042c40)
   causticStrength = 1.9,                     // look 38: env.js caustics.strength 1.2 x shallowBoost 1.35
   sssColor = new THREE.Color('#18e0cc'),
-  skyHorizon = new THREE.Color('#bfe0f7'),
-  skyZenith = new THREE.Color('#1f6ec9'),
   sea = null,                                 // look 41: the sim's waves.js sea (createWaves); null = the static 10 kt JONSWAP list
   sunIntensity = RW.sunIntensity,
+  broadRoughness = RW.broadRoughness,
+  broadStrength = RW.broadStrength,
 } = {}) {
   normalMap.wrapS = normalMap.wrapT = THREE.RepeatWrapping;
 
@@ -377,10 +396,8 @@ export function createRefractiveWater({
     uRefractStrength: { value: 0.028 },
     uNormalStrength: { value: 0.24 },
     uNormalScale: { value: new THREE.Vector2(0.06, 0.15) },
-    uSkyHorizon: { value: skyHorizon },
-    uSkyZenith: { value: skyZenith },
-    uSunDir: { value: sunDir },
-    uSunColor: { value: sunColor },
+    uBroadRoughness: { value: broadRoughness },
+    uBroadStrength: { value: broadStrength },
     uFoamWidth: { value: 0.12 },   // look 38: a waterline band (0.35 m of water covered ~19 m of the gentle shelf in dots)
     uCausticStrength: { value: causticStrength },
     uSeaA: { value: Array.from({ length: NW }, () => new THREE.Vector4()) },   // look 41
@@ -390,6 +407,8 @@ export function createRefractiveWater({
     uSunIntensity: { value: sunIntensity },
     uFrontColor: { value: lin(RW.frontGlow) },
   };
+  // wire in live palette uniforms (uP_skyHorizon/Mid/Zenith, uP_sunColor, uP_sunGlow, uFwSunDir, etc.)
+  Object.assign(uniforms, PU);
   // look 41: without a live sea, the static 10 kt calm JONSWAP list (the same numbers waves.js uses)
   function fillStatic(windKt) {
     const g = chopScale(windKt);

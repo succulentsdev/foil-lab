@@ -180,6 +180,7 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
   const tick = () => { clock.value = performance.now() / 1000; };
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), sc = new THREE.Vector3(), c = new THREE.Color();
   const out = { kelp: 0, kelpTris: 0, bush: 0, bushTris: 0, coral: 0, coralTris: 0, rocks: 0, rockTris: 0, fish: 0 };
+  const enableCulling = (im) => { im.computeBoundingSphere(); im.frustumCulled = true; };
   const WM = LOOK.lakebed?.weedMask;
   const wmAt = (x, z, d) => (WM ? weedMask(x, z, d, WM) : 0);
   const coverAt = (x, z, d) => (WM ? weedCover(x, z, d, WM) : 0);   // look 33: the floor's painted weed cover
@@ -281,21 +282,15 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
       const MS = R.moss;
       if (MS && MS.cover > 0) {
         const cauInject = `
-            {   // world-space Worley caustics (same cells/speed as the lakebed), triplanar, boosted in shallows, fading with depth
+            {   // world-space Worley caustics — single XZ plane (rocks face up), boosted in shallows, fading with depth
               vec3 cWp = cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz;
-              vec3 cWn = abs((vec4(normal, 0.0) * viewMatrix).xyz); cWn /= (cWn.x + cWn.y + cWn.z + 1e-4);
               float cD = max(-cWp.y, 0.0), cT = uCauClock * uCauT.z;
-              float cA = 0.0;
-              for (int k = 0; k < 3; k++) {
-                vec2 cp = (k == 0 ? cWp.xz : (k == 1 ? cWp.xy : cWp.zy)) * uCauT.x;
-                float cw = k == 0 ? cWn.y : (k == 1 ? cWn.z : cWn.x);
-                if (cw < 0.02) continue;
-                float c1 = rkLace(cp + vec2(0.31, -0.17) * cT, cT, uCauT.y);
-                float c2 = rkLace(mat2(0.8, -0.6, 0.6, 0.8) * cp * 1.37 - vec2(0.31, -0.17) * cT * 1.1 + 5.3, cT * 1.21, uCauT.y);
-                cA += cw * (${WATER_OPT === 2 ? 'pow(clamp(0.65 * c1 * c2 + 0.18 * (c1 + c2), 0.0, 1.5), 1.35)' : '0.6 * c1 * c2 + 0.2 * (c1 + c2)'});
-              }
+              vec2 cp = cWp.xz * uCauT.x;
+              float c1 = rkLace(cp + vec2(0.31, -0.17) * cT, cT, uCauT.y);
+              float c2 = rkLace(mat2(0.8, -0.6, 0.6, 0.8) * cp * 1.37 - vec2(0.31, -0.17) * cT * 1.1 + 5.3, cT * 1.21, uCauT.y);
+              float cA = ${WATER_OPT === 2 ? 'pow(clamp(0.65 * c1 * c2 + 0.18 * (c1 + c2), 0.0, 1.5), 1.35)' : '0.6 * c1 * c2 + 0.2 * (c1 + c2)'};
               float cF = (1.0 + 0.6 * (1.0 - smoothstep(0.0, uCauS.y, cD))) * exp(-cD * uCauS.z) * (1.0 - smoothstep(0.4 * uCauS.w, uCauS.w, cD));
-              vec3 cauLight = diffuseColor.rgb * vec3(1.0, 0.97, 0.85) * cA * cF * uCauS.x * 0.9 * (0.4 + 0.6 * clamp(cWn.y + 0.3, 0.0, 1.0));
+              vec3 cauLight = diffuseColor.rgb * vec3(1.0, 0.97, 0.85) * cA * cF * uCauS.x * 0.9;
               ${WATER_OPT === 2 ? 'float sunGate = clamp(dot(reflectedLight.directDiffuse, vec3(0.3, 0.6, 0.1)) * 1.4, 0.0, 1.0);\n              reflectedLight.directDiffuse += cauLight * sunGate;' : 'totalEmissiveRadiance += cauLight;'}
             }`;
         mat.onBeforeCompile = (sh) => {
@@ -329,8 +324,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
           c.setHex(R.palette[Math.floor(rnd() * R.palette.length)]).multiplyScalar(0.85 + 0.3 * rnd()); im.setColorAt(i, c);
         });
         im.name = 'terrain.uwRocks'; im.userData.nearOnly = true; im.userData.noReflect = true;
-        im.castShadow = false; im.receiveShadow = WATER_OPT >= 1; im.frustumCulled = false;
-        group.add(im); stats.meshes++;
+        im.castShadow = false; im.receiveShadow = WATER_OPT >= 1;
+        enableCulling(im); group.add(im); stats.meshes++;
       }
       if (WATER_OPT >= 1) {
         const sz = 32, data = new Uint8Array(sz * sz * 4);
@@ -355,7 +350,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
           sim.setMatrixAt(i, m4);
         });
         sim.name = 'terrain.uwRockShadows'; sim.userData.nearOnly = true; sim.userData.noReflect = true;
-        sim.renderOrder = 1; sim.castShadow = false; sim.receiveShadow = false; sim.frustumCulled = false;
+        sim.renderOrder = 1; sim.castShadow = false; sim.receiveShadow = false;
+        enableCulling(sim);
         group.add(sim); stats.meshes++;
       }
       stats.triangles += 80 * rocks.length; out.rocks = rocks.length; out.rockTris = 80 * rocks.length;
@@ -415,7 +411,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
       });
       geo.setAttribute('aKBase', new THREE.InstancedBufferAttribute(baseA, 3));
       im.name = 'terrain.uwKelp'; im.userData.nearOnly = true; im.userData.noReflect = true;
-      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.castShadow = false; im.receiveShadow = false;
+      enableCulling(im);
       im.onBeforeRender = tick;
       const triPer = geo.index.count / 3;
       group.add(im); stats.meshes++; stats.triangles += triPer * list.length; out.kelp += list.length; out.kelpTris += triPer * list.length;
@@ -472,7 +469,8 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
       });
       geo.setAttribute('aKBase', new THREE.InstancedBufferAttribute(baseA, 3));
       im.name = 'terrain.uwBush'; im.userData.nearOnly = true; im.userData.noReflect = true;
-      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.castShadow = false; im.receiveShadow = false;
+      enableCulling(im);
       im.onBeforeRender = tick;
       const triPer = geo.index.count / 3;
       group.add(im); stats.meshes++; stats.triangles += triPer * items.length; out.bush = items.length; out.bushTris = triPer * items.length;
@@ -494,23 +492,23 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
         items.push([x, -dep - 0.04, z, s, rnd(), rnd() < 0.8 ? pal : Math.floor(rnd() * C.palette.length), bR[0] + Math.floor(rnd() * (bR[1] - bR[0] + 1))]);
       }
     }
-    for (let nb = bR[0]; nb <= bR[1]; nb++) {
-      const list = items.filter((it) => it[6] === nb);
-      if (!list.length) continue;
-      const geo = coralGeometry(nb, rnd); disposables.push(geo);
+    {
+      const medBranch = Math.round((bR[0] + bR[1]) / 2);
+      const geo = coralGeometry(medBranch, rnd); disposables.push(geo);
       const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: C.roughness ?? 0.8, metalness: 0, flatShading: true });
       disposables.push(mat);
-      const im = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach(([x, y, z, s, t, p], i) => {
+      const im = new THREE.InstancedMesh(geo, mat, items.length);
+      items.forEach(([x, y, z, s, t, p], i) => {
         e.set((t - 0.5) * 0.25, t * 53.1, (rnd() - 0.5) * 0.25); q.setFromEuler(e);
         const w = s * (0.8 + 0.5 * rnd());
         m4.compose(v.set(x, y, z), q, sc.set(w, s, w * (0.8 + 0.4 * rnd()))); im.setMatrixAt(i, m4);
         c.setHex(C.palette[p]).multiplyScalar(0.85 + 0.3 * rnd()); im.setColorAt(i, c);
       });
       im.name = 'terrain.uwCoral'; im.userData.nearOnly = true; im.userData.noReflect = true;
-      im.castShadow = false; im.receiveShadow = false; im.frustumCulled = false;
+      im.castShadow = false; im.receiveShadow = false;
+      enableCulling(im);
       const triPer = geo.attributes.position.count / 3;
-      group.add(im); stats.meshes++; stats.triangles += triPer * list.length; out.coral += list.length; out.coralTris += triPer * list.length;
+      group.add(im); stats.meshes++; stats.triangles += triPer * items.length; out.coral = items.length; out.coralTris = triPer * items.length;
     }
   }
 
@@ -556,22 +554,27 @@ export function buildUnderwaterLife({ LOOK, depthAt, group, stats, disposables }
         c.setHex(col).multiplyScalar(0.9 + 0.2 * rnd()); im.setColorAt(i, c);
       }
       const up = new THREE.Vector3(0, 1, 0), tgt = new THREE.Vector3(), pos = new THREE.Vector3();
+      const bedCache = new Float32Array(fish.length);
+      let frameCount = -1;
+      const DEPTH_INTERVAL = 30;
       const update = () => {
         tick();
         const t = clock.value;
-        if (Math.abs(t - phaseClock.last) < 1e-3) return;   // once per frame (several passes draw it)
+        if (Math.abs(t - phaseClock.last) < 1e-3) return;
         phaseClock.last = t;
+        frameCount++;
         fish.forEach((f, n) => {
           const S = f.sch, s = S.s0 + t * S.rate;
           const [x0, z0] = S.path(s), [x1, z1] = S.path(s + 0.02);
           let hx = x1 - x0, hz = z1 - z0; const hl = Math.hypot(hx, hz) || 1; hx /= hl; hz /= hl;
           const wob = 0.25 * Math.sin(t * 0.9 + f.j);
           const px = x0 + f.ox * -hz + f.oz * hx + wob * hx, pz = z0 + f.ox * hx + f.oz * hz + wob * hz;
-          const bed = -depthAt(px, pz);
-          const y = Math.min(-0.7, Math.max(bed + 0.35, S.y + f.oy + 0.12 * Math.sin(t * 0.7 + f.j)));   // under the surface, over the bed
+          if (frameCount < 1 || (frameCount + n) % DEPTH_INTERVAL === 0) bedCache[n] = -depthAt(px, pz);
+          const bed = bedCache[n];
+          const y = Math.min(-0.7, Math.max(bed + 0.35, S.y + f.oy + 0.12 * Math.sin(t * 0.7 + f.j)));
           pos.set(px, y, pz);
           tgt.set(px + hx, y + 0.05 * Math.cos(t * 0.7 + f.j), pz + hz);
-          m4.lookAt(tgt, pos, up);   // +z toward the heading (Object3D convention)
+          m4.lookAt(tgt, pos, up);
           q.setFromRotationMatrix(m4);
           m4.compose(pos, q, sc.set(f.s, f.s, f.s));
           im.setMatrixAt(n, m4);

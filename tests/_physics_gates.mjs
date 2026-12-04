@@ -1,0 +1,167 @@
+// _physics_gates.mjs — acceptance gates for the physics overhaul (Hobie 14 J/Z/T, ILCA, AC50, AC75).
+// Physics only (no three.js). Calm-water steady states, a wave-coupled run per boat, the takeoff demo, the shoreline
+// autopilot's gybes and the AC boards' cant logic. Every case runs 25–40 s at the fixed 120 Hz step.
+// Run:  node tests/_physics_gates.mjs [--json]          (exits non-zero if a gate fails)
+// or in the browser (served root):  (await import('/tests/_physics_gates.mjs')).runGates(location.origin + '/')
+const KT = 0.514444, R2D = 180 / Math.PI, H = 1 / 120;
+
+export async function runGates(base, opts = {}) {
+  const P = await import(base + 'physics.js');
+  const { createDemo } = await import(base + 'demo.js');
+  const { createCourse, trimFor } = await import(base + 'course.js');
+  const { createWaves } = await import(base + 'waves.js');
+  const res = [];
+  const gate = (name, ok, detail) => { res.push({ name, pass: !!ok, detail }); };
+  const inR = (v, a, b) => v >= a && v <= b;
+  const mean = (a) => a.reduce((s, x) => s + x, 0) / Math.max(1, a.length);
+  const r2 = (x) => Math.round(x * 100) / 100;
+
+  // steady run: settle T s, stats over the last `tail` s
+  function run(boat, ctl, { T = 30, tail = 8, waves = false, onStep = null } = {}) {
+    P.setBoatClass(boat);
+    let w = null;
+    if (waves) { w = createWaves({ spectrum: 'gerstner4' }); w.setMode('chop'); }
+    const sim = P.createSim({ ...ctl, waves: w });
+    sim.reset({ ...ctl, u0: ctl.u0 ?? 3 });
+    const N = Math.round(T / H), nT = Math.round(tail / H);
+    const A = { ride: [], kt: [], pitch: [], heel: [], lee: [], flight: [], lwShare: [], wwWet: [], planeLift: [] };
+    let vent = 0, onsets = 0, vPrev = false, cap = false;
+    for (let i = 0; i < N; i++) {
+      if (w) w.update(H, ctl.tws * KT, -Math.PI / 2);
+      const o = sim.step(H);
+      if (onStep) onStep(sim, o, i * H);
+      if (o.capsized) { cap = true; break; }
+      if (i >= N - nT) {
+        const ww = o.crew.side > 0 ? 1 : 0, lw = 1 - ww;
+        A.ride.push(o.ride); A.kt.push(o.speedKt); A.pitch.push(o.pitch * R2D);
+        A.heel.push(-o.roll * o.crew.side * R2D);                 // + = heeled to leeward
+        A.lee.push(o.leewayDeg); A.flight.push(o.flight); A.planeLift.push(o.planeLift || 0);
+        const tot = o.liftSide[0] + o.liftSide[1];
+        A.lwShare.push(tot > 1 ? o.liftSide[lw] / tot : 0);
+        A.wwWet.push(o.wetSide[ww]);
+        const v = o.ventilating[0] || o.ventilating[1];
+        if (v) vent++; if (v && !vPrev) onsets++; vPrev = v;
+      }
+    }
+    if (cap) return { capsized: true };
+    return {
+      capsized: false, ride: r2(mean(A.ride)), rideMin: r2(Math.min(...A.ride)), rideMax: r2(Math.max(...A.ride)),
+      kt: r2(mean(A.kt)), pitch: r2(mean(A.pitch)), heel: r2(mean(A.heel)), heelMax: r2(Math.max(...A.heel)), leeway: r2(mean(A.lee)),
+      flight: r2(mean(A.flight)), vent: r2(vent / nT), onsets, lwShare: r2(mean(A.lwShare)), wwWet: r2(Math.max(...A.wwWet)),
+      planeLift: Math.round(mean(A.planeLift)), rake: r2(sim.out.rake), cant: sim.out.cant.map(r2), sim,
+    };
+  }
+  const show = (o) => { if (o.capsized) return 'CAPSIZED'; const { sim, ...rest } = o; return JSON.stringify(rest); };
+
+  // ---------------- Hobie 14 ----------------
+  const H14 = { tws: 15, twa: 100, mainSheet: 78, jibSheet: 78, crewMode: 'trapeze', crewX: -1, autoRake: true, rake: 4.0 };
+  const J = run('hobie', { ...H14, foil: 'J' });
+  gate('H14 J 15kt/100: ride 0.35–0.50, 15–17.5 kt, pitch 1.0–2.3°, leeward > 55 %, no steady vent',
+    !J.capsized && inR(J.ride, 0.35, 0.50) && inR(J.kt, 15, 17.5) && inR(J.pitch, 1.0, 2.3) && J.lwShare > 0.55 && J.vent === 0, show(J));
+  const Z = run('hobie', { ...H14, foil: 'Z' });
+  gate('H14 Z 15kt/100: ride 0.35–0.50, 15–17.5 kt, pitch 1.0–2.3°, leeway < 1.5°',
+    !Z.capsized && inR(Z.ride, 0.35, 0.50) && inR(Z.kt, 15, 17.5) && inR(Z.pitch, 1.0, 2.3) && Math.abs(Z.leeway) < 1.5, show(Z));
+  const T = run('hobie', { ...H14, foil: 'T', autoRake: false, rake: 4.0 });
+  gate('H14 T fixed rake: porpoises (ride swing > 0.25 m, cyclic ventilation)',
+    !T.capsized && T.rideMax - T.rideMin > 0.25 && T.onsets >= 2, show(T));
+  const sweep = [12, 15, 18, 20].map((tws) => run('hobie', { ...H14, foil: 'J', tws }));
+  const kts = sweep.map((o) => o.capsized ? NaN : o.kt);
+  gate('H14 J speed rises 12→15→18→20 kt TWS, no 14.3 kt plateau, no capsize',
+    kts.every((k, i) => Number.isFinite(k) && (i === 0 || k > kts[i - 1] + 0.2)) && kts[3] > 16.5, 'kt ' + kts.join(' / ') + ' heel ' + sweep.map((o) => o.heel).join(' / '));
+  // gust: 15 → 21 kt for 6 s on a reach; she heels a little more but stays up
+  {
+    let hMax = 0;
+    const g = run('hobie', { ...H14, foil: 'Z' }, { T: 40, tail: 14, onStep: (sim, o, t) => {
+      if (t > 26 && t < 32) sim.setControls({ tws: 21 }); else if (t >= 32) sim.setControls({ tws: 15 });
+      if (t > 26) hMax = Math.max(hMax, -o.roll * o.crew.side * R2D);
+    } });
+    gate('H14 gust 15→21 kt: heels dynamically (peak 8–14°), no capsize', !g.capsized && inR(hMax, 8, 14), 'peak heel ' + r2(hMax) + ' ' + show(g));
+  }
+  // takeoff demo, all three foils
+  for (const foil of ['J', 'Z', 'T']) {
+    P.setBoatClass('hobie');
+    const sim = P.createSim({ foil });
+    let lift = null;
+    const demo = createDemo(sim, { onStage: (s) => { if (s.index === 2) lift = demo.time; } });
+    sim.setControls({ foil }); demo.start();
+    let t = 0;
+    while (demo.playing && t < 60) { sim.step(H); demo.tick(sim.out, H); t += H; if (sim.out.capsized) break; }
+    gate(`H14 ${foil} takeoff demo lifts off in 10–22 s`, lift !== null && inR(lift, 10, 22) && !sim.out.capsized, 'liftoff ' + (lift === null ? 'none' : r2(lift) + ' s'));
+  }
+  // shoreline autopilot: two clean gybes
+  {
+    P.setBoatClass('hobie');
+    const sim = P.createSim({ foil: 'J' });
+    const course = createCourse(sim);
+    course.start();
+    let t = 0;
+    while (t < 420) { sim.step(H); course.update(H, sim.out); t += H; if (course.log.filter((e) => e.type === 'gybe-done').length >= 2) break; }
+    const gy = course.log.filter((e) => e.type === 'gybe-done').length, bad = course.log.filter((e) => e.type === 'capsized' || e.type === 'aground').length;
+    gate('H14 shoreline autopilot: 2 gybes, no capsize / grounding', gy >= 2 && bad === 0 && !sim.out.capsized, `gybes ${gy}, bad ${bad}, t ${r2(t)} s`);
+  }
+
+  // ---------------- ILCA ----------------
+  const tr = (twa) => trimFor(twa);
+  const ilcaFly = [8, 12, 15, 18].map((tws) => run('ilca', { foil: 'J', tws, twa: 100, ...tr(100), crewMode: 'trapeze', crewX: -0.6 }));
+  gate('ILCA never foils (flight 0, no foil lift) at 8/12/15/18 kt', ilcaFly.every((o) => !o.capsized && o.flight === 0 && o.ride < 0.05),
+    ilcaFly.map((o) => o.capsized ? 'CAP' : `${o.kt}kt ride ${o.ride}`).join(' | '));
+  const iUp = run('ilca', { foil: 'J', tws: 12, twa: 45, mainSheet: 92, jibSheet: 0, crewMode: 'trapeze', crewX: -0.3 });
+  gate('ILCA upwind 45°/12 kt: 4.5–5.8 kt, heel 10–18°', !iUp.capsized && inR(iUp.kt, 4.5, 5.8) && inR(iUp.heel, 10, 18), show(iUp));
+  const iRch = run('ilca', { foil: 'J', tws: 16, twa: 120, ...tr(120), crewMode: 'trapeze', crewX: -1 });
+  gate('ILCA broad reach 120°/16 kt: planes at 9–13 kt, pitch +2–5°, no capsize', !iRch.capsized && inR(iRch.kt, 9, 13) && inR(iRch.pitch, 2, 5) && iRch.planeLift > 0, show(iRch));
+
+  // ---------------- AC50 / AC75 ----------------
+  const AC = { foil: 'J', twa: 100, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', crewX: -0.3, autoRake: true, rake: 4.0, u0: 6 };
+  for (const [id, g] of [['ac50', { kt: [34, 42], ride: [1.1, 1.45], pitch: [0, 2], heel: [-3, 6], up: [26, 33], upTwa: 48 }],
+    ['ac75', { kt: [38, 48], ride: [1.25, 1.65], pitch: [0, 2], heel: [-4, 4], up: [30, 37], upTwa: 45 }]]) {
+    const U = id.toUpperCase();
+    const reach = run(id, { ...AC, tws: 15 }, { T: 40 });
+    gate(`${U} 15kt/100: ${g.kt[0]}–${g.kt[1]} kt, ride ${g.ride[0]}–${g.ride[1]}, pitch ${g.pitch[0]}–${g.pitch[1]}°, heel ${g.heel[0]}–${g.heel[1]}°, windward board dry`,
+      !reach.capsized && inR(reach.kt, ...g.kt) && inR(reach.ride, ...g.ride) && inR(reach.pitch, ...g.pitch) && inR(reach.heel, ...g.heel) && reach.wwWet === 0, show(reach));
+    const up = run(id, { ...AC, tws: 15, twa: g.upTwa, u0: 14 }, { T: 40 });   // bears up from a foiling start
+    gate(`${U} upwind ${g.upTwa}°/15 kt: foils at ${g.up[0]}–${g.up[1]} kt`, !up.capsized && up.flight > 0.99 && inR(up.kt, ...g.up), show(up));
+    const lo = [10, 18].map((tws) => run(id, { ...AC, tws, u0: 12 }, { T: 40 }));
+    gate(`${U} 10 / 18 kt TWS reach: flies, windward board dry, no capsize`, lo.every((o) => !o.capsized && o.flight > 0.99 && o.wwWet === 0),
+      lo.map((o) => o.capsized ? 'CAP' : `${o.kt}kt ride ${o.ride} heel ${o.heel}`).join(' | '));
+    const wv = run(id, { ...AC, tws: 15 }, { T: 40, waves: true });
+    gate(`${U} wave-coupled 15 kt chop: flies, no capsize`, !wv.capsized && wv.flight > 0.95, show(wv));
+    // boards: both down while slow, windward up once flying, both down again right after a tack/gybe
+    {
+      P.setBoatClass(id);
+      const sim = P.createSim({ ...AC, tws: 15 }); sim.reset({ ...AC, tws: 15, u0: 1 });
+      const slow = sim.out.cant.slice();
+      for (let i = 0; i < 40 / H; i++) sim.step(H);
+      const flying = sim.out.cant.slice();
+      sim.setTackSide(-sim.st.tackSide);
+      let inTack = [0, 0];
+      for (let i = 0; i < 2.2 / H; i++) { sim.step(H); if (i * H > 1.6 && i * H < 1.7) inTack = sim.out.cant.slice(); }   // after the old windward board's travel
+      for (let i = 0; i < 5 / H; i++) sim.step(H);
+      const after = sim.out.cant.slice(), ww = sim.st.tackSide > 0 ? 1 : 0;
+      gate(`${U} boards: both down slow, windward up flying, both down in the tack, new windward up after`,
+        slow[0] === 0 && slow[1] === 0 && Math.max(...flying) > 0.99 && Math.max(...inTack) < 0.6 && after[ww] > 0.99 && after[1 - ww] === 0 && !sim.out.capsized,
+        JSON.stringify({ slow, flying: flying.map(r2), inTack: inTack.map(r2), after: after.map(r2) }));
+    }
+  }
+  // wave-coupled Hobie / ILCA
+  {
+    const wj = run('hobie', { ...H14, foil: 'J' }, { waves: true });
+    gate('H14 J wave-coupled 15 kt chop: flies, < 20 % ventilation, no capsize', !wj.capsized && wj.flight > 0.9 && wj.vent < 0.2, show(wj));
+    const wi = run('ilca', { foil: 'J', tws: 15, twa: 100, ...tr(100), crewMode: 'trapeze', crewX: -0.6 }, { waves: true });
+    gate('ILCA wave-coupled 15 kt chop: sails, no capsize, no foiling', !wi.capsized && wi.flight === 0, show(wi));
+  }
+  P.setBoatClass('hobie');
+  const failed = res.filter((r) => !r.pass).length;
+  return { failed, total: res.length, results: res };
+}
+
+// node entry
+if (typeof process !== 'undefined' && process.argv && /_physics_gates\.mjs$/.test(process.argv[1] || '')) {
+  const { pathToFileURL } = await import('node:url');
+  const path = await import('node:path');
+  const root = pathToFileURL(path.resolve(path.dirname(process.argv[1]), '..') + path.sep).href;
+  const out = await runGates(root);
+  if (process.argv.includes('--json')) console.log(JSON.stringify(out, null, 1));
+  else for (const r of out.results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}\n      ${r.detail}`);
+  console.log(`${out.total - out.failed}/${out.total} gates pass`);
+  process.exit(out.failed ? 1 : 0);
+}

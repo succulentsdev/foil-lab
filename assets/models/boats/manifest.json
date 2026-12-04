@@ -1,0 +1,174 @@
+{
+  "_readme": "Written by scripts/boat-pipeline (add-boat). Frame: +X bow, +Y up, +Z starboard, waterline at Y 0. classId: the procedural class hull this glb replaces in the sim.",
+  "boats": {
+    "laser-dinghy": {
+      "slug": "laser-dinghy",
+      "name": "Laser Dinghy",
+      "classId": "ilca",
+      "modelPath": "models/boats/laser-dinghy/model.glb",
+      "blendPath": "models/boats/laser-dinghy/master.blend",
+      "meshSource": "parametric",
+      "reference": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laser_Standard_160588_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+        "title": "wikipedia lead image Laser Dinghy",
+        "source": "wikipedia",
+        "bg": "border-flood",
+        "input": "ref_input.png"
+      },
+      "lookup": {
+        "wikiTitle": "Laser (dinghy)",
+        "wikiUrl": "https://en.wikipedia.org/wiki/Laser_(dinghy)",
+        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laser_Standard_160588_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
+      },
+      "spec": {
+        "name": "Laser Dinghy",
+        "classId": "ilca",
+        "type": "monohull",
+        "loa": 4.19,
+        "beam": 1.39,
+        "hullDepth": 0.4,
+        "mastHeight": 6.45,
+        "draft": 0.92,
+        "waterlineOffsetY": 0.12,
+        "hasFoils": false,
+        "foilType": "centerboard",
+        "rudderCount": 1,
+        "sailType": "soft_main",
+        "hasJib": false,
+        "slug": "laser-dinghy"
+      },
+      "replace": [
+        "hull_ilca",
+        "cockpit_ilca"
+      ],
+      "pivots": {
+        "Pivot_Mast": [
+          0.75,
+          0.28,
+          0.0
+        ],
+        "Pivot_Rudder": [
+          -2.1201,
+          0.22,
+          0.0
+        ],
+        "Pivot_Centerboard": [
+          0.3017,
+          0.0,
+          0.0
+        ]
+      },
+      "bytes": 22824,
+      "tris": 15539,
+      "updated": "2026-12-04T12:28:16Z"
+    },
+    "ac75": {
+      "slug": "ac75",
+      "name": "AC75",
+      "classId": "ac75",
+      "modelPath": "models/boats/ac75/model.glb",
+      "spec": {
+        "name": "AC75",
+        "classId": "ac75",
+        "type": "foiling_monohull",
+        "loa": 20.7,
+        "beam": 5.0,
+        "hullDepth": 1.8,
+        "mastHeight": 28.5,
+        "draft": 4.05,
+        "waterlineOffsetY": 0.55,
+        "hasFoils": true,
+        "foilType": "T-foil",
+        "rudderCount": 1,
+        "sailType": "twin_skin",
+        "hasJib": true,
+        "slug": "ac75"
+      },
+      "replace": [
+        "hull_ac75",
+        "hull_bustle",
+        "stripe_ac75"
+      ],
+      "pivots": {
+        "Pivot_Mast": [
+          1.8009,
+          1.25,
+          0.0
+        ],
+        "Pivot_Rudder": [
+          -10.5984,
+          -0.15,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          0.4968,
+          0.65,
+          -1.4
+        ],
+        "Pivot_Foil_Stbd": [
+          0.4968,
+          0.65,
+          1.4
+        ]
+      },
+      "bytes": 26104,
+      "tris": 17016,
+      "updated": "2026-12-04T12:13:49Z"
+    },
+    "ac50": {
+      "slug": "ac50",
+      "name": "AC50",
+      "classId": "ac50",
+      "modelPath": "models/boats/ac50/model.glb",
+      "spec": {
+        "name": "AC50",
+        "classId": "ac50",
+        "type": "foiling_catamaran",
+        "loa": 15.0,
+        "beam": 8.47,
+        "hullDepth": 1.3,
+        "hullBeam": 0.95,
+        "hullCenterOffset": 0.449,
+        "mastHeight": 23.6,
+        "draft": 2.75,
+        "waterlineOffsetY": 0.35,
+        "hasFoils": true,
+        "foilType": "J-foil",
+        "rudderCount": 2,
+        "sailType": "rigid_wingsail",
+        "hasJib": true,
+        "slug": "ac50"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          1.005,
+          1.25,
+          0.0
+        ],
+        "Pivot_Rudder_Port": [
+          -7.605,
+          -0.05,
+          -3.803
+        ],
+        "Pivot_Rudder_Stbd": [
+          -7.605,
+          -0.05,
+          3.803
+        ],
+        "Pivot_Foil_Port": [
+          0.795,
+          0.25,
+          -3.5489
+        ],
+        "Pivot_Foil_Stbd": [
+          0.795,
+          0.25,
+          3.5489
+        ]
+      },
+      "bytes": 25348,
+      "tris": 15079,
+      "updated": "2026-12-04T12:13:52Z"
+    }
+  }
+}
