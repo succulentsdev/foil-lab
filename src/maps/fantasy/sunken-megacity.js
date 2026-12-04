@@ -40,9 +40,16 @@ const SPAN = 60, DECK = 24;   // bays are centred on multiples of SPAN, so the p
 const onViaduct = (v, x, z) => Math.abs(wrapD((v.axis === 'z' ? x : z) - v.at, T)) < AV;
 // blocks
 const BLOCKS = [];   // { i, j, cx, cz, b: [{ x, z, hw, hd, h, kind, broken, tilt: [rx, rz], seed }] }
+const LN = rng(5150);
 for (let i = 0; i < NB; i++) for (let j = 0; j < NB; j++) {
   const cx = bCentre(i), cz = bCentre(j), d = downtown(cx, cz), b = [];
-  if (dist(cx, cz, SPAWN.x, SPAWN.z) < B * 0.9) { BLOCKS.push({ i, j, cx, cz, b }); continue; }   // open plaza at the start
+  if (dist(cx, cz, SPAWN.x, SPAWN.z) < B * 0.9) {   // beside the start: low broken ruins either side of the avenue
+    for (const [ox, oz] of [[-27, -27], [27, -27], [-27, 27], [27, 27]]) {
+      if (LN() < 0.2) continue;
+      b.push({ x: cx + ox, z: cz + oz, hw: LN.range(10, 17), hd: LN.range(10, 17), h: LN.range(9, 24), kind: LN() < 0.6 ? 'brick' : 'concrete', broken: LN() < 0.65, tilt: LN() < 0.3 ? [LN.range(-0.05, 0.05), LN.range(-0.05, 0.05)] : [0, 0], seed: 1 + Math.floor(LN() * 1e6) });
+    }
+    BLOCKS.push({ i, j, cx, cz, b }); continue;
+  }
   if (d > 0) {
     const big = L() < 0.45 + 0.4 * d;
     const lots = big ? [[0, 0]] : [[-27, -27], [27, -27], [-27, 27], [27, 27]].filter(() => L() < 0.7);
@@ -76,6 +83,41 @@ for (let t = 0; TOPPLED.length < 6 && t < 400; t++) {
   const rest = len * Math.cos(lean) - 3, tx = blk.cx + dx * (48 + len * Math.sin(lean)), tz = blk.cz + dz * (48 + len * Math.sin(lean));   // a building to rest on
   across.b.push({ x: tx, z: tz, hw: 16, hd: 16, h: rest, kind: 'brick', broken: false, tilt: [0, 0], seed: 1 + Math.floor(L() * 1e6) });
 }
+// broken highway overpasses crossing the start avenue (x = 0): concrete arch ribs under the deck, piers at the kerbs
+const OVERPASSES = [{ z: B * 1.5, broken: false }, { z: -B * 1.5, broken: true }];
+const OP_DECK = 17, OP_PIER = 33;
+// leaning radio masts standing in the flooded blocks, a red beacon blinking on top; the first few near the start
+const RADIO = [], RADIO_H = 70;
+{ const LR = rng(4417);
+  const freeAt = (x, z, pad) => {
+    if (Math.abs(wrapD(x, B)) < AV + pad || Math.abs(wrapD(z, B)) < AV + pad) return false;   // not on an avenue
+    if (VIADUCTS.some((v) => Math.abs(wrapD((v.axis === 'z' ? x : z) - v.at, T)) < AV + pad)) return false;
+    const blk = blockAt(bIndex(x), bIndex(z));
+    return blk.b.every((b) => Math.abs(wrapD(x - b.x, T)) > b.hw + pad || Math.abs(wrapD(z - b.z, T)) > b.hd + pad);
+  };
+  for (let t = 0; RADIO.length < 9 && t < 6000; t++) {
+    const near = RADIO.length < 3, a = LR() * TAU, rr = near ? LR.range(130, 330) : LR.range(350, T / 2);
+    const x = SPAWN.x + Math.cos(a) * rr, z = SPAWN.z + Math.sin(a) * rr;
+    if (!freeAt(x, z, 7) || RADIO.some((o) => dist(o.x, o.z, x, z) < (near ? 150 : 420))) continue;
+    if (OVERPASSES.some((o) => Math.abs(wrapD(z - o.z, T)) < 30 && Math.abs(wrapD(x, T)) < 60)) continue;
+    const la = LR() * TAU, lean = LR.range(0.07, 0.2);
+    RADIO.push({ x, z, h: LR.range(55, 92), ry: LR() * TAU, rx: Math.cos(la) * lean, rz: Math.sin(la) * lean });
+  }
+}
+// holographic buoys marking two racing avenues (x = 0 and z = 0), a pair every 90 m, cyan to port and magenta to starboard
+const BUOYS = [];
+for (let k = 0; k < T / 90; k++) {
+  const along = -T / 2 + 45 + k * 90;
+  for (const s of [-1, 1]) {
+    if (Math.abs(wrapD(along, T)) > AV + 12) BUOYS.push({ x: s * 21, z: along, c: s });     // avenue x = 0 (runs in z)
+    if (Math.abs(wrapD(along, T)) > AV + 12) BUOYS.push({ x: along, z: s * 21, c: -s });    // avenue z = 0 (runs in x)
+  }
+}
+// the small solid things in the water: overpass piers, mast feet, buoy floats
+const POSTS = [];
+for (const o of OVERPASSES) for (const sx of [-1, 1]) for (const sz of [-1, 1]) POSTS.push({ x: sx * OP_PIER, z: o.z + sz * 5.5, r: 2.6 });
+for (const o of RADIO) POSTS.push({ x: o.x, z: o.z, r: 5.5 });
+for (const o of BUOYS) POSTS.push({ x: o.x, z: o.z, r: 1.5 });
 // keep the viaduct piers' avenues clear of buildings that strayed into them (they never do: lots stay in the block)
 
 // ---- geometry ----
@@ -176,6 +218,70 @@ function vineGeometry(w, h) {
   g.translate(0, -h / 2, 0.15);
   return g;
 }
+// a rod between two points (lattice members)
+const _up = new THREE.Vector3(0, 1, 0);
+function rod(a, b, rad, sides) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const g = new THREE.CylinderGeometry(rad, rad, len, sides, 1, true);
+  g.translate(0, len / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(_up, d.normalize())); g.translate(a.x, a.y, a.z);
+  return g;
+}
+// a radio mast: three tapering legs with ring and zig-zag braces, a whip antenna and a couple of dishes (RADIO_H tall)
+function mastGeometry(hi) {
+  const parts = [], n = 12, sides = hi ? 6 : 4, P = (k, l) => {
+    const t = k / n, y = -4 + t * (RADIO_H + 4), rr = 5.2 * (1 - t) + 0.9 * t, a = l * TAU / 3;
+    return new THREE.Vector3(Math.cos(a) * rr, y, Math.sin(a) * rr);
+  };
+  for (let k = 0; k < n; k++) for (let l = 0; l < 3; l++) {
+    parts.push(rod(P(k, l), P(k + 1, l), 0.32 * (1 - k / n) + 0.12, sides));
+    parts.push(rod(P(k + 1, l), P(k + 1, (l + 1) % 3), 0.1, 4));
+    parts.push(rod(P(k, l), P(k + 1, (l + 1) % 3), 0.09, 4));
+  }
+  parts.push(rod(new THREE.Vector3(0, RADIO_H - 1, 0), new THREE.Vector3(0, RADIO_H + 7, 0), 0.22, sides));
+  for (const [y, a] of [[RADIO_H * 0.55, 0.4], [RADIO_H * 0.72, 2.6]]) {
+    const dish = new THREE.CylinderGeometry(2.0, 0.3, 0.9, hi ? 14 : 8, 1, true); dish.rotateZ(Math.PI / 2);
+    const rr = 5.2 * (1 - y / RADIO_H) + 1.6; dish.translate(rr, y, 0); dish.rotateY(a); parts.push(dish);
+  }
+  return mergeFree(parts);
+}
+// a highway overpass across a 60 m avenue (span along x): two arch ribs under the deck, piers at the kerbs; the
+// broken one has lost its middle, one end sagging toward the water
+function overpassGeometry(hi, broken) {
+  const r = rng(broken ? 31 : 17), parts = [], segs = hi ? 2 : 1;
+  const deckPart = (x0, x1) => {
+    const len = x1 - x0, c = (x0 + x1) / 2;
+    const d = bevelBox(len, 2.6, 15, 0.4, segs); d.translate(c, OP_DECK - 2.6, 0); parts.push(d);
+    for (const sz of [-1, 1]) { const p = bevelBox(len, 1.3, 0.6, 0.2, 1); p.translate(c, OP_DECK, sz * 7.2); parts.push(p); }
+  };
+  if (!broken) deckPart(-46, 46);
+  else {
+    deckPart(-46, -9); deckPart(12, 46);
+    for (let k = 0; k < 6; k++) { const ch = bevelBox(r.range(2, 4.5), 2.6, r.range(2, 4), 0.3, 1); ch.applyMatrix4(M4(-9 + r.range(-1, 1.5), OP_DECK - 2.6 + r.range(-0.6, 0.2), -6 + k * 2.4, r.range(-0.2, 0.2), r.range(-0.3, 0.3), r.range(-0.3, 0.1))); parts.push(ch); }
+    for (let k = 0; k < 10; k++) { const sp = facetedPrism({ height: r.range(2, 4.5), radius: 0.09, sides: 4, chamfer: 0, tip: 0.1 }); sp.applyMatrix4(M4(-8.5, OP_DECK - 1.3 + r.range(-0.8, 0.8), r.range(-6.5, 6.5), r.range(-0.4, 0.4), 0, -Math.PI / 2 + r.range(-0.5, 0.4))); parts.push(sp); }
+    const sag = bevelBox(18, 2.4, 14, 0.4, 1); sag.translate(-9, 0, 0); sag.applyMatrix4(M4(12, OP_DECK - 2.6, 0, 0.05, 0, 0.55)); parts.push(sag);
+  }
+  for (const sz of [-1, 1]) {   // arch ribs: a half ring of R 37 centred 20 m under the water, top just under the deck
+    const arch = new THREE.TorusGeometry(37, 1.3, hi ? 8 : 5, hi ? 40 : 22, Math.PI); arch.translate(0, -20, sz * 5.5); parts.push(arch);
+    for (const sx of [-1, 1]) {
+      const p = facetedPrism({ height: OP_DECK + 4, radius: 2.4, sides: 8, chamfer: 0.25, tip: 0, topBevel: 0.4 }); p.translate(sx * OP_PIER, -6, sz * 5.5); parts.push(p);
+    }
+  }
+  for (const sx of [-1, 1]) { const beam = bevelBox(4, 2.2, 15, 0.4, 1); beam.translate(sx * OP_PIER, OP_DECK - 4.4, 0); parts.push(beam); }
+  for (let k = -4; k <= 4; k++) { if (broken && Math.abs(k * 9.5) < 11) continue; const st = bevelBox(0.9, 5, 0.9, 0.15, 1); const x = k * 9.5, ya = -20 + Math.sqrt(Math.max(0, 37 * 37 - x * x)); for (const sz of [-1, 1]) { const q = st.clone(); q.scale(1, Math.max(0.2, (OP_DECK - 2.6 - ya) / 5), 1); q.translate(x, (OP_DECK - 2.6 + ya) / 2, sz * 5.5); parts.push(q); } st.dispose(); }   // spandrel posts
+  return mergeFree(parts);
+}
+// a holographic race buoy: a dark float with a short mast (solid), and its hologram (a ring and a light column)
+function buoyFloatGeometry(hi) {
+  const f = new THREE.CylinderGeometry(1.0, 1.35, 1.8, hi ? 14 : 8); f.translate(0, 0.2, 0);
+  const m = new THREE.CylinderGeometry(0.12, 0.16, 2.6, 6); m.translate(0, 2.3, 0);
+  return mergeFree([f, m]);
+}
+function buoyHoloGeometry(hi) {
+  const ring = new THREE.TorusGeometry(1.7, 0.12, 6, hi ? 32 : 16); ring.translate(0, 5.0, 0);
+  const ring2 = new THREE.TorusGeometry(1.1, 0.08, 6, hi ? 24 : 12); ring2.rotateX(Math.PI / 2); ring2.translate(0, 3.6, 0);
+  const col = new THREE.CylinderGeometry(0.22, 0.22, 7.5, 8, 1, true); col.translate(0, 4.2, 0);
+  return mergeFree([ring, ring2, col]);
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 export default {
@@ -186,9 +292,9 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x14183e, mid: 0x5a3a72, horizon: 0xe0705a, below: 0x2a3a46, sunColor: 0xffa070, sunSize: 1.6, glow: 0.5, glowPower: 10, halo: 0.18, stars: 0,
+    sky: { zenith: 0x120f34, mid: 0x4a2a66, horizon: 0xc85a62, below: 0x2a3a46, sunColor: 0xffa070, sunSize: 1.6, glow: 0.5, glowPower: 10, halo: 0.18, stars: 0,
       clouds: { lit: 0xff9a7a, dark: 0x3a2e52, amount: 0.5, scale: 0.6, speed: 0.008, top: 0.32 } },
-    fog: { color: 0x2e5862, density: 0.0004, height: 110, sunGlow: 0xc85a50 },
+    fog: { color: 0x24525a, density: 0.00048, height: 90, sunGlow: 0x7a3048 },
     sun: { dir: [-0.62, 0.1, -0.77], color: 0xff9a70, intensity: 0.8 },
     hemi: { sky: 0x5a7aa0, ground: 0x2a2a34, intensity: 0.75 },
     exposure: 1.0,
@@ -208,8 +314,11 @@ export default {
   windField(x, z, t) {
     const d = downtown(x, z);
     const dir = -Math.PI / 2 + 0.35 * Math.sin(K1 * x + 0.02 * t) + 0.18 * Math.sin(2 * K1 * z - 0.03 * t) + 0.12 * Math.sin(t * TAU / 80);
-    const speed = 1.1 - 0.25 * d + 0.08 * Math.sin(K1 * 2 * (x - z) + 0.05 * t);
-    return { speed, direction: dir + d * 0.3 * Math.sin(t * 0.4 + x * K1 * 9), turbulence: 0.03 + 0.15 * d, updraft: 0, drag: 0 };
+    const ax = 1 - Math.min(1, Math.abs(wrapD(x, B)) / AV), az = 1 - Math.min(1, Math.abs(wrapD(z, B)) / AV);   // 1 on an avenue's centre line
+    const canyon = Math.max(ax, az), lee = (1 - canyon) * (0.35 + 0.65 * d);                                     // the blocks shelter, downtown most
+    const gust = canyon * (0.12 + 0.1 * d) * (0.6 + 0.4 * Math.sin(0.5 * t + K1 * 7 * (x + z)));                // venturi down the canyons
+    const speed = (1.1 - 0.25 * d + 0.08 * Math.sin(K1 * 2 * (x - z) + 0.05 * t)) * (1 - 0.3 * lee) + gust;
+    return { speed, direction: dir + d * 0.3 * Math.sin(t * 0.4 + x * K1 * 9), turbulence: 0.03 + 0.15 * d + 0.05 * lee, updraft: 0, drag: 0 };
   },
 
   // the buildings and the viaduct piers are solid; avenues and plazas are open water
@@ -227,6 +336,7 @@ export default {
       for (const s of [-1, 1]) d = Math.min(d, Math.hypot(pa, across - s * 10) - 3.2);
       for (const b of v.breaks) d = Math.min(d, Math.max(Math.abs(wrapD(along - b, T)) - 10, Math.abs(across) - 13.5));   // the fallen slabs
     }
+    for (const o of POSTS) d = Math.min(d, Math.hypot(wrapD(x - o.x, T), wrapD(z - o.z, T)) - o.r);
     return d;
   },
 
@@ -235,13 +345,13 @@ export default {
     // weathered concrete and brick with moss on the ledges and a dark wet band at the waterline; glass towers reflect
     // the sky; windows come on at random, warm and cool
     const common = { params2: [10, 30, 2.4, -1], rim: 0x3a2a20, rimPow: 3 };
-    const concreteMat = kit.fx({ name: 'city.concrete', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x55534e, color2: 0x3e5a2a, emissive: 0xffa050, emissive2: 0xff4ab0, params: [1 / 3.6, 44, 0.8, 0], detail: [0.5, 0.025, 0.5, 0.75], spec: 0.25, ...common });
-    const brickMat = kit.fx({ name: 'city.brick', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x8a5e48, color2: 0x48642c, emissive: 0xffa458, emissive2: 0xffd090, params: [1 / 3.4, 36, 0.9, 0], detail: [0.9, 0.02, 0.4, 0.8], spec: 0.2, ...common });
-    const glassMat = kit.fx({ name: 'city.glass', features: ['METAL', 'WINDOWS', 'WET', 'DETAIL'], color: 0x2e4652, color2: 0x3e5a2a, emissive: 0xffb060, emissive2: 0x3af0ff, params: [1 / 3.8, 64, 0.82, 0], detail: [0.08, 0.0, 0.4, 0.22], spec: 0.9, ...common });
+    const concreteMat = kit.fx({ name: 'city.concrete', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x3e4a4c, color2: 0x3e5a2a, emissive: 0xffa050, emissive2: 0xff4ab0, params: [1 / 3.6, 44, 0.72, 0], detail: [0.5, 0.025, 0.5, 0.75], spec: 0.25, ...common });
+    const brickMat = kit.fx({ name: 'city.brick', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x5e4444, color2: 0x48642c, emissive: 0xffa458, emissive2: 0xff5ac0, params: [1 / 3.4, 36, 0.76, 0], detail: [0.9, 0.02, 0.4, 0.8], spec: 0.2, ...common });
+    const glassMat = kit.fx({ name: 'city.glass', features: ['METAL', 'WINDOWS', 'WET', 'DETAIL'], color: 0x1e3440, color2: 0x3e5a2a, emissive: 0xffb060, emissive2: 0x3af0ff, params: [1 / 3.8, 64, 0.74, 0], detail: [0.08, 0.0, 0.4, 0.22], spec: 0.9, ...common });
     const deckMat = kit.fx({ name: 'city.viaduct', features: ['MOSS', 'WET', 'DETAIL'], color: 0x8a867a, color2: 0x48642c, params2: [14, 40, 2.4, 6], detail: [0.6, 0.03, 0.5, 0.8], rim: 0x3a2a20, rimPow: 3, spec: 0.2 });
     const fallMat = kit.fx({ name: 'city.waterfall', features: ['BEAM'], color: 0xd8f4f0, params: [1.6, 1, 1, DECK], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const splashMat = kit.fx({ name: 'city.splash', features: ['RIPPLE'], color: 0xe8fff8, params: [0.12, 7, 1.4, 1.1], additive: true, transparent: true, depthWrite: false });
-    const vineMat = kit.fx({ name: 'city.vines', features: ['STRAND', 'SWAY'], color: 0x23401c, color2: 0x86a44a, params: [16, 1, 1, 1], sway: [0.5, 0.5, -9], side: THREE.DoubleSide, rim: 0x2a3a10, rimPow: 2 });
+    const vineMat = kit.fx({ name: 'city.vines', features: ['STRAND', 'SWAY'], color: 0x2a4a1e, color2: 0x9ac452, emissive: 0x16380e, params: [16, 1, 1, 1], sway: [0.5, 0.5, -9], side: THREE.DoubleSide, rim: 0x2a3a10, rimPow: 2 });
     const farMat = kit.fx({ name: 'city.far', features: ['FAR', 'WINDOWS'], color: 0x22263a, emissive: 0xffa050, emissive2: 0x4af0ff, params: [1 / 6, 30, 0.86, 0], rim: 0x6a5060, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const MAT = { concrete: concreteMat, brick: brickMat, glass: glassMat };
 
@@ -292,15 +402,50 @@ export default {
       const a = r.range(-25, 25), c = Math.cos(ry), sn = Math.sin(ry);
       vines.push([x + a * c + s * 13 * sn, DECK + 0.6, z - a * sn + s * 13 * c, ry + (s > 0 ? 0 : Math.PI), r.range(0.7, 1.4)]);
     }
-    for (const blk of BLOCKS) for (const b of blk.b) if (b.h < 36 && !b.stump && r() < 0.6) for (let k = 0; k < 2; k++) {
-      const face = Math.floor(r() * 4), u = r.range(-0.7, 0.7);
+    for (const blk of BLOCKS) for (const b of blk.b) if (!b.stump && r() < (b.h < 36 ? 0.85 : 0.6)) for (let k = 0; k < (b.h < 36 ? 3 : 4); k++) {
+      const face = Math.floor(r() * 4), u = r.range(-0.75, 0.75);
       const [ox, oz, ry] = [[b.hw, u * b.hd, Math.PI / 2], [-b.hw, u * b.hd, -Math.PI / 2], [u * b.hw, b.hd, 0], [u * b.hw, -b.hd, Math.PI]][face];
-      vines.push([b.x + ox * 1.01, (b.broken ? b.h * 0.72 : b.h) + 0.2, b.z + oz * 1.01, ry, r.range(0.8, 1.6)]);
+      const y = b.h < 36 ? (b.broken ? b.h * 0.72 : b.h) + 0.2 : r.range(10, Math.min(32, b.h * 0.4));   // from the roof, or a ledge low on a tower
+      vines.push([b.x + ox * 1.01, y, b.z + oz * 1.01, ry, r.range(0.9, 1.8)]);
     }
     const vk = vines.filter((_, i) => i % (hi ? 1 : 2) === 0);
     const vineInst = kit.instanced(vineGeometry(7, 9), vineMat, Math.max(1, vk.length), 'city.vines');
     vk.forEach(([x, y, z, ry, s], i) => setInst(vineInst, i, x, y, z, ry, s, 0, 0, s));
     group.add(vineInst);
+
+    // broken highway overpasses across the start avenue, vines hanging off their parapets
+    for (const o of OVERPASSES) {
+      const m = kit.mesh(overpassGeometry(hi, o.broken), deckMat, 'city.overpass'); m.position.set(0, 0, o.z); group.add(m);
+    }
+    // leaning radio masts with blinking red beacons (top and part way up)
+    const mastMat = kit.fx({ name: 'city.mast', features: ['METAL'], color: 0x2e2a30, spec: 0.5, rim: 0x5a3a40, rimPow: 3, detail: [0, 0, 0, 0.45] });
+    const beaconMat = kit.fx({ name: 'city.beacon', features: ['GLOW', 'PULSE'], color: 0x5a0a08, emissive: 0xff2414, params2: [0, 1, 2.6, 0] });
+    const haloMat = kit.fx({ name: 'city.beacon.halo', features: ['GLOW', 'PULSE'], color: 0xff3020, emissive: 0x200000, params2: [0, 1, 2.6, 0], alpha: 0.35, additive: true, transparent: true, depthWrite: false });
+    const masts = kit.instanced(mastGeometry(hi), mastMat, RADIO.length, 'city.masts');
+    const beacons = kit.instanced(new THREE.IcosahedronGeometry(0.9, hi ? 2 : 1), beaconMat, RADIO.length * 2, 'city.beacons');
+    const halos = kit.instanced(new THREE.IcosahedronGeometry(3.2, hi ? 2 : 1), haloMat, RADIO.length * 2, 'city.beacon.halos');
+    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3();
+    RADIO.forEach((o, i) => {
+      const sy = o.h / RADIO_H; setInst(masts, i, o.x, 0, o.z, o.ry, 1, o.rx, o.rz, sy);
+      mtx.compose(new THREE.Vector3(o.x, 0, o.z), q.setFromEuler(e.set(o.rx, o.ry, o.rz)), new THREE.Vector3(1, sy, 1));
+      [[0, RADIO_H + 7.4, 0], [5.2 * 0.38 + 0.9 * 0.62 + 0.6, RADIO_H * 0.62 - 4 * 0.38, 0]].forEach(([lx, ly, lz], k) => {
+        v.set(lx, ly, lz).applyMatrix4(mtx); setInst(beacons, i * 2 + k, v.x, v.y, v.z, 0, k ? 0.7 : 1); setInst(halos, i * 2 + k, v.x, v.y, v.z, 0, k ? 0.7 : 1);
+      });
+    });
+    halos.renderOrder = 6;
+    group.add(masts, beacons, halos);
+    // holographic race buoys
+    const floatMat = kit.fx({ name: 'city.buoy', features: ['METAL'], color: 0x1a2228, spec: 0.6, rim: 0x2a4a50, rimPow: 3, detail: [0, 0, 0, 0.3] });
+    const holoMat = kit.fx({ name: 'city.buoy.holo', features: ['GLOW', 'PULSE'], color: 0xffffff, emissive: 0x0a1418, params2: [0, 1, 1.6, 0.3], alpha: 0.85, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const floats = kit.instanced(buoyFloatGeometry(hi), floatMat, BUOYS.length, 'city.buoys');
+    const holos = kit.instanced(buoyHoloGeometry(hi), holoMat, BUOYS.length, 'city.buoys.holo');
+    const cCyan = new THREE.Color(0x30f0ff), cMag = new THREE.Color(0xff3ac8);
+    BUOYS.forEach((o, i) => {
+      const ry = Math.abs(o.x) < 30 ? Math.PI / 2 : 0;   // ring faces along its avenue
+      setInst(floats, i, o.x, 0, o.z, ry, 1); setInst(holos, i, o.x, 0, o.z, ry, 1); holos.setColorAt(i, o.c > 0 ? cCyan : cMag);
+    });
+    holos.renderOrder = 6;
+    group.add(floats, holos);
 
     // far layer: a skyline of tower silhouettes round the horizon, windows coming on
     const horizon = new THREE.Group(); horizon.name = 'city.horizon'; horizon.userData.noWrap = true;

@@ -205,7 +205,8 @@ void main(){
     emi += mix(uEmissive, uEmissive2, n) * v * wl * pulse * 3.0; emi -= uEmissive; }
 #endif
 #ifdef WINDOWS
-  { vec2 g = vUv * uParams.xy; vec2 id = floor(g); vec2 f = fract(g);
+  { emi -= uEmissive;   // the emissive colours light the windows only, not the whole facade
+    vec2 g = vUv * uParams.xy; vec2 id = floor(g); vec2 f = fract(g);
     float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.25, f.y) * step(f.y, 0.78);
     float side = 1.0 - smoothstep(0.6, 0.9, abs(N.y));
     float lit = step(uParams.z, fh2(id + vSeed * 17.0)) * (0.7 + 0.3 * sin(uTime * 0.7 + fh2(id) * 40.0));
