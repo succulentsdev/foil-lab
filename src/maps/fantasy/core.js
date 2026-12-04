@@ -427,7 +427,12 @@ export function scatter(L, T) {
 
 // the far perimeter: a jagged wall all round the horizon (rows of offset ridges, centred on the origin, meant to ride
 // with the boat), plus whatever spires(r) adds (a list of geometries, placed by the caller). hMin/hMax: ridge height.
-export function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed, spires = null, base = -20 }) {
+// profile: 'jagged' (the original saw-edged ridge), or a calmer silhouette for the backdrop:
+//   'smooth'  rolling layered ridges;  'mesa' flat-topped tablelands with sheer cliffs and talus;
+//   'stepped' terraced cliffs;  'tabular' a level wall with sheer faces (ice shelf, tabular bergs)
+// The calm profiles use periodic low-frequency harmonics (no per-vertex randomness), so the skyline reads as shapes.
+export function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed, spires = null, base = -20, profile = 'jagged' }) {
+  if (profile !== 'jagged') return calmRing({ R, seg: Math.max(seg, 720), rows, hMin, hMax, seed, spires, base, profile });
   const r = rng(seed), pos = [], parts = [];
   for (let k = 0; k < rows; k++) {
     const Rk = R * (1 + 0.07 * k), sc = 1 + 0.3 * k, h = new Float32Array(seg);
@@ -451,6 +456,63 @@ export function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed, spires = n
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); parts.push(g);
   if (spires) parts.push(...spires(r));
   const out = mergeGeoms(parts); for (const p of parts) p.dispose();
+  return out;
+}
+
+// periodic noise round the ring: a sum of harmonics with random phases, normalised to 0..1
+function ringNoise(r, n, kMin, kMax, fall) {
+  const amp = [], ph = [], kk = [];
+  for (let k = kMin; k <= kMax; k++) { kk.push(k); amp.push(Math.pow(k, -fall) * r.range(0.6, 1.4)); ph.push(r() * TAU); }
+  const h = new Float32Array(n); let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) { const a = (i / n) * TAU; let v = 0; for (let j = 0; j < kk.length; j++) v += amp[j] * Math.sin(kk[j] * a + ph[j]); h[i] = v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  for (let i = 0; i < n; i++) h[i] = (h[i] - lo) / (hi - lo || 1);
+  return h;
+}
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+// terrace a 0..1 height into L flat levels joined by steep risers (riser = the fraction of each level that climbs)
+const terrace = (t, L, riser) => { const f = t * L, i = Math.min(L - 1, Math.floor(f)); return (i + sstep(1 - riser, 1, f - i)) / L; };
+function calmRing({ R, seg, rows, hMin, hMax, seed, spires, base, profile }) {
+  const r = rng(seed), pos = [], parts = [];
+  for (let k = 0; k < rows; k++) {
+    const Rk = R * (1 + 0.09 * k), sc = 1 + 0.32 * k, n = ringNoise(r, seg, 2, profile === 'smooth' ? 22 : 30, profile === 'smooth' ? 1.5 : 1.1);
+    const cols = [];   // each column: points from the skyline down to the base, outermost first
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * TAU + k * 0.41, ca = Math.cos(a), sa = Math.sin(a), t = n[i];
+      let q, prof;
+      if (profile === 'smooth') { q = Math.pow(t, 1.3); prof = [[1, 1], [0.995, 0.72], [0.985, 0.38], [0.97, 0]]; }
+      else if (profile === 'mesa') { q = terrace(t, 3, 0.16) * 0.85 + 0.15 * sstep(0.2, 0.9, t); prof = [[1, 1], [0.9995, 0.9], [0.997, 0.55], [0.988, 0.28], [0.975, 0]]; }
+      else if (profile === 'stepped') { q = terrace(t, 6, 0.12); prof = [[1, 1], [0.9995, 0.93], [0.996, 0.7], [0.993, 0.62], [0.99, 0.35], [0.978, 0]]; }
+      else { q = 0.82 + 0.18 * terrace(t, 2, 0.08); prof = [[1, 1], [0.9998, 0.97], [0.9995, 0.15], [0.993, 0]]; }   // tabular
+      const hh = (hMin + (hMax - hMin) * q) * sc;
+      cols.push(prof.map(([rf, yf]) => { const rr = Rk * rf, y = base + (hh - base) * yf; return [ca * rr, y, sa * rr]; }));
+    }
+    for (let i = 0; i < seg; i++) {
+      const A = cols[i], B = cols[(i + 1) % seg];
+      for (let j = 0; j < A.length - 1; j++) pos.push(...A[j], ...A[j + 1], ...B[j + 1], ...A[j], ...B[j + 1], ...B[j]);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); parts.push(g);
+  if (spires) parts.push(...spires(r));
+  const out = mergeGeoms(parts); for (const p of parts) p.dispose();
+  return out;
+}
+// a butte, mesa block or karst tower for the far backdrop (base at y = 0, flat-shaded facets, irregular footprint):
+// cap 'flat' = a tableland with sheer cliffs, a ledge and a talus apron; 'round' = a karst tower with a domed top;
+// 'table' = a tabular ice block (sheer all the way down)
+export function butteGeometry({ height, radius, seed = 1, sides = 22, cap = 'flat', stretch = 1 }) {
+  const r = rng(seed), H = height, W = radius;
+  const P = cap === 'round' ? [[1.25, 0], [1.02, 0.08], [1.0, 0.45], [0.92, 0.72], [0.74, 0.88], [0.44, 0.97], [0, 1]]
+    : cap === 'table' ? [[1.04, 0], [1.0, 0.04], [0.995, 0.96], [0.97, 1], [0, 1]]
+    : [[1.45, 0], [1.08, 0.2], [1.0, 0.24], [0.985, 0.58], [0.8, 0.61], [0.78, 0.97], [0.75, 1], [0, 1]];
+  const g = new THREE.LatheGeometry(P.map(([x, y]) => new THREE.Vector2(x * W, y * H)), sides), p = g.attributes.position;
+  const ph = [r() * TAU, r() * TAU, r() * TAU], am = [r.range(0.08, 0.16), r.range(0.05, 0.1), r.range(0.03, 0.06)];
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x);
+    const f = 1 + am[0] * Math.sin(2 * a + ph[0]) + am[1] * Math.sin(3 * a + ph[1]) + am[2] * Math.sin(5 * a + ph[2]);
+    p.setX(i, x * f * stretch); p.setZ(i, z * f);
+  }
+  const out = g.toNonIndexed(); g.dispose(); out.computeVertexNormals();
   return out;
 }
 

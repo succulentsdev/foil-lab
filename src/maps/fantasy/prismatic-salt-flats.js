@@ -8,7 +8,7 @@
 // Mostly dark (obsidian water, charcoal-violet basalt, gunmetal bismuth); colour flashes only at grazing angles and on
 // bevels. No chop; the wind swings in long, slow waves.
 import * as THREE from 'three';
-import { TAU, rng, wrapD, mergeGeoms, archGeometry, rockGeometry, setInst, facetedPrism, bevelBox, bevelFrame, basaltCluster, ridgeRing } from './core.js';
+import { TAU, rng, wrapD, mergeGeoms, archGeometry, rockGeometry, setInst, facetedPrism, bevelBox, bevelFrame, basaltCluster, ridgeRing, butteGeometry } from './core.js';
 
 const T = 3000;
 const SPAWN = { x: 150, z: 0 };    // on the course line, a short run before the first gate
@@ -160,26 +160,20 @@ function shelfGeometry(seed) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals();
   return g;
 }
-// the far perimeter: a jagged canyon wall all round (rows of offset ridges) plus tall crystal spires on it
-const crystalRidge = ({ R, hMin, hMax, seed }) => ridgeRing({ R, hMin, hMax, seed, spires: (r) => {
+// the far perimeter: salt tablelands all round (flat-topped mesas with sheer cliffs and talus, softened by the haze),
+// lone buttes standing off them, and a few clusters of leaning crystal massifs catching the nebula light
+const crystalRidge = ({ R, hMin, hMax, seed }) => ridgeRing({ R, hMin, hMax, seed, rows: 2, profile: 'mesa', spires: (r) => {
   const out = [];
-  for (let i = 0; i < 46; i++) {
-    const a = r() * TAU, hh = hMax * r.range(1.1, 2.0), c = facetedPrism({ height: hh, radius: hh * r.range(0.05, 0.09), sides: r() < 0.5 ? 4 : 6, chamfer: 0.15, tip: r.range(0.15, 0.3) });
-    c.applyMatrix4(M4(Math.cos(a) * R * r.range(1.0, 1.1), -10, Math.sin(a) * R * r.range(1.0, 1.1), r.range(-0.15, 0.15), r() * TAU, r.range(-0.15, 0.15))); out.push(c);
+  for (let i = 0; i < 14; i++) {
+    const a = r() * TAU, d = R * r.range(0.9, 0.98), h = hMax * r.range(0.45, 0.9);
+    const b = butteGeometry({ height: h + 30, radius: h * r.range(0.35, 0.8), seed: seed * 31 + i, cap: 'flat', stretch: r.range(1, 1.8) });
+    b.applyMatrix4(M4(Math.cos(a) * d, -30, Math.sin(a) * d, 0, r() * TAU, 0)); out.push(b);
   }
-  // break the zigzag up: flat-topped salt mesas and leaning crystal massifs at irregular bearings
-  for (let i = 0; i < 9; i++) {
-    const a = r() * TAU, w = R * r.range(0.07, 0.14), h = hMax * r.range(0.55, 0.95), d = R * r.range(0.96, 1.02);
-    const m = bevelBox(w, h + 30, w * r.range(0.35, 0.6), w * 0.04, 1);
-    m.applyMatrix4(M4(Math.cos(a) * d, -30, Math.sin(a) * d, 0, -a + Math.PI / 2, 0)); out.push(m);
-    const cap = bevelBox(w * 0.55, h * 0.25, w * 0.3, w * 0.03, 1);
-    cap.applyMatrix4(M4(Math.cos(a) * d, h - 2, Math.sin(a) * d, 0, -a + Math.PI / 2 + r.range(-0.2, 0.2), 0)); out.push(cap);
-  }
-  for (let i = 0; i < 7; i++) {
-    const a = r() * TAU, d = R * r.range(1.0, 1.06), n = 4 + Math.floor(r() * 4);
+  for (let i = 0; i < 5; i++) {
+    const a = r() * TAU, d = R * r.range(1.0, 1.06), n = 3 + Math.floor(r() * 3);
     for (let k = 0; k < n; k++) {
-      const hh = hMax * r.range(1.4, 2.6) * (k ? r.range(0.45, 0.8) : 1), lean = r.range(-0.45, 0.45);
-      const c = facetedPrism({ height: hh, radius: hh * r.range(0.08, 0.13), sides: 6, chamfer: 0.12, tip: r.range(0.2, 0.32) });
+      const hh = hMax * r.range(1.1, 1.9) * (k ? r.range(0.5, 0.8) : 1), lean = r.range(-0.35, 0.35);
+      const c = facetedPrism({ height: hh, radius: hh * r.range(0.09, 0.14), sides: 6, chamfer: 0.12, tip: r.range(0.2, 0.32) });
       const o = (k - n / 2) * R * 0.012;
       c.applyMatrix4(M4(Math.cos(a) * d - Math.sin(a) * o, -20, Math.sin(a) * d + Math.cos(a) * o, lean * Math.sin(a), r() * TAU, lean * Math.cos(a)));
       out.push(c);
@@ -253,9 +247,9 @@ export default {
     const rimMats = [glow('salt.rim.a', 0x4af0e8, 0.95), glow('salt.rim.b', 0xff5ad0, 0.95), glow('salt.rim.c', 0xffc44a, 0.95)];
     const monoMat = kit.fx({ name: 'salt.monolith', features: ['METAL', 'IRID'], color: 0x3a2a7a, params: [1.1, 0.9, 1.6, 1], detail: [0.5, 0, 0, 0.2], rim: 0x8ab0ff, rimPow: 3, spec: 0.9 });
     const shardMat = kit.fx({ name: 'salt.shards', features: ['ICE', 'IRID'], color: 0x6a4ae0, color2: 0xe0c8ff, params: [1.2, 0.8, 1.4, 1], rim: 0xff8ae0, rimPow: 3 });
-    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0x8a6aa8, color2: 0xfff4ff, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.5, 0.7], rim: 0xff9ae6, rimPow: 3, spec: 0.3 });
-    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x3e3268, color2: 0xf4e8ff, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.6, 0.6], rim: 0xd890ff, rimPow: 3, spec: 0.35 });
-    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x22184e, detail: [0.03, 1.5, 0.3, 0.8], rim: 0xff6ad8, rimPow: 2.5, spec: 0.25, side: THREE.DoubleSide });
+    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0x8a6aa8, color2: 0xfff4ff, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.1, 0.88], rim: 0xff9ae6, rimPow: 3, spec: 0.1 });
+    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x3e3268, color2: 0xf4e8ff, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.1, 0.9], rim: 0xd890ff, rimPow: 3, spec: 0.1 });
+    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x22184e, detail: [0.03, 1.5, 0.1, 0.93], rim: 0xff6ad8, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
 
     // mid layer: hero clusters
     for (const s of SITES) {
