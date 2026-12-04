@@ -134,9 +134,13 @@ export async function attachClassHulls(ctx = {}) {
       b.root.position.y = b.spec.waterlineOffsetY || 0;   // class frame: keel line at y 0
       cls.add(b.root);
       for (const h of hide) h.visible = false;
-      // glb foil arms / boards / rudders (extras.appendage) stay hidden here: the class draws its own, animated by cant,
-      // rake and helm, so showing both would double them up.
-      b.root.traverse((m) => { if (m.userData && m.userData.appendage) m.visible = false; });
+      // glb foil arms / boards / rudders (extras.appendage): handed to the class model, whose update() drives them with
+      // its cant / board lift and the helm and hides its own drawn foils (classBoats.js glbFoils)
+      const part = (n) => b.root.getObjectByName(n), rudders = [];
+      const arms = ['FoilArm_Stbd', 'FoilArm_Port'].map(part), boards = ['Daggerboard_Stbd', 'Daggerboard_Port'].map(part);
+      b.root.traverse((m) => { if (m.userData && m.userData.appendage && /^Rudder_/.test(m.name)) rudders.push(m); });
+      const main = arms[0] && arms[1] ? arms : boards[0] && boards[1] ? boards : [];
+      if (main.length || rudders.length) cls.userData.glbFoils = { main, rudders, kind: main === arms ? 'arm' : 'board' };
       if (ctx.env && typeof ctx.env.tintUnderwater === 'function') { try { ctx.env.tintUnderwater(b.root); } catch (err) { /* keep untinted */ } }
       if (ctx.boat && Array.isArray(ctx.boat.refractive)) b.root.traverse((m) => { if (m.isMesh) ctx.boat.refractive.push(m); });
       report[e.slug] = { status: 'loaded', classId: e.classId, hidden: hide.map((h) => h.name) };

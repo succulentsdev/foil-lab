@@ -122,6 +122,23 @@ function sailor(M, scale = 1) {
   return g;
 }
 
+// Drawn glb foils (boatAssetLoader puts FoilArm_* / Daggerboard_* / Rudder_* on group.userData.glbFoils): they take the
+// class's own cant / board lift and the helm, and the class's procedural foils are hidden. Visual only.
+function glbFoils(group, ap) {
+  const g = group.userData.glbFoils;
+  if (!g) return null;
+  if (!g.ready) {
+    for (const o of [...ap.main, ...ap.rudders]) o.visible = false;
+    for (const o of g.main) {
+      o.userData.rest = o.position.clone();
+      o.userData.slide = V(0, 1, 0).applyQuaternion(o.quaternion);   // board: up its (canted) case
+      const w = o.children.find((c) => /^FoilWing_/.test(c.name));   // arm: lowered angle from pivot to wing junction
+      if (w) o.userData.raise = 20 * PI / 180 - Math.atan2(w.position.y, Math.abs(w.position.z));
+    }
+    g.ready = true;
+  }
+  return g;
+}
 function appendages(p, M, root, opts = {}) {
   // returns { main: [stbdGroup, portGroup], rudders: [] } built from the class foil polylines
   const F = p.foil, sides = F.centre ? [1] : [1, -1], main = [];
@@ -230,6 +247,11 @@ function buildAc75(M) {
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.8) : 1; st.init = true;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
     for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].rotation.x = -(i === 0 ? 1 : -1) * raise * st.up[i]; }
+    const gf = glbFoils(group, ap);
+    if (gf) {
+      gf.main.forEach((o, i) => { o.rotation.x = -(i === 0 ? 1 : -1) * (o.userData.raise || raise) * st.up[i]; });
+      for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
+    }
   }
   return { group, update, ap };
 }
@@ -268,6 +290,11 @@ function buildAc50(M) {
     st.side += (side - st.side) * (st.init ? 1 - Math.exp(-dt / 0.5) : 1); crew.scale.z = st.side;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
     for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].position.y = 2.4 * st.up[i]; }   // board pulled up its case
+    const gf = glbFoils(group, ap);
+    if (gf) {
+      gf.main.forEach((o, i) => { o.position.copy(o.userData.rest).addScaledVector(o.userData.slide, 2.4 * st.up[i]); });
+      for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
+    }
   }
   return { group, update, ap };
 }
