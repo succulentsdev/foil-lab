@@ -7,7 +7,7 @@
 import { BOAT_CLASSES, BOAT_CLASS_IDS } from './constants.js';
 import { AREAS } from './areas.js';
 import { FANTASY_MAPS } from './src/maps/fantasy/index.js';
-import { readChoice, detectTier, saveChoice } from './quality.js';
+import { readChoice, detectTier, saveChoice, readStyle } from './quality.js';
 
 const STORE = 'foillab.menu';
 const IMG = (n) => `assets/menu/${n}.jpg`;
@@ -66,6 +66,7 @@ function startPicks() {
     lake: AREAS[s.lake] ? s.lake : 'cda',
     map: hasMap(s.map) ? s.map : FANTASY_MAPS[0].id,
     gfx: c === 'ultra' || c === 'high' || c === 'mobile' ? c : deviceGfx(),
+    look: readStyle(window),
   };
 }
 function playURL(p) {
@@ -76,11 +77,13 @@ function playURL(p) {
   u.searchParams.set('boat', p.boat);
   if (p.game === 'fantasy') u.searchParams.set('map', p.map); else u.searchParams.set('lake', p.lake);
   u.searchParams.set('quality', p.gfx);
+  if (p.look === 'stylized' && p.gfx !== 'mobile') u.searchParams.set('style', 'stylized'); else u.searchParams.delete('style');
   return u.href;
 }
+function saveLook(v) { try { if (v === 'stylized') localStorage.setItem('foillab.style', 'stylized'); else localStorage.removeItem('foillab.style'); } catch (_e) { /* storage blocked */ } }
 function sail(p) {
   writeStore({ game: p.game, boat: p.boat, lake: p.lake, map: p.map });
-  saveChoice(window, p.gfx);
+  saveChoice(window, p.gfx); saveLook(p.look);
   location.href = playURL(p);
 }
 
@@ -103,6 +106,12 @@ function whereTiles(game, p, compact) {
     if (!maps.length) return '';
     return `<h4 class="fm-subh">${CAT[c]}</h4><div class="fm-tiles" role="radiogroup" aria-label="${CAT[c]} maps">${maps.map((m) => tile('map', m.id, mapName(m), MAP_SUB[m.id] || '', m.img || `map-${m.id}`)).join('')}</div>`;
   }).join('');
+}
+const LOOKS = { default: { name: 'Default', sub: 'The standard look' }, stylized: { name: 'Stylized', sub: 'Fantasy maps: painted fog, matte light, art filter' } };
+function lookOpts(sel) {
+  return `<div class="fm-gfx fm-look" role="radiogroup" aria-label="Look">${Object.keys(LOOKS).map((k) => `
+    <button type="button" class="fm-gfx-opt" data-look="${k}" role="radio" aria-checked="${k === sel}">
+      <span class="fm-gfx-name">${LOOKS[k].name}</span><span class="fm-gfx-sub">${LOOKS[k].sub}</span></button>`).join('')}</div>`;
 }
 function gfxOpts(sel) {
   const dev = deviceGfx();
@@ -163,6 +172,7 @@ function showTitle() {
         <div class="fm-boats" role="radiogroup" aria-labelledby="fm-h-boat">${boatCards(p.boat)}</div></section>
       <section class="fm-sec" aria-labelledby="fm-h-where"><h3 class="fm-sec-h" id="fm-h-where">Where</h3><div id="fm-where"></div></section>
       <section class="fm-sec" aria-labelledby="fm-h-gfx"><h3 class="fm-sec-h" id="fm-h-gfx">Graphics</h3>${gfxOpts(p.gfx)}</section>
+      <section class="fm-sec" aria-labelledby="fm-h-look"><h3 class="fm-sec-h" id="fm-h-look">Look</h3>${lookOpts(p.look)}</section>
     </div>
     <footer class="fm-sailbar">
       <p class="fm-sum" id="fm-sum"></p>
@@ -207,6 +217,7 @@ function showTitle() {
     else if (t.dataset.lake) { p.lake = t.dataset.lake; check(root, 'lake', p.lake); sum(); }
     else if (t.dataset.map) { p.map = t.dataset.map; check(root, 'map', p.map); sum(); }
     else if (t.dataset.gfx) { p.gfx = t.dataset.gfx; check(root, 'gfx', p.gfx); sum(); }
+    else if (t.dataset.look) { p.look = t.dataset.look; check(root, 'look', p.look); sum(); }
     else if (t.id === 'fm-sail') { t.disabled = true; t.querySelector('span').textContent = 'Rigging…'; sail(p); }
   });
   roving(root);
@@ -264,6 +275,7 @@ function inGameMenu() {
       lake: AREAS[q.get('lake')] ? q.get('lake') : 'cda',
       map: hasMap(map) ? map : readStore().map || FANTASY_MAPS[0].id,
       gfx: c === 'ultra' || c === 'high' || c === 'mobile' ? c : deviceGfx(),
+      look: readStyle(window),
     };
   };
   const LAB = /[?&]lab=1\b/.test(location.search);
@@ -274,6 +286,7 @@ function inGameMenu() {
       <section class="fm-sec"><h3 class="fm-sec-h">Boat</h3><div class="fm-boats" role="radiogroup" aria-label="Boat">${boatCards(p.boat, true)}</div></section>
       <section class="fm-sec"><h3 class="fm-sec-h">${GAMES[p.game].where}${p.game === 'lake' ? '<small>reloads</small>' : ''}</h3>${whereTiles(p.game, p, true)}</section>
       <section class="fm-sec"><h3 class="fm-sec-h">Graphics<small>reloads</small></h3>${gfxOpts(p.gfx)}</section>
+      <section class="fm-sec"><h3 class="fm-sec-h">Look<small>reloads</small></h3>${lookOpts(p.look)}</section>
       <section class="fm-sec fm-rows">
         <button type="button" class="fm-row" data-act="tune">${ico('tune')}<span>Fine-tune graphics</span></button>
         <button type="button" class="fm-row" data-act="lab">${ico('lab')}<span>${LAB ? 'Back to the normal sim' : 'Water lab'}</span></button>
@@ -292,7 +305,7 @@ function inGameMenu() {
       body.querySelectorAll('.fm-boats [aria-checked="true"],.fm-tiles [aria-checked="true"]').forEach((el) => toStart(el, 18));
     } else if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   };
-  const go = (p) => { writeStore({ game: p.game, boat: p.boat, lake: p.lake, map: p.map }); saveChoice(window, p.gfx); location.href = playURL(p); };
+  const go = (p) => { writeStore({ game: p.game, boat: p.boat, lake: p.lake, map: p.map }); saveChoice(window, p.gfx); saveLook(p.look); location.href = playURL(p); };
   const setParam = (k, v) => { try { const u = new URL(location.href); u.searchParams.set(k, v); history.replaceState(history.state, '', u.href); } catch (_e) { /* no history */ } };
   gear.addEventListener('click', () => setOpen(root.hidden));
   root.addEventListener('click', (e) => {
@@ -316,6 +329,8 @@ function inGameMenu() {
       setOpen(false);
     } else if (t.dataset.gfx) {
       if (t.dataset.gfx !== p.gfx) { check(root, 'gfx', t.dataset.gfx); go({ ...p, gfx: t.dataset.gfx }); }
+    } else if (t.dataset.look) {
+      if (t.dataset.look !== p.look) { check(root, 'look', t.dataset.look); go({ ...p, look: t.dataset.look }); }
     } else if (t.dataset.act === 'tune') {
       setOpen(false);
       const g = pick('fl-gfx-btn');
