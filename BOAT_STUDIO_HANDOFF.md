@@ -48,3 +48,9 @@ Supersedes the older HANDOFF.md for anything about boats.
 
 ## Next step
 Add `HF_TOKEN` to `.env`, regenerate "Laser Dinghy", and check that the textured AI mesh comes out with the right orientation and scale.
+
+## Cloud runs (no PC needed), added 2026-12-04
+- `.github/workflows/boat-studio.yml` runs `add_boat.py --auto` on GitHub's machines with the official Blender Linux build, then commits `assets/models/boats/<slug>/` and the manifest back to the branch.
+- Trigger: change `boat-request.txt` (first non-`#` line: boat name, then any add_boat flags) and push; or Actions > Boat Studio > Run workflow once the file is on main.
+- Optional repo secret `HF_TOKEN` (Settings > Secrets and variables > Actions). Without it the free ZeroGPU quota is shared and hit or miss: of two token-free runs on Dec 4, one got every Space refused, one got a textured TRELLIS mesh.
+- The Claude cloud sandbox itself can't reach Hugging Face, Wikipedia or blender.org; there, `scripts/boat-pipeline/bpy_blender.sh` (with `pip install bpy`) runs the parametric path only, and the pip bpy module has no Draco, so its .glb files are uncompressed.
