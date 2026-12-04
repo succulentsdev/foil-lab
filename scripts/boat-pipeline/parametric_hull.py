@@ -334,7 +334,7 @@ def main():
             f += [(len(v) - 2, (i2 + 1) % NU, i2) for i2 in range(NU)] + [(len(v) - 1, (NV - 2) * NU + i2, (NV - 2) * NU + (i2 + 1) % NU) for i2 in range(NU)]
             add_mesh(f"Fairing_{i}_{'s' if sz > 0 else 'p'}", v, f, gel, wl)
     if spec.get("nets"):                                                  # trampolines: flat see-through panels
-        netm = material("Net", col.get("net", (0.32, 0.33, 0.34)), 0.9, alpha=0.4)
+        netm = material("Net", col.get("net", (0.08, 0.085, 0.09)), 0.9, alpha=0.55)
         for i, n in enumerate(spec["nets"]):
             for sz in ((1, -1) if n.get("mirror") else (1,)):
                 z0, z1 = sz * n["z0"], sz * n["z1"]

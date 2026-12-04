@@ -5,7 +5,7 @@
   "type": "foiling_catamaran",
   "loa": 15.0,
   "beam": 8.47,
-  "hullDepth": 1.28,
+  "hullDepth": 1.38,
   "hullBeam": 0.8,
   "hullCenterOffset": 0.4528,
   "mastHeight": 23.6,
@@ -16,77 +16,60 @@
   "rudderCount": 2,
   "sailType": "rigid_wingsail",
   "hasJib": true,
-  "_lines": "AC50 (2017 Cup) to Grant's spec and the ETNZ renders: 15.0 m hulls about 0.8 m wide and 1.25-1.3 m deep, slab-sided wave-piercing blades with near-vertical topsides, a banana rocker deepest amidships, a deep flat transom, and a reverse-raked wave-piercing bow whose keel line reaches furthest forward while the stem rakes back to a sloping narrow foredeck; 8.47 m overall beam leaving a 6.8 m gap; three cockpits per hull in the aft half; two separate wing-section crossbeams that arch slightly and flare down into collars over the hulls (a long thin one over the transoms, a main beam forward); a centre pod with a V keel deepest under the wing; flat see-through trampolines either side; a bowsprit for the jib tack.",
+  "_lines": "AC50 (Aotearoa) to Grant's spec: 15.0 m hulls, 8.47 m overall beam, each hull a 0.8 m wide, 1.38 m tall slab-sided blade with nearly vertical topsides and a sharp V bottom with a crisp chine, a reverse-raked wave-piercing bow whose keel reaches furthest forward and whose stem rakes back up to a narrow foredeck sloping down to it, and one narrow crew trench along the top of each hull from just behind the front beam to the aft beam.",
   "lines": {
-    "u": [-1, -0.8, -0.5, -0.2, 0.1, 0.3, 0.5, 0.7, 0.85, 0.95, 0.98, 1],
-    "halfBreadth": [0.36, 0.39, 0.4, 0.4, 0.39, 0.37, 0.33, 0.26, 0.18, 0.1, 0.06, 0.02],
-    "keel": [0.3, 0.15, 0.04, 0.0, 0.0, 0.03, 0.1, 0.2, 0.3, 0.38, 0.41, 0.43],
-    "sheer": [1.22, 1.24, 1.26, 1.27, 1.27, 1.25, 1.18, 1.08, 0.98, 0.9, 0.75, 0.5],
-    "deadrise": [12, 14, 18, 22, 26, 30, 34, 38, 42, 45, 45, 45],
-    "flare": [1, 1, 1, 1, 1, 1, 2, 3, 4, 4, 4, 4],
-    "fullness": [0.8, 0.8, 0.78, 0.75, 0.72, 0.7, 0.66, 0.62, 0.58, 0.55, 0.55, 0.55],
-    "crown": [0.03, 0.04, 0.04, 0.04, 0.04, 0.04, 0.03, 0.03, 0.02, 0.01, 0.0, 0.0],
-    "shoulder": [0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.02, 0.02, 0.01, 0.0, 0.0]
+    "u": [-1, -0.8, -0.5, -0.2, 0.1, 0.3, 0.5, 0.7, 0.85, 0.9, 0.93, 0.96, 0.99, 1],
+    "halfBreadth": [0.36, 0.39, 0.4, 0.4, 0.4, 0.39, 0.37, 0.32, 0.24, 0.2, 0.16, 0.11, 0.04, 0.01],
+    "keel": [0.28, 0.14, 0.04, 0, 0, 0.02, 0.05, 0.09, 0.13, 0.145, 0.155, 0.165, 0.175, 0.18],
+    "sheer": [1.36, 1.37, 1.38, 1.38, 1.38, 1.37, 1.35, 1.31, 1.27, 1.25, 0.94, 0.63, 0.32, 0.22],
+    "deadrise": [20, 22, 24, 26, 28, 30, 32, 35, 40, 43, 46, 50, 55, 55],
+    "flare": [2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 5, 5],
+    "fullness": [0.8, 0.8, 0.8, 0.8, 0.8, 0.78, 0.75, 0.7, 0.65, 0.62, 0.6, 0.6, 0.6, 0.6],
+    "crown": [0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.025, 0.02, 0.01, 0, 0],
+    "shoulder": [0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.015, 0.01, 0, 0, 0],
+    "chine": [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.85, 0.75, 0.65, 0.5, 0.35, 0.1, 0]
   },
   "crossbeams": [
     {
-      "_what": "front beam fairing: wing section, arched in the middle, flaring down into collars over the hulls",
+      "_what": "front beam: slim wing section, arched in the middle, flaring into collars over the hulls",
       "x": 2.0,
       "y": 1.45,
-      "chord": 1.2,
-      "thick": 0.4,
+      "chord": 0.9,
+      "thick": 0.2,
       "shape": "foil",
-      "arch": 0.15,
-      "root": {
-        "width": 1.2,
-        "grow": 0.5,
-        "drop": 0.12
-      },
-      "overhang": 0.3
-    },
-    {
-      "_what": "aft beam fairing over the transoms",
-      "x": -6.6,
-      "y": 1.34,
-      "chord": 1.7,
-      "thick": 0.3,
-      "shape": "foil",
-      "arch": 0.1,
+      "arch": 0.12,
       "root": {
         "width": 1.0,
-        "grow": 0.3,
-        "drop": 0.06
+        "grow": 0.35,
+        "drop": 0.08
       },
-      "overhang": 0.38
+      "overhang": 0.25
+    },
+    {
+      "_what": "aft beam: slim wing section over the transoms",
+      "x": -6.6,
+      "y": 1.42,
+      "chord": 0.8,
+      "thick": 0.17,
+      "shape": "foil",
+      "arch": 0.08,
+      "root": {
+        "width": 0.9,
+        "grow": 0.3,
+        "drop": 0.05
+      },
+      "overhang": 0.25
     }
   ],
   "deckRecess": [
     {
-      "_what": "aft cockpit (helm, mainsheet)",
-      "x0": -5.5,
-      "x1": -3.3,
-      "z0": -0.25,
-      "z1": 0.25,
-      "floor": 0.9,
-      "edge": 0.16
-    },
-    {
-      "_what": "middle cockpit (grinders)",
-      "x0": -3.1,
-      "x1": -1.15,
-      "z0": -0.25,
-      "z1": 0.25,
-      "floor": 0.9,
-      "edge": 0.16
-    },
-    {
-      "_what": "forward cockpit (grinders)",
-      "x0": -0.95,
-      "x1": 1.2,
-      "z0": -0.25,
-      "z1": 0.25,
-      "floor": 0.9,
-      "edge": 0.16
+      "_what": "narrow crew trench along the hull top, just behind the front beam to the aft beam",
+      "x0": -5.95,
+      "x1": 1.35,
+      "z0": -0.24,
+      "z1": 0.24,
+      "floor": 0.93,
+      "edge": 0.14
     }
   ],
   "pod": {
@@ -116,12 +99,12 @@
   },
   "nets": [
     {
-      "_what": "trampolines between the beams, either side of the spine",
-      "x0": -5.75,
-      "x1": 1.4,
-      "z0": 0.38,
-      "z1": 3.43,
-      "y": 1.47,
+      "_what": "dark see-through trampolines filling the space between the beams, hulls and pod",
+      "x0": -6.2,
+      "x1": 1.55,
+      "z0": 0.3,
+      "z1": 3.44,
+      "y": 1.43,
       "mirror": true
     }
   ],

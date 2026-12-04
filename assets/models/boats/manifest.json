@@ -124,7 +124,7 @@
         "type": "foiling_catamaran",
         "loa": 15.0,
         "beam": 8.47,
-        "hullDepth": 1.28,
+        "hullDepth": 1.38,
         "hullBeam": 0.8,
         "hullCenterOffset": 0.4528,
         "mastHeight": 23.6,
@@ -170,9 +170,9 @@
           3.5489
         ]
       },
-      "bytes": 366280,
+      "bytes": 366172,
       "tris": 20000,
-      "updated": "2026-12-04T14:41:40Z"
+      "updated": "2026-12-04T14:53:41Z"
     },
     "49er": {
       "slug": "49er",
