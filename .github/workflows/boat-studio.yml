@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install gradio_client pillow numpy
+      - run: pip install gradio_client pillow numpy "rembg[cpu]"   # rembg: real background removal, so the hull can be found
       - name: Blender (official Linux build; falls back to the pip bpy module, which has no Draco)
         run: |
           for v in 5.3 5.2 5.1 5.0; do
