@@ -144,7 +144,10 @@ function flattenWater(mat) {
 
 // ---- lil-gui: timeOfDay slider, per-preset colour/number editing, JSON dump ----
 async function makeGUI() {
-  if (typeof document === 'undefined' || /[?&]gui=0\b/.test(location.search)) return null;
+  // palette editor: on localhost, or ?gui=1 / ?dev anywhere (kept off the hosted page and phones); ?gui=0 hides it
+  if (typeof document === 'undefined' || typeof location === 'undefined') return null;
+  const devHost = /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(location.host);
+  if (/[?&]gui=0\b/.test(location.search) || !(devHost || /[?&](gui=1|dev)\b/.test(location.search))) return null;
   const { GUI } = await import('three/addons/libs/lil-gui.module.min.js');
   const gui = new GUI({ title: 'Firewatch palette' });
   gui.domElement.style.top = '44px';

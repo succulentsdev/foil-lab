@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Hanken+Grotesk:wght@400;500&family=Geist+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Hanken+Grotesk:wght@400;500&family=Geist+Mono:wght@400;500&display=swap"></noscript>
 <link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="menu.css?v=1">
 <script type="importmap">
 {
   "imports": {
@@ -29,27 +30,6 @@
 <!-- app.js calls createUI(document.getElementById('ui'), handlers) -->
 <div id="ui"></div>
 
-<button id="fl-test-toggle" style="position:fixed;left:12px;top:50%;transform:translateY(-50%);z-index:20;padding:7px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.12);background:rgba(0,0,0,.55);color:rgba(255,255,255,.65);font:11px/1 'Geist Mono',monospace;letter-spacing:.02em;backdrop-filter:blur(6px);cursor:pointer;transition:color .15s,background .15s">Lab mode</button>
-<script>
-(function(){
-  var btn = document.getElementById('fl-test-toggle');
-  // default mode is the normal sim; lab mode only with ?lab=1 (Grant's call 2026-12-01)
-  var isLab = /[?&]lab=1\b/.test(location.search);
-  // label states the ACTION, not the current state: in lab mode the button is the way back to normal
-  btn.textContent = isLab ? 'Normal mode' : 'Lab mode';
-  btn.title = isLab ? 'Back to the normal sim (?lab=0)' : 'Open water lab (?lab=1): slim load, fly cam, hot-reload on save';
-  btn.style.background = isLab ? 'rgba(255,160,60,.28)' : 'rgba(0,0,0,.55)';
-  btn.style.borderColor = isLab ? 'rgba(255,160,60,.55)' : 'rgba(255,255,255,.12)';
-  btn.style.color = isLab ? 'rgba(255,210,130,1)' : 'rgba(255,255,255,.65)';
-  btn.onclick = function(){
-    try {
-      var u = new URL(location.href);
-      if (isLab) { u.searchParams.set('lab', '0'); } else { u.searchParams.set('lab', '1'); }
-      location.href = u.href;
-    } catch(_){ location.reload(); }
-  };
-})();
-</script>
 
 <div id="veil" role="status" aria-live="polite">
   <div class="fl-veil-card">
@@ -118,6 +98,7 @@
   }).catch(function () {});
 })();
 </script>
-<script type="module" src="./app.js?v=4" onerror="window.FoilLabVeil && window.FoilLabVeil.fail('The simulator script failed to load. Check your connection and reload.')"></script>
+<!-- menu.js shows the title screen, or starts app.js when the address already names a game -->
+<script type="module" src="./menu.js?v=1" onerror="window.FoilLabVeil && window.FoilLabVeil.fail('The simulator script failed to load. Check your connection and reload.')"></script>
 </body>
 </html>

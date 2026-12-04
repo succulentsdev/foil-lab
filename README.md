@@ -23,8 +23,8 @@ placeholders, and the terrain ships pre-baked assets under
 `assets/baked/`. The controls panel has a Water style toggle (Firewatch /
 Classic) that switches the water between the palette-flattened firewatch
 water and the classic green see-through body (`?water=classic` starts on
-classic). The lab toggle button reads the action: "Lab mode" in normal
-mode, "Normal mode" in lab mode.
+classic). The water lab is in the in-game Menu: "Water lab" in normal
+mode, "Back to the normal sim" in lab mode.
 
 ## Run it
 
@@ -35,14 +35,19 @@ file://, the modules and the data files will not load.
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000 in the browser. It needs WebGL2. If the
-scene is blank white on a weak machine, switch the quality control in the
-sim to Mobile.
+Then open http://localhost:8000 in the browser. It needs WebGL2. The
+title screen picks the game (Lake Sim or Fantasy Voyages), then the boat,
+the lake or map and the graphics (Firewatch or Lite). If the scene is blank
+white on a weak machine, pick Lite. A link can skip the title:
+`?boat=ac75&lake=tahoe&quality=high` or `?boat=hobie&map=cloud-sea`.
 
 ## Layout
 
 One module per file, each doing one job:
 
+- `menu.js` / `menu.css` are the page entry: the title and setup screens,
+  then `app.js` and the in-game Menu (gear). `assets/menu/` holds their
+  preview pictures.
 - `app.js` wires everything together and starts the sim.
 - `physics.js` is the foil and boat physics. `waves.js` is the sea.
 - `terrain.js` builds the lakebed from the DEMs. `env.js` is the water
