@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>pinetree_small — blockout review</title>
+<style>
+  body { margin: 0; background: #c8ddf0; overflow: hidden; }
+  canvas { display: block; }
+  #info { position: fixed; top: 8px; left: 8px; color: #333; font: 12px/1.4 monospace; background: rgba(255,255,255,0.7); padding: 4px 8px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div id="info">pinetree_small — blockout<br>spec: 6 foliage tiers + trunk<br>mat: flat Lambert #5b7a42 / #3d2016</div>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.164.1/build/three.module.js",
+               "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.164.1/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xc8ddf0);
+scene.fog = new THREE.Fog(0xc8ddf0, 20, 60);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(2.5, 2.5, 4.5);
+camera.lookAt(0, 2, 0);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 2, 0);
+controls.update();
+
+// Lighting — matches lightingFromPhoto in spec
+const sun = new THREE.DirectionalLight(0xfff5e0, 1.2);
+sun.position.set(0.5, 0.8, 0.5).normalize().multiplyScalar(10);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 0.5;
+sun.shadow.camera.far = 30;
+sun.shadow.camera.left = -4;
+sun.shadow.camera.right = 4;
+sun.shadow.camera.top = 6;
+sun.shadow.camera.bottom = -1;
+scene.add(sun);
+
+const hemi = new THREE.HemisphereLight(0xb0c8e8, 0xa8b870, 0.4);
+scene.add(hemi);
+
+// Ground
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(20, 20),
+  new THREE.MeshLambertMaterial({ color: 0xa8b870 })
+);
+ground.rotation.x = -Math.PI / 2;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// --- Pine tree factory ---
+// Spec-driven geometry: 6 foliage tiers (ConeGeometry, 7 segments, flatShading)
+// + 1 trunk (CylinderGeometry, 6 segments, flatShading)
+
+const MAT_CANOPY = new THREE.MeshLambertMaterial({
+  color: new THREE.Color().setStyle('#5b7a42', THREE.SRGBColorSpace),
+  flatShading: true,
+  side: THREE.DoubleSide,
+});
+const MAT_TRUNK = new THREE.MeshLambertMaterial({
+  color: new THREE.Color().setStyle('#3d2016', THREE.SRGBColorSpace),
+  flatShading: true,
+});
+
+function createPinetreeSmall() {
+  const root = new THREE.Group();
+  root.name = 'pinetree_small';
+
+  // Foliage tier data: [id, radiusBottom, height, yPosition, yRotation]
+  // Reference analysis: tiers are wide/flat — radius ≈ 2× height
+  // Total tree height ~4 units; 6 tiers from y=0.6 to y=3.6
+  const tiers = [
+    // id, r,    h,    y,    rot
+    ['tier-6', 0.75, 0.38, 0.60,  1.90],  // base tier — widest, flattest
+    ['tier-5', 0.60, 0.35, 1.25,  1.50],
+    ['tier-4', 0.46, 0.33, 1.85,  1.10],
+    ['tier-3', 0.33, 0.30, 2.40,  0.74],
+    ['tier-2', 0.21, 0.27, 2.90,  0.37],
+    ['tier-1', 0.10, 0.25, 3.35,  0.00],  // apex tier — smallest
+  ];
+
+  for (const [id, r, h, y, rot] of tiers) {
+    const geo = new THREE.ConeGeometry(r, h, 7, 1);
+    // Cone origin is center; shift so base sits at y=0 of the cone group
+    const mesh = new THREE.Mesh(geo, MAT_CANOPY);
+    mesh.name = id;
+    mesh.position.set(0, y + h / 2, 0);
+    mesh.rotation.y = rot;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    root.add(mesh);
+  }
+
+  // Trunk
+  const trunkGeo = new THREE.CylinderGeometry(0.04, 0.05, 0.60, 6, 1);
+  const trunk = new THREE.Mesh(trunkGeo, MAT_TRUNK);
+  trunk.name = 'trunk';
+  trunk.position.set(0, 0.30, 0);
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  root.add(trunk);
+
+  return root;
+}
+
+// Place a few trees
+function addTree(x, z, scale = 1.0, rotY = 0) {
+  const t = createPinetreeSmall();
+  t.position.set(x, 0, z);
+  t.scale.setScalar(scale);
+  t.rotation.y = rotY;
+  scene.add(t);
+}
+
+addTree(0, 0, 1.0, 0);
+addTree(-1.8, -1.0, 0.75, 1.1);
+addTree(1.5, -0.8, 0.85, 2.3);
+addTree(-0.5, -1.8, 0.65, 0.5);
+
+window.addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

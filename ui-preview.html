@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Foil Lab UI preview</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Hanken+Grotesk:wght@400;500&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="style.css">
+<style>
+  /* Stand-in for the night scene so the glass has something to blur. Preview only. */
+  #stage{background:
+    radial-gradient(1.5px 1.5px at 12% 18%,#fff8 50%,transparent 51%),
+    radial-gradient(1px 1px at 34% 9%,#fff6 50%,transparent 51%),
+    radial-gradient(1px 1px at 58% 22%,#fff7 50%,transparent 51%),
+    radial-gradient(1.5px 1.5px at 81% 12%,#fff8 50%,transparent 51%),
+    radial-gradient(1px 1px at 91% 31%,#fff5 50%,transparent 51%),
+    radial-gradient(60px 60px at 72% 30%,#e8eef8 0 18px,#e8eef830 19px,transparent 60px),
+    linear-gradient(180deg,transparent 0 52%,#0b2e47 52%,#06121f 100%),
+    linear-gradient(180deg,#03060d 0%,#081120 40%,#12233a 52%)}
+  #stage::after{content:"";position:absolute;left:66%;top:52%;width:12%;height:48%;background:linear-gradient(180deg,#dce6f555,#dce6f500);filter:blur(10px)}
+  #preview-log{position:fixed;left:8px;top:50%;z-index:5;width:230px;max-height:30vh;overflow:hidden;margin:0;padding:8px 10px;font:11px/1.45 "Geist Mono",monospace;color:#8A929B;background:rgba(0,0,0,.35);border-radius:8px;pointer-events:none;white-space:pre-wrap}
+  @media (max-width:720px){#preview-log{display:none}}
+</style>
+</head>
+<body>
+<div id="stage" aria-hidden="true"></div>
+<div id="ui"></div>
+<pre id="preview-log" aria-hidden="true">handler log</pre>
+
+<script type="module">
+import { createUI } from './ui.js';
+
+const logEl = document.getElementById('preview-log');
+const lines = [];
+const log = (...a) => { console.log('[preview]', ...a); lines.unshift(a.join(' ')); lines.length = 14; logEl.textContent = lines.filter(Boolean).join('\n'); };
+
+// ---- fake model ---------------------------------------------------------------
+const STAGES = [
+  { key: 'displacement', title: 'Displacement', text: 'Hulls carry the weight. Drag climbs fast with speed.' },
+  { key: 'skimming', title: 'Hull skimming', text: 'Foils take a growing share of the weight; the hulls start to lighten.' },
+  { key: 'liftoff', title: 'Liftoff', text: 'Lift passes weight. The leeward hull clears the water first.' },
+  { key: 'flight', title: 'Steady flight', text: 'Surface-piercing foils shed lift as they rise, so ride height settles.' },
+];
+const sim = { t: 0, speed: 3, ride: -10, demoT: -1, controls: null, foil: 'J', driven: false };
+
+let ui;
+const handlers = {
+  onControl(name, value) {
+    log('onControl', name, value);
+    sim.controls[name] = value;
+    if (sim.driven) { sim.driven = false; ui.setDriven(false); ui.toast('You have the helm. Demo paused.'); }
+  },
+  onFoil(id) { log('onFoil', id); sim.foil = id; ui.toast(`Switched to the ${id} foil`, { tone: 'ok' }); },
+  onDemoPlay() {
+    log('onDemoPlay');
+    sim.demoT = 0; sim.speed = 3; sim.ride = -10; sim.driven = true;
+    ui.setDemoState('playing'); ui.setDriven(true);
+  },
+  onDemoReset() {
+    log('onDemoReset');
+    sim.demoT = -1; sim.speed = 3; sim.ride = -10; sim.driven = false;
+    ui.setDemoState('idle'); ui.setStage(null); ui.setDriven(false);
+  },
+  onCamera(name) { log('onCamera', name); },
+};
+
+ui = createUI(document.getElementById('ui'), handlers);
+window.ui = ui;   // poke it from the console
+sim.controls = ui.getControls();
+
+// The 'veil' api helper is a no-op here (no #veil), but it must not throw.
+ui.hideVeil();
+
+let prev = performance.now(), lastVent = 0;
+function tick(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000); prev = now; sim.t += dt;
+  const c = sim.controls;
+
+  if (sim.demoT >= 0 && sim.driven) {
+    sim.demoT += dt;
+    // the demo drives the controls: wind builds, sheets come on, crew moves out
+    const k = Math.min(1, sim.demoT / 10);
+    ui.setControls({ tws: 8 + 8 * k, twa: 100, mainSheet: 55 + 30 * k, jibSheet: 50 + 25 * k,
+                     crewMode: k > 0.45 ? 'trapeze' : 'hike', crewX: -0.3 * k });
+    Object.assign(c, ui.getControls());
+    const i = sim.demoT < 3 ? 0 : sim.demoT < 6 ? 1 : sim.demoT < 9 ? 2 : 3;
+    ui.setStage({ index: i, count: STAGES.length, ...STAGES[i] });
+    if (sim.demoT > 14) { sim.driven = false; ui.setDemoState('done'); ui.setDriven(false); }
+  }
+
+  const power = (c.mainSheet * 0.6 + c.jibSheet * 0.4) / 100 * Math.sin(Math.min(Math.PI, c.twa * Math.PI / 180) * 0.5 + 0.6);
+  const target = 0.55 * c.tws * (0.4 + power) + (sim.ride > 5 ? 4 : 0);
+  sim.speed += (target - sim.speed) * dt * 0.5;
+  const lift = Math.max(0, (sim.speed / 11) ** 2 * (1 + c.rake * 0.08)) * 100;
+  const rideTarget = lift < 70 ? -10 : lift < 100 ? -10 + (lift - 70) * 0.8 : Math.min(70, 14 + (lift - 100) * 1.2);
+  const wobble = sim.foil === 'T' ? Math.sin(sim.t * 2.1) * 6 : Math.sin(sim.t * 1.3) * 1.5;
+  sim.ride += (rideTarget + wobble - sim.ride) * dt * 1.8;
+  const vent = sim.foil === 'T' && sim.ride > 55;
+  if (vent && now - lastVent > 5000) { lastVent = now; ui.toast('Ventilation! T foil breached the surface'); }
+
+  ui.setTelemetry({
+    speedKt: sim.speed, rideCm: sim.ride,
+    pitchDeg: Math.sin(sim.t * 0.9) * 1.2 + c.crewX * -1.5, rollDeg: -4 + Math.sin(sim.t * 0.7) * 2,
+    liftPct: Math.min(160, lift), ventilating: vent, flying: sim.ride > 8,
+  });
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+ui.toast('UI preview: fake handlers and a fake telemetry ticker');
+</script>
+</body>
+</html>

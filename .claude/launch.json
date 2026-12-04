@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "firewatch", "url": "http://localhost:8141", "port": 8141 },
+    { "name": "boat-studio", "runtimeExecutable": "python", "runtimeArgs": ["tools/boat-studio/server.py"], "port": 4175 }
+  ]
+}

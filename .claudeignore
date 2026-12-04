@@ -1,0 +1,8 @@
+﻿docs/look-logs/
+Claude outputs/
+dist/
+node_modules/
+*.glb
+*.hdr
+*.png
+*.jpg
