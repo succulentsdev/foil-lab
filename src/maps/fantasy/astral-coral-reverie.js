@@ -125,10 +125,10 @@ export default {
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x053a4e, shallow: 0x2ad8cc, foam: 0xf0fcff,
-    reflectivity: 0.55, fresnelPower: 5, r0: 0.02, clarity: 0.95, chop: 0.08, mirror: 0.35, specPower: 900,
-    waveHeight: 1.7, foamAmount: 0.2,
-    glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.3 },
+    deep: 0x02243a, shallow: 0x18a2b0, foam: 0xf0fcff,
+    reflectivity: 0.32, fresnelPower: 6, r0: 0.02, clarity: 1, chop: 0.06, mirror: 0.22, specPower: 900,
+    waveHeight: 1.2, foamAmount: 0,
+    glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.08 },
   },
   particles: { count: 700, color: 0x9afff0, color2: 0xffa8e8, size: 0.14, shape: 'dot', box: [90, 22, 90], y: [0.0, 24], rise: 0.45, brightness: 1.1, additive: true },
   trail: { mode: 'foam', width: 1.1, life: 14, brightness: 0.85 },
@@ -163,7 +163,7 @@ export default {
     const archMat = kit.fx({ name: 'coral.arch', features: ['CORAL', 'DETAIL'], color: 0x1a2a6a, color2: 0x6af0d8, emissive: 0x6a5aff, emissive2: 0x30ffd0, params: [1, 1, -3, 40], detail: [0.35, 0.12, 0.4, 0.5], rim: 0x9af8ff, rimPow: 2.5, spec: 0.4 });
     const fanMat = kit.fx({ name: 'coral.fan', features: ['CORAL', 'SWAY'], color: 0x4a1040, color2: 0xff6a8a, emissive: 0xff8a3a, emissive2: 0xff3ab0, params: [1, 1, -4, 50], sway: [0.5, 0.45, 50], rim: 0xffa0c0, rimPow: 2.2, spec: 0.3 });
     const domeMat = kit.fx({ name: 'coral.dome', features: ['GRAD', 'DETAIL'], color: 0x2a3a6a, color2: 0xffc0d8, params: [1, 1, -0.4, 0.5], detail: [1.6, 0.06, 0.5, 0.55], rim: 0xa8f0ff, rimPow: 2.5, spec: 0.35 });
-    const floorMat = kit.fx({ name: 'reef.floor', features: ['GRAD', 'DETAIL', 'VEINS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x30ffd0, emissive2: 0xff50d0, params: [0.03, 0.06, 40, 0.6], detail: [0.25, 0.3, 0.4, 0.6], rim: 0x2a8aa0, rimPow: 3, spec: 0.2 });
+    const floorMat = kit.fx({ name: 'reef.floor', features: ['GRAD', 'DETAIL', 'VEINS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x0a9a8a, emissive2: 0x8a1aa0, params: [0.03, 0.05, 40, 0.6], detail: [0.25, 0.3, 0.4, 0.6], rim: 0x2a8aa0, rimPow: 3, spec: 0.2 });
     const anemoneMat = kit.fx({ name: 'reef.anemone', features: ['CORAL', 'SWAY'], color: 0x1a0a3a, color2: 0xff9ad8, emissive: 0x30f0d8, emissive2: 0xff5ae0, params: [1, 1, 0, 1.2], sway: [0.3, 0.9, 1.2] });
     const headMat = kit.fx({ name: 'reef.heads', features: ['CORAL', 'PULSE'], color: 0x2a0a4a, color2: 0xffd07a, emissive: 0x6affc8, emissive2: 0xffa040, params: [1, 1, -4, THICKET_H], params2: [0, 1, 0.8, 0.2] });
     const mantaMat = kit.fx({ name: 'reef.manta', features: ['GLOW'], color: 0x5ad8e0, emissive: 0x0a2a3a, alpha: 0.8, transparent: true, depthWrite: false, side: THREE.DoubleSide });   // dark backs with glowing rims read as animals, not sheets
@@ -212,14 +212,20 @@ export default {
     const AN = [];
     for (let c = 0; c < kit.n(48); c++) {
       const cx = r.range(-T / 2, T / 2), cz = r.range(-T / 2, T / 2), n = 8 + Math.floor(r() * 10), sp = r.range(8, 22);
-      for (let k = 0; k < n; k++) { const x = cx + r.range(-sp, sp), z = cz + r.range(-sp, sp); AN.push({ x, z, y: floorY(x, z), s: r.range(1.6, 4.2), c: r() }); }
+      for (let k = 0; k < n; k++) { const x = cx + r.range(-sp, sp), z = cz + r.range(-sp, sp); const y = floorY(x, z); AN.push({ x, z, y, s: Math.min(r.range(1.6, 4.2), (-y - 2.5) / 1.5), c: r() }); }
+    }
+    // the canyon under the start line: dense meadows so the first thing you see over the side is the glowing reef
+    for (let c = 0; c < kit.n(16); c++) {
+      const a = r() * TAU, d = r.range(25, 280), cx = SPAWN.x + Math.cos(a) * d, cz = SPAWN.z + Math.sin(a) * d, n = 10 + Math.floor(r() * 10), sp = r.range(8, 18);
+      for (let k = 0; k < n; k++) { const x = cx + r.range(-sp, sp), z = cz + r.range(-sp, sp); const y = floorY(x, z); AN.push({ x, z, y, s: Math.min(r.range(2.2, 4.6), (-y - 2.5) / 1.5), c: r() }); }
     }
     const anem = kit.instanced(anGeo, anemoneMat, AN.length, 'reef.anemone');
     const anCols = [0xffffff, 0xc0fff0, 0xffc0f0, 0xe0d0ff].map(tint);
     AN.forEach((o, i) => { setInst(anem, i, o.x, o.y - 0.2, o.z, r() * TAU, o.s); anem.setColorAt(i, anCols[Math.floor(o.c * 4)]); });
     const headGeo = branchCoral({ h: THICKET_H, seed: 777, hi: false, lod: 0.35, depth: 0 });
     const HEADS = [];
-    for (let k = 0; k < kit.n(260); k++) { const x = r.range(-T / 2, T / 2), z = r.range(-T / 2, T / 2), y = floorY(x, z); if (y < -9) HEADS.push({ x, z, y, s: r.range(0.18, 0.4) }); }
+    for (let k = 0; k < kit.n(260); k++) { const x = r.range(-T / 2, T / 2), z = r.range(-T / 2, T / 2), y = floorY(x, z); if (y < -9) HEADS.push({ x, z, y, s: Math.min(r.range(0.18, 0.4), (-y - 4) / THICKET_H) }); }
+    for (let k = 0; k < kit.n(90); k++) { const a = r() * TAU, d = r.range(15, 320), x = SPAWN.x + Math.cos(a) * d, z = SPAWN.z + Math.sin(a) * d, y = floorY(x, z); if (y < -7) HEADS.push({ x, z, y, s: Math.min(r.range(0.25, 0.5), (-y - 4) / THICKET_H) }); }
     const heads = kit.instanced(headGeo, headMat, Math.max(1, HEADS.length), 'reef.heads');
     HEADS.forEach((o, i) => setInst(heads, i, o.x, o.y + 1, o.z, r() * TAU, o.s));
     group.add(anem, heads);

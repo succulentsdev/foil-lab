@@ -345,7 +345,7 @@ export default {
   waterUniforms: {
     deep: 0x10240e, shallow: 0x4a6224, foam: 0xd8f0c8,
     reflectivity: 1, fresnelPower: 4, r0: 0.04, clarity: 0.35, chop: 0.12, mirror: 0.55, specPower: 600,
-    waveHeight: 0.15, foamAmount: 0.2, dapple: 0.8,
+    waveHeight: 0.15, foamAmount: 0, dapple: 0.8,
     glow: { a: 0x9dffb0, b: 0x3affc8, caustics: 0.07 },
   },
   particles: { count: 1400, color: 0xffe08a, color2: 0xd8f0a0, size: 0.12, shape: 'dot', box: [110, 26, 110], y: [0.5, 28], rise: 0.05, brightness: 1.5 },
