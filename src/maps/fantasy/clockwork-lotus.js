@@ -86,7 +86,7 @@ function toriiGeometry({ h, span, hi }) {
   const W = span / 2 + pr * 6, pts = [];
   for (let i = 0; i <= 10; i++) { const t = i / 10 * 2 - 1; pts.push(new THREE.Vector3(t * W, h * 0.94 + pr * 1.6 + 0.06 * h * Math.pow(Math.abs(t), 2.4), 0)); }
   const kas = organicTube(pts, { segments: hi ? 40 : 20, radial: 4, radius: (t) => pr * (0.95 + 0.25 * Math.pow(Math.abs(t * 2 - 1), 3)), bulge: 0, seed: 3 });
-  kas.rotateX(Math.PI / 4); kas.translate(0, 0, 0); parts.push(kas);
+  parts.push(kas);
   const tab = bevelBox(pr * 1.3, h * 0.17, pr * 0.9, pr * 0.15, 1); tab.translate(0, h * 0.77, 0); parts.push(tab);
   return mergeFree(parts);
 }

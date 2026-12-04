@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { NOISE_GLSL, SKY_GLSL, FOG_GLSL } from './core.js';
 
 const TAIL = /* glsl */`
+  if (any(isnan(gl_FragColor)) || any(isinf(gl_FragColor))) gl_FragColor = vec4(0.0);   // one bad pixel must not blank the bloom
   #include <tonemapping_fragment>
   #include <colorspace_fragment>`;
 
@@ -108,9 +109,15 @@ void main(){
     base *= 0.88 + 0.24 * h; }
 #endif
 #ifdef STRATA
-  { float b = vW.y * uParams.x + fbm2g(vW.xz * 0.012) * 6.0 + sin(vW.x * 0.01) * 2.0;
-    vec3 band = mix(uColor, uColor2, 0.5 + 0.5 * sin(b)); band = mix(band, hue3(fract(b * 0.07 + uTime * 0.01 + dot(vW.xz, vec2(0.0007)))) * 0.9, uParams.y);
-    base = band * (0.8 + 0.3 * vn2(vW.xz * 0.2 + vW.y * 0.6)); }
+  { // sandstone strata: crisp layers of orange, violet and teal stone, each layer its own shade, with thin opal seams
+    float b = vW.y * uParams.x + fbm2g(vW.xz * 0.008) * 2.5 + sin(vW.x * 0.006) * 1.2;
+    float id = floor(b), f = fract(b), h = fh2(vec2(id, 3.7));
+    vec3 teal = mix(uColor2, vec3(0.16, 0.5, 0.52), 0.75);
+    vec3 band = h < 0.45 ? uColor : (h < 0.8 ? uColor2 : teal);
+    band *= 0.75 + 0.45 * fh2(vec2(id, 9.1)) + 0.12 * smoothstep(0.0, 1.0, f);
+    float seam = 1.0 - smoothstep(0.0, 0.07, min(f, 1.0 - f));
+    vec3 opal = hue3(fract(id * 0.13 + dot(vW.xz, vec2(0.0005)) + uTime * 0.01)) * 0.9;
+    base = mix(band, opal, seam * uParams.y) * (0.85 + 0.25 * vn2(vW.xz * 0.2 + vW.y * 0.6)); }
 #endif
 #ifdef SPECKLE
   base *= 0.85 + 0.3 * vn2(vW.xz * 1.7 + vW.y);
@@ -188,7 +195,11 @@ void main(){
 #endif
 #ifdef VEINS
   { float n = fbm3g(vW * uParams.x + vec3(0.0, uTime * 0.05, 0.0));
-    float v = 1.0 - smoothstep(0.0, uParams.y, abs(n - 0.5));
+    // thin crack lines of steady world width: distance to the n=0.5 contour in metres, not in noise units,
+    // so flat stretches of noise don't fill in as glowing blobs
+    float pw = length(fwidth(vW)) + 1e-5; float dm = abs(n - 0.5) * pw / (fwidth(n) + 1e-5);
+    float th = uParams.y * 20.0;
+    float v = 1.0 - smoothstep(th * 0.4, th + pw * 0.7, dm) + exp(-dm / (th * 3.0)) * 0.3;
     float wl = exp(-max(vW.y, 0.0) / max(uParams.z, 0.1));
     float pulse = 0.6 + 0.4 * sin(uTime * uParams.w - vW.y * 0.15 + vSeed * 6.0);
     emi += mix(uEmissive, uEmissive2, n) * v * wl * pulse * 3.0; emi -= uEmissive; }
@@ -381,8 +392,9 @@ void main(){
     float puff = smoothstep(0.66, 0.95, fbm2g(xz * 0.03 + vec2(uTime * 0.05, uTime * 0.09)));
     float spark = smoothstep(0.82, 1.0, vn2(xz * 2.2 + uTime * 0.8)) * (puff + 0.15);
     float hull = exp(-bd * 0.18) * clamp(spd * 0.15, 0.0, 1.5);
-    vec3 bc = mix(uGlowA, uGlowB, vn2(xz * 0.07 + uTime * 0.1)); bc = mix(bc, uGlowC, smoothstep(0.6, 0.9, vn2(xz * 0.21 - uTime * 0.07)));
-    glow += bc * (puff * (0.06 + 0.5 * spark) + spark * 0.9 + hull * 1.6 + abs(crest) * 0.6) * uFx.x;   // puffs show as sparkle, not flat paint
+    vec3 bc = mix(uGlowA, uGlowB, vn2(xz * 0.07 + uTime * 0.1));
+    vec3 sc = mix(bc, uGlowC, step(0.72, vn2(xz * 3.1 + 7.0)));   // the third colour only in single sparks, never as patches
+    glow += (bc * (puff * 0.06 + hull * 1.6 + abs(crest) * 0.2) + sc * spark * (0.9 + 0.5 * puff)) * uFx.x;   // puffs show as sparkle, not flat paint
   }
   if (uFx2.y > 0.0) {   // wind lanes (glowing boost corridors)
     vec2 dir = vec2(cos(uLanes.x), sin(uLanes.x)); vec2 per = vec2(-dir.y, dir.x);

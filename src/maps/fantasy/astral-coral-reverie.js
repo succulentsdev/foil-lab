@@ -126,9 +126,9 @@ export default {
   },
   waterUniforms: {
     deep: 0x053a4e, shallow: 0x2ad8cc, foam: 0xf0fcff,
-    reflectivity: 0.85, fresnelPower: 5, r0: 0.02, clarity: 0.95, chop: 0.08, mirror: 0.45, specPower: 900,
+    reflectivity: 0.55, fresnelPower: 5, r0: 0.02, clarity: 0.95, chop: 0.08, mirror: 0.35, specPower: 900,
     waveHeight: 1.7, foamAmount: 0.2,
-    glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.45 },
+    glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.3 },
   },
   particles: { count: 700, color: 0x9afff0, color2: 0xffa8e8, size: 0.14, shape: 'dot', box: [90, 22, 90], y: [0.0, 24], rise: 0.45, brightness: 1.1, additive: true },
   trail: { mode: 'foam', width: 1.1, life: 14, brightness: 0.85 },
@@ -166,7 +166,7 @@ export default {
     const floorMat = kit.fx({ name: 'reef.floor', features: ['GRAD', 'DETAIL', 'VEINS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x30ffd0, emissive2: 0xff50d0, params: [0.03, 0.06, 40, 0.6], detail: [0.25, 0.3, 0.4, 0.6], rim: 0x2a8aa0, rimPow: 3, spec: 0.2 });
     const anemoneMat = kit.fx({ name: 'reef.anemone', features: ['CORAL', 'SWAY'], color: 0x1a0a3a, color2: 0xff9ad8, emissive: 0x30f0d8, emissive2: 0xff5ae0, params: [1, 1, 0, 1.2], sway: [0.3, 0.9, 1.2] });
     const headMat = kit.fx({ name: 'reef.heads', features: ['CORAL', 'PULSE'], color: 0x2a0a4a, color2: 0xffd07a, emissive: 0x6affc8, emissive2: 0xffa040, params: [1, 1, -4, THICKET_H], params2: [0, 1, 0.8, 0.2] });
-    const mantaMat = kit.fx({ name: 'reef.manta', features: ['GLOW'], color: 0xb8fff4, emissive: 0x103a40, alpha: 0.5, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mantaMat = kit.fx({ name: 'reef.manta', features: ['GLOW'], color: 0x5ad8e0, emissive: 0x0a2a3a, alpha: 0.8, transparent: true, depthWrite: false, side: THREE.DoubleSide });   // dark backs with glowing rims read as animals, not sheets
     const bubbleMat = kit.fx({ name: 'reef.bubbles', features: ['GLOW'], color: 0xd8fff8, emissive: 0x4ab8c8, alpha: 0.6, additive: true, transparent: true, depthWrite: false });
     const orbMat = kit.fx({ name: 'reef.orb', features: ['GLOW', 'IRID'], color: 0x8af0ff, emissive: 0x0a2a4a, params: [1.0, 0.6, 1.4, 1], alpha: 0.6, additive: true, transparent: true, depthWrite: false });
     const orbCoreMat = kit.fx({ name: 'reef.orb.core', features: ['GLOW', 'PULSE'], color: 0x101010, emissive: 0xffa8e8, params2: [0, 1, 0.7, 0] });
@@ -231,7 +231,7 @@ export default {
       const escort = i < 3;
       MR.push({ escort, cx: r.range(-T / 2, T / 2), cz: r.range(-T / 2, T / 2), rx: escort ? r.range(14, 26) : r.range(60, 160), rz: escort ? r.range(10, 20) : r.range(40, 120),
         w: r.range(0.03, 0.06) * (escort ? 2.2 : 1), ph: r() * TAU, y: escort ? r.range(-3.2, -2.2) : r.range(-7, -3), s: r.range(5.5, 9) });
-      mantas.setColorAt(i, tint([0xb8fff4, 0xffc8f0, 0xd0c8ff][i % 3]));
+      mantas.setColorAt(i, tint([0x1a3a58, 0x3a2050, 0x22304a][i % 3]));
     }
     group.add(mantas);
     const bx = { x: SPAWN.x, z: SPAWN.z };

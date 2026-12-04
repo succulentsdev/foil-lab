@@ -119,9 +119,9 @@ export default {
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x2a1424, shallow: 0x9a6a2a, foam: 0xfff0c8,
+    deep: 0x3a1e10, shallow: 0xc8902e, foam: 0xfff0c8,
     reflectivity: 1.0, fresnelPower: 4, r0: 0.08, clarity: 0.1, chop: 0.12, mirror: 0.85, specPower: 300,
-    waveHeight: 0.25, foamAmount: 0.15, iridescence: 0.12,
+    waveHeight: 0.25, foamAmount: 0.15, iridescence: 0.05,
   },
   particles: { count: 800, color: 0xffd070, color2: 0x7affe8, size: 0.12, shape: 'dot', box: [90, 30, 90], y: [0.3, 40], rise: 0.35, brightness: 1.0, additive: true },
   trail: { mode: 'foam', width: 1.1, life: 14, brightness: 0.9 },
@@ -144,14 +144,14 @@ export default {
 
   buildScene(group, kit) {
     const r = rng(46), hi = kit.hi;
-    const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'IRID', 'DETAIL', 'WET'], color: 0xb0502a, color2: 0x6a3a7a, params: [0.16, 0.35, 0.6, 1], params2: [0, 1, 1.6, 0], detail: [0.12, 0.2, 0.45, 0.6], rim: 0x5affe0, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
-    const hoodooMat = kit.fx({ name: 'mirage.hoodoo', features: ['STRATA', 'DETAIL', 'WET'], color: 0xc0602a, color2: 0x7a3a5a, params: [0.22, 0.22, 0, 0], params2: [0, 1, 1.4, 0], detail: [0.2, 0.15, 0.45, 0.6], rim: 0xffb070, rimPow: 3, spec: 0.3 });
-    const archMat = kit.fx({ name: 'mirage.arch', features: ['STRATA', 'DETAIL'], color: 0xa04a3a, color2: 0x3a6a8a, params: [0.18, 0.3, 0, 0], detail: [0.15, 0.15, 0.45, 0.6], rim: 0x6af0ff, rimPow: 3, spec: 0.3 });
+    const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'DETAIL', 'WET'], color: 0xb0502a, color2: 0x6a3a7a, params: [0.3, 0.7, 0, 0], params2: [0, 1, 1.6, 0], detail: [0.12, 0.2, 0.45, 0.6], rim: 0x8a4a3a, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
+    const hoodooMat = kit.fx({ name: 'mirage.hoodoo', features: ['STRATA', 'DETAIL', 'WET'], color: 0xc0602a, color2: 0x7a3a5a, params: [0.35, 0.6, 0, 0], params2: [0, 1, 1.4, 0], detail: [0.2, 0.15, 0.45, 0.6], rim: 0xffb070, rimPow: 3, spec: 0.3 });
+    const archMat = kit.fx({ name: 'mirage.arch', features: ['STRATA', 'DETAIL'], color: 0xa04a3a, color2: 0x3a6a8a, params: [0.3, 0.6, 0, 0], detail: [0.15, 0.15, 0.45, 0.6], rim: 0x6af0ff, rimPow: 3, spec: 0.3 });
     const crystalMat = kit.fx({ name: 'mirage.crystal', features: ['ICE', 'IRID'], color: 0x2a5ad0, color2: 0xc8f8ff, params: [0.8, 0.8, 1.6, 0], rim: 0x8affff, rimPow: 2, spec: 0.9 });
     const glowMat = kit.fx({ name: 'mirage.crystal.glow', features: ['GLOW', 'PULSE'], color: 0x5af0ff, emissive: 0x1a6a8a, params2: [0, 1, 0.8, 0.05], alpha: 0.5, additive: true, transparent: true, depthWrite: false });
     const fallMat = kit.fx({ name: 'mirage.upfall', features: ['BEAM'], color: 0xc8fff4, params: [1.4, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const swirlMat = kit.fx({ name: 'mirage.upfall.base', features: ['RIPPLE'], color: 0xfff0c0, params: [0.12, 6, 1.6, 1.4], additive: true, transparent: true, depthWrite: false });
-    const farMat = kit.fx({ name: 'mirage.far', features: ['FAR', 'STRATA', 'DETAIL'], color: 0x8a3a2a, color2: 0x4a2a5a, params: [0.05, 0.25, 0, 0], detail: [0.03, 1.5, 0.3, 0.8], rim: 0xffa060, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'mirage.far', features: ['FAR', 'STRATA', 'DETAIL'], color: 0x8a3a2a, color2: 0x4a2a5a, params: [0.08, 0.4, 0, 0], detail: [0.03, 1.5, 0.3, 0.8], rim: 0xffa060, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
 
     // the walls: 20 stretches a side, each meshed round its own centre so it wraps cleanly
     const NS = 20, SL = T / NS;
