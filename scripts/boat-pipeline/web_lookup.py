@@ -126,10 +126,13 @@ def lookup_spec(name: str) -> dict:
 # ---- reference image ------------------------------------------------------------------------------------------------
 _BAD = re.compile(r"logo|flag|map|diagram|plan|drawing|sketch|svg|icon|chart|crest|emblem|sail_?number|trophy|portrait", re.I)
 _GOOD = re.compile(r"side|profile|sailing|underway|racing|regatta|foiling", re.I)
+# Hull-only references: the sim draws mast and sail in three.js, so image-to-3D only needs the hull.
+_HULL = re.compile(r"hull|trailer|dolly|trolley|beach|ashore|launch|boatyard|cradle|capsiz", re.I)
+_SAILSHOT = re.compile(r"\bsails?\b|mainsail|spinnaker|sail ?number|sail ?plan|rig\b", re.I)
 
 
-def _commons_candidates(name):
-    q = urllib.parse.quote(f"{name} boat")
+def _commons_candidates(name, what="boat"):
+    q = urllib.parse.quote(f"{name} {what}")
     url = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6"
            f"&gsrlimit=25&gsrsearch={q}&prop=imageinfo&iiprop=url|size|mime&iiurlwidth=1280")
     pages = (_get(url).get("query") or {}).get("pages", {}).values()
@@ -143,8 +146,8 @@ def _commons_candidates(name):
     return out
 
 
-def _ddg_candidates(name):
-    q = urllib.parse.quote(f"{name} sailboat side view")
+def _ddg_candidates(name, what="sailboat hull side view"):
+    q = urllib.parse.quote(f"{name} {what}")
     html = _get(f"https://duckduckgo.com/?q={q}&iax=images&ia=images", raw=True).decode("utf-8", "replace")
     m = re.search(r"vqd=['\"]?([\d-]+)", html)
     if not m:
@@ -160,6 +163,8 @@ def _score(c, tokens, lead):
     s -= abs(w / h - 1.5) * 2                                # side profiles are landscape ~3:2
     s += 3 * sum(tok in t.lower() for tok in tokens)         # names the boat
     s += 2 if _GOOD.search(t) else 0
+    s += 4 if _HULL.search(t) else 0
+    s -= 6 if _SAILSHOT.search(t) else 0
     s -= 10 if _BAD.search(t) else 0
     s += 8 if c["src"] == "wikipedia" else 0                # the article's own lead photo is usually the class boat
     return s - (0 if w >= 600 else 6)
@@ -201,22 +206,51 @@ def _remove_bg(img):
     return out, "border-flood"
 
 
-def fetch_reference(name: str, work: Path, lead: str | None = None):
-    """Pick the best photo, cut out the boat, centre it on 1024x1024 RGBA. Returns (ref.png path, info) or (None, info)."""
+def _hull_band(bb, img_size, spec, alpha=None):
+    """Bottom band of the subject's box that holds the hull (side view), or None if the photo can't show a whole hull.
+    The sail and mast above it are cropped away; the sim draws them in three.js."""
+    x0, y0, x1, y1 = bb
+    w, h = x1 - x0, y1 - y0
+    W, H = img_size
+    if y1 >= H - 2 or w < 0.25 * W:          # hull cut off by the bottom edge, or the boat is a speck / a sail close-up
+        return None
+    loa = float(spec.get("loa") or 4)
+    ratio = min(0.4, max(0.14, 2.0 * float(spec.get("hullDepth") or loa * 0.1) / loa))
+    if spec.get("mastHeight") and w / max(h, 1) < 0.35 * loa / float(spec["mastHeight"]):
+        return None                           # far taller than a whole rigged boat: a sail or mast close-up
+    top = max(y0, int(y1 - w * ratio))
+    if alpha is not None:   # tighten to the hull's top edge: going up, the first row much narrower than the hull
+        import numpy as np
+        rows = (np.asarray(alpha.crop((x0, top, x1, y1))) > 24).sum(1)
+        if rows.size and rows.max() > 0:
+            full = rows.max()
+            for i in range(rows.size - 1, -1, -1):
+                if rows.size - i > 0.35 * rows.size and rows[i] < 0.6 * full:
+                    top += i + 1
+                    break
+    return (x0, top, x1, y1)
+
+
+def fetch_reference(name: str, work: Path, lead: str | None = None, spec: dict | None = None):
+    """Pick the best photo that shows the whole hull, cut out the boat, crop the sail off, centre it on 1024x1024 RGBA.
+    Returns (ref.png path, info) or (None, info)."""
     from PIL import Image
+    spec = spec or {}
     tokens = [t for t in re.split(r"[^a-z0-9]+", name.lower()) if len(t) > 1]
     cands = []
-    for fn in (_commons_candidates, _ddg_candidates):
+    for fn, what in ((_commons_candidates, "hull"), (_commons_candidates, "boat"), (_ddg_candidates, "sailboat hull side view")):
         try:
-            cands += fn(name)
+            cands += fn(name, what)
         except Exception as e:
-            log(f"reference: {fn.__name__[1:].split('_')[0]} search failed ({e})")
-        if len(cands) >= 5:
+            log(f"reference: {fn.__name__[1:].split('_')[0]} '{what}' search failed ({e})")
+        if len(cands) >= 12:
             break
     if lead:
         cands.append({"title": "wikipedia lead image " + name, "url": lead, "w": 1600, "h": 1066, "src": "wikipedia"})
     cands.sort(key=lambda c: _score(c, tokens, lead), reverse=True)
-    for c in cands[:6]:
+    seen = set()
+    cands = [c for c in cands if not (c["url"] in seen or seen.add(c["url"]))]
+    for c in cands[:10]:
         try:
             data = _get(c["url"], timeout=40, raw=True)
             img = Image.open(io.BytesIO(data))
@@ -231,7 +265,14 @@ def fetch_reference(name: str, work: Path, lead: str | None = None):
         cut, method = _remove_bg(img)
         bb = cut.getchannel("A").point(lambda v: 255 if v > 24 else 0).getbbox()
         if not bb or (bb[2] - bb[0]) * (bb[3] - bb[1]) < 0.02 * cut.size[0] * cut.size[1]:
-            cut, method, bb = img.convert("RGBA"), "none", (0, 0, *img.size)   # cut-out failed: keep the photo
+            log(f"reference: skip '{c['title'][:60]}' (couldn't cut the boat out)")
+            continue
+        hb = _hull_band(bb, cut.size, spec, cut.getchannel("A"))
+        if not hb:
+            log(f"reference: skip '{c['title'][:60]}' (no whole hull in view)")
+            continue
+        log(f"reference: hull band {int(hb[2] - hb[0])}x{int(hb[3] - hb[1])} px of a {int(bb[2] - bb[0])}x{int(bb[3] - bb[1])} px boat (sail cropped)")
+        bb = tuple(int(v) for v in hb)
         f = img.size[0] / cut.size[0]
         cut = cut.crop(bb)
         cut.thumbnail((900, 900), Image.LANCZOS)
@@ -241,14 +282,15 @@ def fetch_reference(name: str, work: Path, lead: str | None = None):
         inp = work / "ref.png"
         if method != "rembg":
             # The built-in cut-out leaves shore / water scraps that image-to-3D turns into geometry. The Spaces run their
-            # own background removal on an opaque photo, so send them the photo cropped square around the subject.
+            # own background removal on an opaque photo, so send them only the hull band of the photo (a little margin,
+            # no sail above it) on a plain white square.
             x0, y0, x1, y1 = [v * f for v in bb]
-            side = max(x1 - x0, y1 - y0) * 1.15
-            cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
-            rgb = img.convert("RGB")
-            sq = Image.new("RGB", (int(side), int(side)), rgb.getpixel((0, 0)))
-            box = [int(max(0, cx - side / 2)), int(max(0, cy - side / 2)), int(min(img.size[0], cx + side / 2)), int(min(img.size[1], cy + side / 2))]
-            sq.paste(rgb.crop(box), (int(box[0] - (cx - side / 2)), int(box[1] - (cy - side / 2))))
+            m = 0.04 * (x1 - x0)
+            box = [int(max(0, x0 - m)), int(max(0, y0 - m)), int(min(img.size[0], x1 + m)), int(min(img.size[1], y1 + m))]
+            band = img.convert("RGB").crop(box)
+            side = int(max(band.size) * 1.1)
+            sq = Image.new("RGB", (side, side), (255, 255, 255))
+            sq.paste(band, ((side - band.size[0]) // 2, (side - band.size[1]) // 2))
             sq.resize((1024, 1024), Image.LANCZOS).save(work / "ref_input.png")
             inp = work / "ref_input.png"
         info = {"url": c["url"], "title": c["title"], "source": c["src"], "bg": method, "input": inp.name}

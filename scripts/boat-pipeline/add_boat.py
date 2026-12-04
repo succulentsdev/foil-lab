@@ -38,7 +38,7 @@ def main():
     image, ref = a.image, {}
     if a.auto and not a.mesh and not a.image:
         import web_lookup
-        refp, ref = web_lookup.fetch_reference(spec["name"], work, (spec.get("_lookup") or {}).get("leadImage"))
+        refp, ref = web_lookup.fetch_reference(spec["name"], work, (spec.get("_lookup") or {}).get("leadImage"), spec)
         image = str(refp) if refp else None
     event("spec", slug=spec["slug"], spec={k: v for k, v in spec.items() if k not in ("lines", "hull", "deckRecess", "crossbeams", "colors", "bustle")},
           ref=ref, refPath=f"work/{spec['slug']}/ref.png" if ref and (work / "ref.png").is_file() else None)
