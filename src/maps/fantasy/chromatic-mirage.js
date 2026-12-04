@@ -15,12 +15,16 @@ const K1 = TAU / T;
 const zc = (x) => 300 * Math.sin(K1 * x) + 110 * Math.sin(2 * K1 * x + 0.7) + 40 * Math.sin(3 * K1 * x + 2);   // centre line (seamless)
 const zcd = (x) => 300 * K1 * Math.cos(K1 * x) + 220 * K1 * Math.cos(2 * K1 * x + 0.7) + 120 * K1 * Math.cos(3 * K1 * x + 2);
 const POOLS = [-650, 650];
+// the start: on a straight reach (the canyon runs along +x here), widened into a broad corridor so you set off with both
+// walls and the sky between them in view, the second pool opening ahead
+const START_X = 380, START_W = 95;
 // half-width of the water: squeezes to ~70 m in the slots, opens to ~300 m in the two pools
-const HW = (x) => 72 + 60 * (0.5 + 0.5 * Math.sin(3 * K1 * x + 1.3)) + POOLS.reduce((s, p) => s + 170 * Math.exp(-Math.pow(wrapD(x - p, T) / 150, 2)), 0);
+const HW = (x) => 72 + 60 * (0.5 + 0.5 * Math.sin(3 * K1 * x + 1.3)) + POOLS.reduce((s, p) => s + 170 * Math.exp(-Math.pow(wrapD(x - p, T) / 150, 2)), 0)
+  + START_W * Math.exp(-Math.pow(wrapD(x - START_X, T) / 170, 2));
 const HW_MIN = 72, HW_MAX = 72 + 60 + 170;
 const off = (x, z) => wrapD(z - zc(x), T);
 const rimH = (x) => 95 + 45 * tileNoise(x, 0, T, 1 / 260) + 18 * tileNoise(x, 50, T, 1 / 60);   // wall height
-const SPAWN = { x: 0, z: zc(0) };
+const SPAWN = { x: START_X, z: zc(START_X) };
 const dist = (ax, az, bx, bz) => Math.hypot(wrapD(ax - bx, T), wrapD(az - bz, T));
 
 // ---- layout ----
@@ -36,7 +40,7 @@ for (const p of POOLS) {
 const BRIDGES = [], ARCHES = [];
 for (let k = 0; k < 6; k++) { const x = -T / 2 + (k + 0.3) * (T / 6) + L.range(-60, 60); BRIDGES.push({ x, y: rimH(x) * L.range(0.34, 0.62), seed: 10 + k }); }
 for (let k = 0; k < 3; k++) { const x = -T / 2 + (k + 0.8) * (T / 3) + L.range(-40, 40); ARCHES.push({ x, seed: 30 + k }); }
-const FALLS = [{ x: 90, side: 1, w: 18, ph: 0.4 }, { x: 150, side: -1, w: 16, ph: 2.1 }];   // two either side of the course just ahead of the start
+const FALLS = [{ x: SPAWN.x + 90, side: 1, w: 18, ph: 0.4 }, { x: SPAWN.x + 150, side: -1, w: 16, ph: 2.1 }];   // two either side of the course just ahead of the start
 for (let k = 0; FALLS.length < 40 && k < 400; k++) {
   const x = L.range(-T / 2, T / 2), side = L() < 0.5 ? -1 : 1;
   if (FALLS.some((f) => Math.abs(wrapD(x - f.x, T)) < 45 && f.side === side) || Math.abs(wrapD(x - SPAWN.x, T)) < 60) continue;
@@ -150,14 +154,14 @@ export default {
 
   buildScene(group, kit) {
     const r = rng(46), hi = kit.hi;
-    const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'DETAIL', 'WET'], color: 0x9a4624, color2: 0x5a3070, params: [0.3, 0.4, 0, 0], params2: [0, 1, 1.6, 0], detail: [0.12, 0.45, 0.5, 0.65], rim: 0x8a4a3a, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
-    const hoodooMat = kit.fx({ name: 'mirage.hoodoo', features: ['STRATA', 'DETAIL', 'WET'], color: 0xc0602a, color2: 0x7a3a5a, params: [0.35, 0.6, 0, 0], params2: [0, 1, 1.4, 0], detail: [0.2, 0.15, 0.45, 0.6], rim: 0xffb070, rimPow: 3, spec: 0.3 });
-    const archMat = kit.fx({ name: 'mirage.arch', features: ['STRATA', 'DETAIL'], color: 0xa04a3a, color2: 0x3a6a8a, params: [0.3, 0.6, 0, 0], detail: [0.15, 0.15, 0.45, 0.6], rim: 0x6af0ff, rimPow: 3, spec: 0.3 });
+    const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'DETAIL', 'WET'], color: 0x9a4624, color2: 0x5a3070, params: [0.3, 0.4, 0, 0], params2: [0, 1, 1.6, 0], detail: [0.12, 0.45, 0.1, 0.9], rim: 0x8a4a3a, rimPow: 3, spec: 0.1, side: THREE.DoubleSide });
+    const hoodooMat = kit.fx({ name: 'mirage.hoodoo', features: ['STRATA', 'DETAIL', 'WET'], color: 0xc0602a, color2: 0x7a3a5a, params: [0.35, 0.6, 0, 0], params2: [0, 1, 1.4, 0], detail: [0.2, 0.15, 0.1, 0.9], rim: 0xffb070, rimPow: 3, spec: 0.1 });
+    const archMat = kit.fx({ name: 'mirage.arch', features: ['STRATA', 'DETAIL'], color: 0xa04a3a, color2: 0x3a6a8a, params: [0.3, 0.6, 0, 0], detail: [0.15, 0.15, 0.1, 0.9], rim: 0x6af0ff, rimPow: 3, spec: 0.1 });
     const crystalMat = kit.fx({ name: 'mirage.crystal', features: ['ICE', 'IRID'], color: 0x4a8af0, color2: 0xe0ffff, emissive: 0x1a8ab0, params: [0.8, 0.8, 1.6, 0], rim: 0xb0ffff, rimPow: 1.6, spec: 0.9 });
     const glowMat = kit.fx({ name: 'mirage.crystal.glow', features: ['GLOW', 'PULSE'], color: 0x7af8ff, emissive: 0x2aa8d0, params2: [0, 1, 0.8, 0.05], alpha: 0.75, additive: true, transparent: true, depthWrite: false });
     const fallMat = kit.fx({ name: 'mirage.upfall', features: ['BEAM'], color: 0xd8fff8, params: [3.6, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const swirlMat = kit.fx({ name: 'mirage.upfall.base', features: ['RIPPLE'], color: 0xfff0c0, params: [0.12, 6, 1.6, 1.4], additive: true, transparent: true, depthWrite: false });
-    const farMat = kit.fx({ name: 'mirage.far', features: ['FAR', 'STRATA', 'DETAIL'], color: 0x8a3a2a, color2: 0x4a2a5a, params: [0.08, 0.4, 0, 0], detail: [0.03, 1.5, 0.3, 0.8], rim: 0xffa060, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'mirage.far', features: ['FAR', 'STRATA', 'DETAIL'], color: 0x8a3a2a, color2: 0x4a2a5a, params: [0.08, 0.4, 0, 0], detail: [0.03, 1.5, 0.1, 0.93], rim: 0xffa060, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
 
     // the walls: 20 stretches a side, each meshed round its own centre so it wraps cleanly
     const NS = 20, SL = T / NS;
@@ -191,9 +195,20 @@ export default {
       const ry = -Math.atan(zcd(f.x)) + (f.side > 0 ? 0 : Math.PI);
       setInst(falls, i, f.x, -0.5, bank, ry, f.w, 0, 0, h);
       setInst(swirls, i, f.x, 0.12, bank - f.side * f.w * 0.6, r() * TAU, f.w * 1.6);
+      Object.assign(f, { bank, h, ry });
     });
     falls.renderOrder = swirls.renderOrder = 6;
     group.add(falls, swirls);
+    // mist: a soft plume fanning up and out where each fall tops the rim, and a low veil of spray along its foot
+    const mistMat = kit.fx({ name: 'mirage.mist', features: ['BEAM'], color: 0xfff0e2, params: [1.2, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mg = new THREE.CylinderGeometry(3.4, 1.0, 1, hi ? 18 : 10, hi ? 6 : 3, true); mg.translate(0, 0.5, 0);
+    const mists = kit.instanced(mg, mistMat, FALLS.length * 2, 'mirage.upfalls.mist');
+    FALLS.forEach((f, i) => {
+      setInst(mists, 2 * i, f.x, f.h * 0.7, f.bank - f.side * f.w * 0.5, f.ry, f.w * 1.15, 0, 0, f.h * 0.5);
+      setInst(mists, 2 * i + 1, f.x, -1, f.bank - f.side * f.w * 0.7, f.ry, f.w * 1.7, 0, 0, 16);
+    });
+    mists.renderOrder = 7;
+    group.add(mists);
 
     // far: buttes and mesas above the plateau all round
     const horizon = new THREE.Group(); horizon.name = 'mirage.horizon'; horizon.userData.noWrap = true;

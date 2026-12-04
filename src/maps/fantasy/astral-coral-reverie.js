@@ -27,7 +27,7 @@ const clearOf = (x, z, lists, pad) => lists.every(([list, rr]) => list.every((o)
 const HEROES = [], ARCHES = [], FANS = [], DOMES = [], THICKETS = [], ORBS = [];
 const nearSpawn = (x, z, r) => dist(x, z, SPAWN.x, SPAWN.z) < r;
 place(HEROES, 14, 420, (x, z) => !nearSpawn(x, z, 260), (x, z) => ({ x, z, h: L.range(62, 110), seed: 1 + Math.floor(L() * 1e5), ry: L() * TAU }));
-const heroR = (o) => o.h * 0.13 + 6;
+const heroR = (o) => o.h * 0.15 + 6;
 place(ARCHES, 16, 200, (x, z) => !nearSpawn(x, z, 120) && clearOf(x, z, [[HEROES, (o) => heroR(o) + 70]], 0),
   (x, z) => ({ x, z, span: L.range(52, 88), h: L.range(24, 44), ry: L() * TAU, seed: 1 + Math.floor(L() * 1e4) }));
 place(FANS, 22, 150, (x, z) => !nearSpawn(x, z, 100) && clearOf(x, z, [[HEROES, (o) => heroR(o) + 40], [ARCHES, (o) => o.span / 2 + 30]], 0),
@@ -70,6 +70,41 @@ function branchCoral({ h, seed, hi, lod = 1, depth = 2 }) {
     grow(at, new THREE.Vector3(Math.cos(a), r.range(0.5, 1.1), Math.sin(a)), h * r.range(0.3, 0.5) * (1.1 - 0.5 * t), tr(t) * 0.62, 0);
   }
   cap.dispose();
+  return mergeFree(parts);
+}
+// a table coral: a broad lobed plate on a stout neck, its rim drooping over the edge (plate top at y = 0, local)
+function plateGeometry({ R, seed, hi, lod = 1 }) {
+  const r = rng(seed), ph = [r() * TAU, r() * TAU, r() * TAU];
+  const prof = [[0, -0.3], [0.16, -0.24], [0.42, -0.13], [0.72, -0.1], [0.94, -0.13], [1, -0.06], [0.93, 0.03], [0.7, 0.08], [0.35, 0.11], [0, 0.12]];
+  const g = new THREE.LatheGeometry(prof.map(([a, b]) => new THREE.Vector2(a * R, b * R)), Math.max(12, Math.round((hi ? 44 : 28) * lod)));
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), u = Math.hypot(x, z) / R;
+    const f = 1 + 0.14 * Math.sin(5 * a + ph[0]) + 0.07 * Math.sin(8 * a + ph[1]) + 0.04 * Math.sin(13 * a + ph[2]);
+    p.setXYZ(i, x * f, y - R * 0.14 * u * u * (0.6 + 0.4 * Math.sin(3 * a + ph[1])), z * f);
+  }
+  g.computeVertexNormals(); return g;
+}
+// a coral cathedral: a stout, slightly leaning trunk carrying tiers of overhanging table plates, with side limbs that
+// hold smaller plates out over the water (chunky shapes that read as reef at any distance)
+function plateTower({ h, seed, hi, lod = 1 }) {
+  const r = rng(seed), parts = [], r0 = h * 0.11, lean = r.range(-0.08, 0.08), la = r() * TAU, trunk = [];
+  for (let i = 0; i <= 6; i++) { const t = i / 6; trunk.push(new THREE.Vector3(Math.cos(la) * lean * h * t * t, -6 + (h * 0.93 + 6) * t, Math.sin(la) * lean * h * t * t)); }
+  const C = new THREE.CatmullRomCurve3(trunk), tr = (t) => r0 * (1.35 - 0.6 * t);
+  const tube = (pts, rad, segs, radial) => organicTube(pts, { segments: Math.max(5, Math.round(segs * lod)), radial: Math.max(6, Math.round(radial * lod)), radius: rad, bulge: 0.25, seed: 1 + Math.floor(r() * 999), gnarl: 0.06 });
+  parts.push(tube(trunk, tr, hi ? 28 : 18, hi ? 16 : 10));
+  const tiers = 3 + Math.floor(r() * 2);
+  for (let k = 0; k < tiers; k++) {
+    const u = k / (tiers - 1), at = C.getPointAt(0.42 + 0.58 * u), R = h * (0.44 - 0.2 * u) * r.range(0.85, 1.1), a = r() * TAU;
+    const pl = plateGeometry({ R, seed: seed * 13 + k, hi, lod }); pl.rotateX(r.range(-0.08, 0.08)); pl.rotateY(r() * TAU);
+    pl.translate(at.x + Math.cos(a) * R * 0.18, at.y + R * 0.1, at.z + Math.sin(a) * R * 0.18); parts.push(pl);
+  }
+  for (let k = 0; k < 2; k++) {   // side limbs, each ending in a plate
+    const t = r.range(0.22, 0.5), at = C.getPointAt(t), a = la + Math.PI * (k + r.range(0.3, 0.7)), len = h * r.range(0.22, 0.32), pts = [at.clone()];
+    for (let j = 1; j <= 3; j++) pts.push(at.clone().add(new THREE.Vector3(Math.cos(a) * len * j / 3, len * 0.55 * (j / 3) ** 0.7, Math.sin(a) * len * j / 3)));
+    parts.push(tube(pts, (u) => tr(t) * 0.55 * (1 - 0.35 * u), 10, hi ? 12 : 8));
+    const R = h * r.range(0.16, 0.22), pl = plateGeometry({ R, seed: seed * 17 + k, hi, lod }); pl.rotateY(r() * TAU); pl.translate(pts[3].x, pts[3].y + R * 0.15, pts[3].z); parts.push(pl);
+  }
   return mergeFree(parts);
 }
 // a sea fan: a flat lattice of forking stems in a gently cupped plane (local x across, y up)
@@ -125,10 +160,10 @@ export default {
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x02243a, shallow: 0x18a2b0, foam: 0xf0fcff,
-    reflectivity: 0.32, fresnelPower: 6, r0: 0.02, clarity: 1, chop: 0.06, mirror: 0.22, specPower: 900,
+    deep: 0x021c30, shallow: 0x0c5e70, foam: 0xf0fcff,
+    reflectivity: 0.24, fresnelPower: 6, r0: 0.02, clarity: 1.6, chop: 0.06, mirror: 0.16, specPower: 900,
     waveHeight: 1.2, foamAmount: 0,
-    glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.08 },
+    glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.04 },
   },
   particles: { count: 700, color: 0x9afff0, color2: 0xffa8e8, size: 0.14, shape: 'dot', box: [90, 22, 90], y: [0.0, 24], rise: 0.45, brightness: 1.1, additive: true },
   trail: { mode: 'foam', width: 1.1, life: 14, brightness: 0.85 },
@@ -147,7 +182,7 @@ export default {
     for (const o of HEROES) d = Math.min(d, dist(x, z, o.x, o.z) - heroR(o));
     for (const o of THICKETS) d = Math.min(d, dist(x, z, o.x, o.z) - 5.5 * o.s);
     for (const o of DOMES) d = Math.min(d, dist(x, z, o.x, o.z) - o.R * 0.92);
-    for (const a of ARCHES) for (const sd of [-1, 1]) d = Math.min(d, dist(x, z, a.x + Math.cos(a.ry) * sd * a.span / 2, a.z - Math.sin(a.ry) * sd * a.span / 2) - 7);
+    for (const a of ARCHES) for (const sd of [-1, 1]) d = Math.min(d, dist(x, z, a.x + Math.cos(a.ry) * sd * a.span / 2, a.z - Math.sin(a.ry) * sd * a.span / 2) - 10.5);
     for (const f of FANS) {
       const dx = wrapD(x - f.x, T), dz = wrapD(z - f.z, T), c = Math.cos(f.ry), s = Math.sin(f.ry);
       const lx = dx * c - dz * s, lz = dx * s + dz * c;
@@ -158,26 +193,29 @@ export default {
 
   buildScene(group, kit) {
     const r = rng(28), hi = kit.hi;
-    const coralMat = kit.fx({ name: 'coral.tower', features: ['CORAL', 'DETAIL'], color: 0x2a1a6a, color2: 0xff8ad0, emissive: 0x20c8d8, emissive2: 0xff5ac8, params: [1, 1, 0, 100], detail: [0.4, 0.12, 0.4, 0.5], rim: 0xffa8e0, rimPow: 2.5, spec: 0.4 });
-    const thicketMat = kit.fx({ name: 'coral.thicket', features: ['CORAL', 'DETAIL'], color: 0x3a1a5a, color2: 0xffb07a, emissive: 0x30e0c0, emissive2: 0xff7a9a, params: [1, 1, -4, THICKET_H], detail: [0.6, 0.08, 0.4, 0.5], rim: 0xffc8a0, rimPow: 2.5, spec: 0.35 });
-    const archMat = kit.fx({ name: 'coral.arch', features: ['CORAL', 'DETAIL'], color: 0x1a2a6a, color2: 0x6af0d8, emissive: 0x6a5aff, emissive2: 0x30ffd0, params: [1, 1, -3, 40], detail: [0.35, 0.12, 0.4, 0.5], rim: 0x9af8ff, rimPow: 2.5, spec: 0.4 });
+    const coralMat = kit.fx({ name: 'coral.tower', features: ['CORAL', 'DETAIL'], color: 0x2a1a6a, color2: 0xff8ad0, emissive: 0x20c8d8, emissive2: 0xff5ac8, params: [1, 1, 0, 100], detail: [0.4, 0.12, 0.1, 0.85], rim: 0xffa8e0, rimPow: 2.5, spec: 0.1 });
+    const thicketMat = kit.fx({ name: 'coral.thicket', features: ['CORAL', 'DETAIL'], color: 0x3a1a5a, color2: 0xffb07a, emissive: 0x30e0c0, emissive2: 0xff7a9a, params: [1, 1, -4, THICKET_H], detail: [0.6, 0.08, 0.1, 0.85], rim: 0xffc8a0, rimPow: 2.5, spec: 0.1 });
+    const archMat = kit.fx({ name: 'coral.arch', features: ['CORAL', 'DETAIL'], color: 0x1a2a6a, color2: 0x6af0d8, emissive: 0x6a5aff, emissive2: 0x30ffd0, params: [1, 1, -3, 40], detail: [0.35, 0.12, 0.1, 0.85], rim: 0x9af8ff, rimPow: 2.5, spec: 0.1 });
     const fanMat = kit.fx({ name: 'coral.fan', features: ['CORAL', 'SWAY'], color: 0x4a1040, color2: 0xff6a8a, emissive: 0xff8a3a, emissive2: 0xff3ab0, params: [1, 1, -4, 50], sway: [0.5, 0.45, 50], rim: 0xffa0c0, rimPow: 2.2, spec: 0.3 });
-    const domeMat = kit.fx({ name: 'coral.dome', features: ['GRAD', 'DETAIL'], color: 0x2a3a6a, color2: 0xffc0d8, params: [1, 1, -0.4, 0.5], detail: [1.6, 0.06, 0.5, 0.55], rim: 0xa8f0ff, rimPow: 2.5, spec: 0.35 });
-    const floorMat = kit.fx({ name: 'reef.floor', features: ['GRAD', 'DETAIL', 'VEINS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x0a9a8a, emissive2: 0x8a1aa0, params: [0.03, 0.05, 40, 0.6], detail: [0.25, 0.3, 0.4, 0.6], rim: 0x2a8aa0, rimPow: 3, spec: 0.2 });
+    const domeMat = kit.fx({ name: 'coral.dome', features: ['GRAD', 'DETAIL'], color: 0x2a3a6a, color2: 0xffc0d8, params: [1, 1, -0.4, 0.5], detail: [1.6, 0.06, 0.1, 0.85], rim: 0xa8f0ff, rimPow: 2.5, spec: 0.1 });
+    const floorMat = kit.fx({ name: 'reef.floor', features: ['GRAD', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x0a9a8a, emissive2: 0x8a1aa0, params: [0.03, 0.05, 40, 0.6], detail: [0.25, 0.3, 0.1, 0.88], rim: 0x2a8aa0, rimPow: 3, spec: 0.1 });
     const anemoneMat = kit.fx({ name: 'reef.anemone', features: ['CORAL', 'SWAY'], color: 0x1a0a3a, color2: 0xff9ad8, emissive: 0x30f0d8, emissive2: 0xff5ae0, params: [1, 1, 0, 1.2], sway: [0.3, 0.9, 1.2] });
     const headMat = kit.fx({ name: 'reef.heads', features: ['CORAL', 'PULSE'], color: 0x2a0a4a, color2: 0xffd07a, emissive: 0x6affc8, emissive2: 0xffa040, params: [1, 1, -4, THICKET_H], params2: [0, 1, 0.8, 0.2] });
     const mantaMat = kit.fx({ name: 'reef.manta', features: ['GLOW'], color: 0x5ad8e0, emissive: 0x0a2a3a, alpha: 0.8, transparent: true, depthWrite: false, side: THREE.DoubleSide });   // dark backs with glowing rims read as animals, not sheets
     const bubbleMat = kit.fx({ name: 'reef.bubbles', features: ['GLOW'], color: 0xd8fff8, emissive: 0x4ab8c8, alpha: 0.6, additive: true, transparent: true, depthWrite: false });
     const orbMat = kit.fx({ name: 'reef.orb', features: ['GLOW', 'IRID'], color: 0x8af0ff, emissive: 0x0a2a4a, params: [1.0, 0.6, 1.4, 1], alpha: 0.6, additive: true, transparent: true, depthWrite: false });
     const orbCoreMat = kit.fx({ name: 'reef.orb.core', features: ['GLOW', 'PULSE'], color: 0x101010, emissive: 0xffa8e8, params2: [0, 1, 0.7, 0] });
-    const farMat = kit.fx({ name: 'reef.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x1a1a5a, color2: 0xd87ac8, params: [1, 1, -10, 90], detail: [0.03, 1.5, 0.3, 0.8], rim: 0xff9ad8, rimPow: 2.5, spec: 0.2, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'reef.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x1a1a5a, color2: 0xd87ac8, params: [1, 1, -10, 90], detail: [0.03, 1.5, 0.1, 0.93], rim: 0xff9ad8, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const farCoralMat = kit.fx({ name: 'reef.far.coral', features: ['FAR', 'GRAD'], color: 0x14144a, color2: 0x8a5ac8, params: [1, 1, 0, 400], rim: 0xff9ad8, rimPow: 2.5, spec: 0.2 });
 
     // near + mid: coral cathedrals (unique), arches with coral crowns, fans, domes and thickets (instanced)
-    for (const o of HEROES) { const m = kit.mesh(branchCoral({ h: o.h, seed: o.seed, hi }), coralMat, 'coral.tower'); m.position.set(o.x, 0, o.z); m.rotation.y = o.ry; group.add(m); }
+    for (const o of HEROES) { const m = kit.mesh(plateTower({ h: o.h, seed: o.seed, hi }), coralMat, 'coral.tower'); m.position.set(o.x, 0, o.z); m.rotation.y = o.ry; group.add(m); }
     for (const a of ARCHES) {
-      const parts = [archGeometry({ span: a.span, height: a.h, thickness: 5.5, seed: a.seed % 97, radial: hi ? 16 : 10, segments: hi ? 64 : 36, bulge: 0.2, gnarl: 0.12, flutes: 5, flute: 0.18 })];
-      for (let k = 0; k < 3; k++) { const c = branchCoral({ h: r.range(7, 13), seed: a.seed * 7 + k, hi, lod: 0.5, depth: 1 }); c.translate((k - 1) * a.span * 0.18, a.h - 4 + (k === 1 ? 1 : -3), 0); parts.push(c); }
+      const parts = [archGeometry({ span: a.span, height: a.h, thickness: 8.5, seed: a.seed % 97, radial: hi ? 16 : 10, segments: hi ? 64 : 36, bulge: 0.3, gnarl: 0.12, flutes: 5, flute: 0.18 })];
+      for (let k = 0; k < 3; k++) {   // table plates riding the crown, overhanging the water either side
+        const R = a.span * (k === 1 ? 0.3 : 0.17) * r.range(0.9, 1.1), pl = plateGeometry({ R, seed: a.seed * 7 + k, hi });
+        pl.rotateY(r() * TAU); pl.translate((k - 1) * a.span * 0.24, (k === 1 ? a.h + 2 : a.h * 0.82), 0); parts.push(pl);
+      }
       const m = kit.mesh(mergeFree(parts), archMat, 'coral.arch'); m.position.set(a.x, 0, a.z); m.rotation.y = a.ry; group.add(m);
     }
     for (const f of FANS) { const m = kit.mesh(fanGeometry({ h: f.h, w: f.w, seed: f.seed, hi }), fanMat, 'coral.fan'); m.position.set(f.x, 0, f.z); m.rotation.y = f.ry; group.add(m); }
@@ -281,11 +319,17 @@ export default {
 
     // far: the atoll rim and giant coral silhouettes behind it (ride with the boat)
     const horizon = new THREE.Group(); horizon.name = 'reef.horizon'; horizon.userData.noWrap = true;
-    const rim = kit.mesh(ridgeRing({ R: 1750, seg: 400, rows: 2, hMin: 18, hMax: 60, seed: 21 }), farMat, 'reef.far.rim'); rim.frustumCulled = false;
+    // reef cliffs in broad steps round the atoll, then massive coral arches and table-coral cathedrals behind them
+    const rim = kit.mesh(ridgeRing({ R: 1750, rows: 2, hMin: 30, hMax: 85, seed: 21, profile: 'stepped' }), farMat, 'reef.far.rim'); rim.frustumCulled = false;
     const farParts = [];
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * TAU + r.range(-0.1, 0.1), rr = r.range(2050, 2400), h = r.range(170, 360);
-      const g = branchCoral({ h, seed: 900 + i, hi: false, lod: 0.35, depth: 1 }); g.applyMatrix4(M4(Math.cos(a) * rr, -10, Math.sin(a) * rr, 0, r() * TAU, 0)); farParts.push(g);
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * TAU + r.range(-0.12, 0.12), rr = r.range(2050, 2400), h = r.range(180, 330);
+      const g = plateTower({ h, seed: 900 + i, hi: false, lod: 0.45 }); g.applyMatrix4(M4(Math.cos(a) * rr, -10, Math.sin(a) * rr, 0, r() * TAU, 0)); farParts.push(g);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = ((i + 0.5) / 6) * TAU + r.range(-0.15, 0.15), rr = r.range(1950, 2250), span = r.range(320, 520);
+      const g = archGeometry({ span, height: span * r.range(0.42, 0.6), thickness: span * 0.07, seed: 40 + i, radial: 10, segments: 28, bulge: 0.3, gnarl: 0.1 });
+      g.applyMatrix4(M4(Math.cos(a) * rr, -10, Math.sin(a) * rr, 0, -a - Math.PI / 2, 0)); farParts.push(g);
     }
     const farCoral = kit.mesh(mergeFree(farParts), farCoralMat, 'reef.far.coral'); farCoral.frustumCulled = false;
     horizon.add(rim, farCoral);
