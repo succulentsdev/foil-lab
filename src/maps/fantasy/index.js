@@ -21,7 +21,7 @@
 //   distanceToShore(x, z)  optional: metres to the nearest wall the shore keeper should steer clear of (tile coordinates)
 //   buildScene(group, kit) → { update(dt, time, boatPos), dispose() }   group: the map's tile (THREE.Group); kit: core.js createKit
 const ALL = [
-  { id: 'bioluminescent-trench', name: 'Bioluminescent Night Trench', category: 'fantasy', load: () => import('./bioluminescent-trench.js'), soon: true },
+  { id: 'bioluminescent-trench', name: 'Bioluminescent Night Trench', category: 'fantasy', load: () => import('./bioluminescent-trench.js') },
   { id: 'sunken-megacity', name: 'Sunken Megacity', category: 'fantasy', load: () => import('./sunken-megacity.js'), soon: true },
   { id: 'cloud-sea', name: 'Cloud Sea / Sky Islands', category: 'fantasy', load: () => import('./cloud-sea.js'), soon: true },
   { id: 'volcanic-caldera', name: 'Volcanic Caldera', category: 'fantasy', load: () => import('./volcanic-caldera.js'), soon: true },

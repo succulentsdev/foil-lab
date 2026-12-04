@@ -8,7 +8,7 @@
 // Mostly dark (obsidian water, charcoal-violet basalt, gunmetal bismuth); colour flashes only at grazing angles and on
 // bevels. No chop; the wind swings in long, slow waves.
 import * as THREE from 'three';
-import { TAU, rng, wrapD, mergeGeoms, archGeometry, rockGeometry, setInst, facetedPrism, bevelBox, bevelFrame, basaltCluster } from './core.js';
+import { TAU, rng, wrapD, mergeGeoms, archGeometry, rockGeometry, setInst, facetedPrism, bevelBox, bevelFrame, basaltCluster, ridgeRing } from './core.js';
 
 const T = 3000;
 const SPAWN = { x: 150, z: 0 };    // on the course line, a short run before the first gate
@@ -161,34 +161,14 @@ function shelfGeometry(seed) {
   return g;
 }
 // the far perimeter: a jagged canyon wall all round (rows of offset ridges) plus tall crystal spires on it
-function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed }) {
-  const r = rng(seed), pos = [], parts = [];
-  for (let k = 0; k < rows; k++) {
-    const Rk = R * (1 + 0.07 * k), sc = 1 + 0.3 * k, h = new Float32Array(seg);
-    for (let i = 0; i < seg; i++) h[i] = r();
-    for (let pass = 0; pass < 6; pass++) { const c = h.slice(); for (let i = 0; i < seg; i++) h[i] = (c[(i + seg - 1) % seg] + 2 * c[i] + c[(i + 1) % seg]) / 4; }
-    let lo = Infinity, hi = -Infinity; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
-    const top = [], mid = [], base = [];
-    for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * TAU + k * 0.37, base01 = (h[i] - lo) / (hi - lo || 1), spike = Math.pow(r(), 4) * 0.7 + (i % 2 ? 0 : 0.08);
-      const hh = (hMin + (hMax - hMin) * (0.75 * base01 + spike)) * sc, rr = Rk * (1 + r.range(-0.012, 0.012));
-      top.push([Math.cos(a) * rr, hh, Math.sin(a) * rr]);
-      mid.push([Math.cos(a) * rr * 0.988, hh * r.range(0.35, 0.6), Math.sin(a) * rr * 0.988]);
-      base.push([Math.cos(a) * rr * 0.975, -20, Math.sin(a) * rr * 0.975]);
-    }
-    for (let i = 0; i < seg; i++) {
-      const j = (i + 1) % seg;
-      for (const [A, B] of [[top, mid], [mid, base]]) pos.push(...A[i], ...B[i], ...B[j], ...A[i], ...B[j], ...A[j]);
-    }
-  }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); parts.push(g);
+const crystalRidge = ({ R, hMin, hMax, seed }) => ridgeRing({ R, hMin, hMax, seed, spires: (r) => {
+  const out = [];
   for (let i = 0; i < 46; i++) {
     const a = r() * TAU, hh = hMax * r.range(1.1, 2.0), c = facetedPrism({ height: hh, radius: hh * r.range(0.05, 0.09), sides: r() < 0.5 ? 4 : 6, chamfer: 0.15, tip: r.range(0.15, 0.3) });
-    c.applyMatrix4(M4(Math.cos(a) * R * r.range(1.0, 1.1), -10, Math.sin(a) * R * r.range(1.0, 1.1), r.range(-0.15, 0.15), r() * TAU, r.range(-0.15, 0.15))); parts.push(c);
+    c.applyMatrix4(M4(Math.cos(a) * R * r.range(1.0, 1.1), -10, Math.sin(a) * R * r.range(1.0, 1.1), r.range(-0.15, 0.15), r() * TAU, r.range(-0.15, 0.15))); out.push(c);
   }
-  return mergeFree(parts);
-}
+  return out;
+} });
 
 // ---------------------------------------------------------------------------------------------------------------
 export default {
@@ -338,7 +318,7 @@ export default {
     // far layer: two canyon ridges round the horizon, riding with the boat (a tiled world has no real edge)
     const horizon = new THREE.Group(); horizon.name = 'salt.horizon'; horizon.userData.noWrap = true;
     for (const [R, hMin, hMax, seed] of [[2300, 90, 260, 5], [3100, 180, 460, 9]]) {
-      const m = kit.mesh(ridgeRing({ R, hMin, hMax, seed }), farMat, 'salt.far.ridge'); m.frustumCulled = false; horizon.add(m);
+      const m = kit.mesh(crystalRidge({ R, hMin, hMax, seed }), farMat, 'salt.far.ridge'); m.frustumCulled = false; horizon.add(m);
     }
     group.add(horizon);
 

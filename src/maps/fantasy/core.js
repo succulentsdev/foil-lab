@@ -404,3 +404,55 @@ export function basaltCluster({ radius = 10, col = 1.6, hMin = 2, hMax = 12, see
   const g = mergeGeoms(parts); for (const p of parts) p.dispose();
   return g;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// layout: scatter n things over a tile at least minGap apart from each other (and from whatever ok() rules out).
+// L: an rng; T: tile size. Returns a function place(list, n, minGap, ok, make, tries).
+export function scatter(L, T) {
+  const dist = (ax, az, bx, bz) => Math.hypot(wrapD(ax - bx, T), wrapD(az - bz, T));
+  return function place(list, n, minGap, ok, make, tries = 20000) {
+    const start = list.length;
+    for (let t = 0; list.length - start < n && t < tries; t++) {
+      const x = L.range(-T / 2, T / 2), z = L.range(-T / 2, T / 2);
+      if (!ok(x, z)) continue;
+      let clash = false; for (let i = start; i < list.length; i++) if (dist(x, z, list[i].x, list[i].z) < minGap) { clash = true; break; }
+      if (!clash) list.push(make(x, z));
+    }
+    return list;
+  };
+}
+
+// the far perimeter: a jagged wall all round the horizon (rows of offset ridges, centred on the origin, meant to ride
+// with the boat), plus whatever spires(r) adds (a list of geometries, placed by the caller). hMin/hMax: ridge height.
+export function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed, spires = null, base = -20 }) {
+  const r = rng(seed), pos = [], parts = [];
+  for (let k = 0; k < rows; k++) {
+    const Rk = R * (1 + 0.07 * k), sc = 1 + 0.3 * k, h = new Float32Array(seg);
+    for (let i = 0; i < seg; i++) h[i] = r();
+    for (let pass = 0; pass < 6; pass++) { const c = h.slice(); for (let i = 0; i < seg; i++) h[i] = (c[(i + seg - 1) % seg] + 2 * c[i] + c[(i + 1) % seg]) / 4; }
+    let lo = Infinity, hi = -Infinity; for (const v of h) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+    const top = [], mid = [], bot = [];
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * TAU + k * 0.37, base01 = (h[i] - lo) / (hi - lo || 1), spike = Math.pow(r(), 4) * 0.7 + (i % 2 ? 0 : 0.08);
+      const hh = (hMin + (hMax - hMin) * (0.75 * base01 + spike)) * sc, rr = Rk * (1 + r.range(-0.012, 0.012));
+      top.push([Math.cos(a) * rr, hh, Math.sin(a) * rr]);
+      mid.push([Math.cos(a) * rr * 0.988, hh * r.range(0.35, 0.6), Math.sin(a) * rr * 0.988]);
+      bot.push([Math.cos(a) * rr * 0.975, base, Math.sin(a) * rr * 0.975]);
+    }
+    for (let i = 0; i < seg; i++) {
+      const j = (i + 1) % seg;
+      for (const [A, B] of [[top, mid], [mid, bot]]) pos.push(...A[i], ...B[i], ...B[j], ...A[i], ...B[j], ...A[j]);
+    }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); parts.push(g);
+  if (spires) parts.push(...spires(r));
+  const out = mergeGeoms(parts); for (const p of parts) p.dispose();
+  return out;
+}
+
+// a matrix from position, Euler angles and a uniform scale
+export const M4 = (x, y, z, rx, ry, rz, s = 1, order = 'XYZ') => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z),
+  new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, order)), new THREE.Vector3(s, s, s));
+// merge geometries and free the parts
+export const mergeFree = (parts) => { const g = mergeGeoms(parts); for (const p of parts) p.dispose(); return g; };
