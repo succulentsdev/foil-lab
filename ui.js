@@ -295,6 +295,7 @@ function markup() {
             <span class="fl-q-k" id="fl-q-k">Quality</span>
             <div class="fl-seg fl-seg-q" role="group" aria-labelledby="fl-q-k" data-roving>
               <button type="button" class="fl-seg-btn" id="fl-q-auto" data-q="auto" aria-pressed="true">Auto</button>
+              <button type="button" class="fl-seg-btn" id="fl-q-ultra" data-q="ultra" aria-pressed="false" title="Desktop / laptop: fantasy maps get sky lighting, contact foam, height mist, HDR glow">Ultra</button>
               <button type="button" class="fl-seg-btn" id="fl-q-high" data-q="high" aria-pressed="false" title="Full desktop look: planar reflections, bloom, sharp shadows">High</button>
               <button type="button" class="fl-seg-btn" id="fl-q-mobile" data-q="mobile" aria-pressed="false" title="Lighter: no planar reflections or bloom, smaller shadow map, lower pixel ratio">Mobile</button>
             </div>
@@ -444,7 +445,7 @@ export function createUI(root, handlers = {}) {
   const seaBtns = ['calm', 'chop'].map(id => $(`fl-sea-${id}`));
   const waterBtns = ['firewatch', 'classic'].map(id => $(`fl-water-${id}`));
   const helmBtns = ['auto', 'manual'].map(id => $(`fl-helm-${id}`));
-  const qBtns = ['auto', 'high', 'mobile'].map(id => $(`fl-q-${id}`));
+  const qBtns = ['auto', 'ultra', 'high', 'mobile'].map(id => $(`fl-q-${id}`));
   const rakeBtns = ['auto', 'fixed'].map(id => $(`fl-rake-${id}`));
   const camBtns = CAMERA_IDS.map(id => $(`fl-cam-${id}`));
   const sliders = {};
@@ -760,7 +761,7 @@ export function createUI(root, handlers = {}) {
   renderWater();
   const renderQuality = () => {
     setPressed(qBtns, b => b.dataset.q === state.quality);
-    qBtns[0].title = `Pick for this device (now ${state.qualityTier === 'mobile' ? 'Mobile' : 'High'})`;
+    qBtns[0].title = `Pick for this device (now ${state.qualityTier === 'mobile' ? 'Mobile' : state.qualityTier === 'ultra' ? 'Ultra' : 'High'})`;
   };
   for (const b of qBtns) on(b, 'click', () => {
     if (b.dataset.q === state.quality) return;
@@ -905,10 +906,10 @@ export function createUI(root, handlers = {}) {
     setSea(m) { if ((m === 'calm' || m === 'chop') && m !== state.sea) { state.sea = m; renderConditions(); } },
     setWater(m) { if ((m === 'firewatch' || m === 'classic') && m !== state.water) { state.water = m; renderWater(); } },
     setAutoRake(b) { b = !!b; if (b !== state.autoRake) { state.autoRake = b; renderAutoRake(); } },
-    // quality: the chosen 'auto' | 'high' | 'mobile' and the tier in use ('high' | 'mobile')
+    // quality: the chosen 'auto' | 'ultra' | 'high' | 'mobile' and the tier in use ('ultra' | 'high' | 'mobile')
     setQuality(choice, tier) {
-      if (['auto', 'high', 'mobile'].includes(choice)) state.quality = choice;
-      if (tier === 'high' || tier === 'mobile') state.qualityTier = tier;
+      if (['auto', 'ultra', 'high', 'mobile'].includes(choice)) state.quality = choice;
+      if (tier === 'ultra' || tier === 'high' || tier === 'mobile') state.qualityTier = tier;
       renderQuality();
     },
     // helm: 'auto' (shoreline loop) | 'manual'; status: short line under the toggle (Auto phase, or Manual power / keys)

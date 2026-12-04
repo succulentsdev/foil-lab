@@ -31,6 +31,7 @@ const MAP_SUB = {
 };
 const CAT = { voyage: 'Voyage', fantasy: 'Fantasy', psychedelic: 'Mystical' };
 const GFX = {
+  ultra: { name: 'Ultra', sub: 'Desktop / laptop: richest fantasy maps' },
   high: { name: 'Firewatch', sub: 'Full look: reflections, bloom, sharp shadows' },
   mobile: { name: 'Lite', sub: 'Same style, runs smoother on phones' },
 };
@@ -64,7 +65,7 @@ function startPicks() {
     boat: hasBoat(s.boat) ? s.boat : 'hobie',
     lake: AREAS[s.lake] ? s.lake : 'cda',
     map: hasMap(s.map) ? s.map : FANTASY_MAPS[0].id,
-    gfx: c === 'high' || c === 'mobile' ? c : deviceGfx(),
+    gfx: c === 'ultra' || c === 'high' || c === 'mobile' ? c : deviceGfx(),
   };
 }
 function playURL(p) {
@@ -262,7 +263,7 @@ function inGameMenu() {
       boat: boatBtn ? boatBtn.dataset.boat : hasBoat(q.get('boat')) ? q.get('boat') : 'hobie',
       lake: AREAS[q.get('lake')] ? q.get('lake') : 'cda',
       map: hasMap(map) ? map : readStore().map || FANTASY_MAPS[0].id,
-      gfx: c === 'high' || c === 'mobile' ? c : deviceGfx(),
+      gfx: c === 'ultra' || c === 'high' || c === 'mobile' ? c : deviceGfx(),
     };
   };
   const LAB = /[?&]lab=1\b/.test(location.search);

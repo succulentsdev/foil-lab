@@ -190,6 +190,14 @@ export default {
     glow: { a: 0x00ffd0, b: 0x2a7aff, c: 0xff3ad0, bio: 1.0, lanes: 0.55 },
     lanes: { dir: 0, spacing: LANE_S, width: LANE_W, speed: 1.4 },   // boost corridors (windField adds the speed)
   },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 1.0, bloom: { strength: 0.55, radius: 0.7 },
+    fog: { density: 0.0009, falloff: 0.04 },
+    shafts: { color: 0x6ab8ff, gain: 0.3 },
+    water: { micro: 0.8, distortion: 0.05, absorb: [0.6, 0.2, 0.15], foamWidth: 1.5, foam: 0.55 },   // contact foam glows (bio): brightest round the hulls
+    wake: 'glow', wakeColor: 0x30ffd8, wakeGain: 1.2,
+  },
   particles: { count: 900, color: 0x40ffd0, color2: 0xff60e0, size: 0.16, shape: 'dot', box: [90, 12, 90], y: [0.2, 14], rise: 0.04, brightness: 1.0, additive: true },
   trail: { mode: 'glow', color: 0x40ffe0, color2: 0xff40e0, width: 1.3, life: 18, brightness: 1.2 },
 
@@ -220,7 +228,8 @@ export default {
   buildScene(group, kit) {
     const r = rng(9), hi = kit.hi;
     // cold basalt with veins of light that fade up from the water; bone; living things that glow
-    const rockMat = kit.fx({ name: 'trench.rock', features: ['DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x12151e, emissive: 0x0090b8, emissive2: 0x6a2ad0, params: [0.03, 0.055, 26, 0.7], detail: [0.35, 0.18, 0.1, 0.88], rim: 0x0a3a4a, rimPow: 3, spec: 0.1 });
+    // ultra: thin recessed veins, not soft bands
+    const rockMat = kit.fx({ name: 'trench.rock', ultra: { rough: [0.45, 0.75], roughMix: 1, wet: 2.0, bump: 0.03 }, features: kit.ultra ? ['DETAIL', 'VEINS'] : ['DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x12151e, emissive: 0x0090b8, emissive2: 0x6a2ad0, params: [0.03, 0.055, 26, 0.7], detail: [0.35, 0.18, 0.1, 0.88], rim: 0x0a3a4a, rimPow: 3, spec: 0.1 });
     const boneMat = kit.fx({ name: 'trench.bone', features: ['DETAIL'], color: 0x9e988a, detail: [0.7, 0.03, 0.1, 0.88], rim: 0x26c4ff, rimPow: 2.6, spec: 0.1 });
     const kelpMat = kit.fx({ name: 'trench.kelp', features: ['GRAD', 'SWAY'], color: 0x06140f, color2: 0x1d5440, params: [1, 1, 0, 1], sway: [1.6, 0.45, 1], rim: 0x0f6a54, rimPow: 2.5, spec: 0.2, side: THREE.DoubleSide });
     const floatMat = kit.fx({ name: 'trench.floats', features: ['GLOW', 'PULSE', 'SWAY'], color: 0x0a3a3a, emissive: 0x40ffcc, params2: [0, 1, 1.3, 30], sway: [1.6, 0.45, 1] });
@@ -228,7 +237,7 @@ export default {
     const tentMat = kit.fx({ name: 'trench.tentacles', features: ['GLOW'], color: 0xffffff, alpha: 0.4, additive: true, transparent: true, depthWrite: false });
     const coreMat = kit.fx({ name: 'trench.jelly.core', features: ['GLOW', 'PULSE'], color: 0x101010, emissive: 0xffffff, params2: [0, 1, 0.9, 0] });
     const anemoneMat = kit.fx({ name: 'trench.anemone', features: ['CORAL', 'SWAY'], color: 0x1a0828, color2: 0x5a1a6a, emissive: 0x00a0c0, emissive2: 0xff3ad0, params: [1, 1, 0, 1.2], sway: [0.22, 1.1, 1.2] });
-    const farMat = kit.fx({ name: 'trench.far', features: ['FAR', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x0a0e16, emissive: 0x00a8d0, emissive2: 0x6a30d0, params: [0.004, 0.04, 120, 0.4], detail: [0.03, 1.5, 0.1, 0.93], rim: 0x0a2a3a, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'trench.far', ultra: { wet: 0 }, features: ['FAR', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x0a0e16, emissive: 0x00a8d0, emissive2: 0x6a30d0, params: [0.004, 0.04, 120, 0.4], detail: [0.03, 1.5, 0.1, 0.93], rim: 0x0a2a3a, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
 
     // mid layer: the trench walls and the lone stacks
     for (const w of WALLS) { const m = kit.mesh(wallGeometry(w, hi), rockMat, 'trench.wall'); m.position.set(w.cx, 0, w.cz); group.add(m); }
@@ -284,6 +293,13 @@ export default {
     const bells = kit.instanced(jg.bell, jellyMat, JN, 'trench.jelly'), cores = kit.instanced(jg.core, coreMat, JN, 'trench.jelly.core'), tents = kit.instanced(jg.tent, tentMat, JN, 'trench.jelly.tentacles');
     jelly.forEach((j, i) => { bells.setColorAt(i, j.c.clone().multiplyScalar(0.55)); cores.setColorAt(i, j.c.clone().multiplyScalar(0.6)); tents.setColorAt(i, j.c.clone().multiplyScalar(0.45)); });
     bells.renderOrder = tents.renderOrder = 6;
+    let cones = null;   // ultra: soft light cones falling from the ten giants to the water
+    if (kit.ultra) {
+      const coneMat = kit.fx({ name: 'trench.jelly.cones', features: ['BEAM'], color: 0xffffff, params: [0.45, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      cones = kit.instanced(new THREE.CylinderGeometry(1.7, 0.45, 1, 28, 1, true).translate(0, 0.5, 0), coneMat, 10, 'trench.jelly.cones');
+      for (let i = 0; i < 10; i++) cones.setColorAt(i, jelly[i].c.clone().multiplyScalar(0.5));
+      cones.renderOrder = 5;
+    }
     const placeJellies = (time) => {
       for (let i = 0; i < JN; i++) {
         const j = jelly[i], beat = Math.sin(time * j.sp * 1.6 + j.ph), y = j.y + 1.5 * Math.sin(time * 0.2 * j.sp + j.ph) + 0.4 * beat;
@@ -291,12 +307,15 @@ export default {
         const sx = j.s * (1 + 0.07 * beat), sy = j.s * (1 - 0.1 * beat), ry = j.ph + time * 0.05;
         setInst(bells, i, x, y, z, ry, sx, 0.08 * Math.sin(time * 0.3 + j.ph), 0, sy);
         setInst(cores, i, x, y, z, ry, sx, 0, 0, sy);
+        if (cones && i < 10) setInst(cones, i, x, y - j.s * 0.3, z, ry, j.s, Math.PI, 0, Math.max(1, y - j.s * 0.3));
         setInst(tents, i, x, y, z, ry, j.s, 0.12 * Math.sin(time * 0.25 + j.ph), 0.1 * Math.cos(time * 0.21 + j.ph), j.s * (1 + 0.05 * Math.sin(time * j.sp + j.ph + 1)));
       }
       bells.instanceMatrix.needsUpdate = cores.instanceMatrix.needsUpdate = tents.instanceMatrix.needsUpdate = true;
+      if (cones) cones.instanceMatrix.needsUpdate = true;
     };
     placeJellies(0);
     group.add(bells, cores, tents);
+    if (cones) group.add(cones);
 
     // far layer: the trench rim all round, riding with the boat
     const horizon = new THREE.Group(); horizon.name = 'trench.horizon'; horizon.userData.noWrap = true;

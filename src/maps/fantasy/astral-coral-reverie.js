@@ -165,6 +165,15 @@ export default {
     waveHeight: 1.2, foamAmount: 0,
     glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.04 },
   },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.8, bloom: { strength: 0.5, radius: 0.6 },
+    fog: { density: 0.0006, falloff: 0.035 },
+    caustics: { amount: 0.9, scale: 0.14, speed: 0.55, falloff: 0.09 },   // sharp Voronoi light on the reef under the boat
+    water: { micro: 0.7, distortion: 0.05, absorb: [0.35, 0.07, 0.06], bed: 0x3ab8b0, foamWidth: 1.6, foam: 0.8 },
+    waterUniforms: { clarity: 1.8, glow: { caustics: 0 } },   // crystal-clear turquoise: no painted bands on the surface
+    particles: 1.8, bounce: 0x1e7a78,
+  },
   particles: { count: 700, color: 0x9afff0, color2: 0xffa8e8, size: 0.14, shape: 'dot', box: [90, 22, 90], y: [0.0, 24], rise: 0.45, brightness: 1.1, additive: true },
   trail: { mode: 'foam', width: 1.1, life: 14, brightness: 0.85 },
 
@@ -193,12 +202,12 @@ export default {
 
   buildScene(group, kit) {
     const r = rng(28), hi = kit.hi;
-    const coralMat = kit.fx({ name: 'coral.tower', features: ['CORAL', 'DETAIL'], color: 0x2a1a6a, color2: 0xff8ad0, emissive: 0x20c8d8, emissive2: 0xff5ac8, params: [1, 1, 0, 100], detail: [0.4, 0.12, 0.1, 0.85], rim: 0xffa8e0, rimPow: 2.5, spec: 0.1 });
-    const thicketMat = kit.fx({ name: 'coral.thicket', features: ['CORAL', 'DETAIL'], color: 0x3a1a5a, color2: 0xffb07a, emissive: 0x30e0c0, emissive2: 0xff7a9a, params: [1, 1, -4, THICKET_H], detail: [0.6, 0.08, 0.1, 0.85], rim: 0xffc8a0, rimPow: 2.5, spec: 0.1 });
-    const archMat = kit.fx({ name: 'coral.arch', features: ['CORAL', 'DETAIL'], color: 0x1a2a6a, color2: 0x6af0d8, emissive: 0x6a5aff, emissive2: 0x30ffd0, params: [1, 1, -3, 40], detail: [0.35, 0.12, 0.1, 0.85], rim: 0x9af8ff, rimPow: 2.5, spec: 0.1 });
+    const coralMat = kit.fx({ name: 'coral.tower', ultra: { roughMix: 0, wet: 0 }, features: ['CORAL', 'DETAIL'], color: 0x2a1a6a, color2: 0xff8ad0, emissive: 0x20c8d8, emissive2: 0xff5ac8, params: [1, 1, 0, 100], detail: [0.4, 0.12, 0.1, 0.85], rim: 0xffa8e0, rimPow: 2.5, spec: 0.1 });
+    const thicketMat = kit.fx({ name: 'coral.thicket', ultra: { wet: 0 }, features: ['CORAL', 'DETAIL'], color: 0x3a1a5a, color2: 0xffb07a, emissive: 0x30e0c0, emissive2: 0xff7a9a, params: [1, 1, -4, THICKET_H], detail: [0.6, 0.08, 0.1, 0.85], rim: 0xffc8a0, rimPow: 2.5, spec: 0.1 });
+    const archMat = kit.fx({ name: 'coral.arch', ultra: { wet: 0 }, features: ['CORAL', 'DETAIL'], color: 0x1a2a6a, color2: 0x6af0d8, emissive: 0x6a5aff, emissive2: 0x30ffd0, params: [1, 1, -3, 40], detail: [0.35, 0.12, 0.1, 0.85], rim: 0x9af8ff, rimPow: 2.5, spec: 0.1 });
     const fanMat = kit.fx({ name: 'coral.fan', features: ['CORAL', 'SWAY'], color: 0x4a1040, color2: 0xff6a8a, emissive: 0xff8a3a, emissive2: 0xff3ab0, params: [1, 1, -4, 50], sway: [0.5, 0.45, 50], rim: 0xffa0c0, rimPow: 2.2, spec: 0.3 });
-    const domeMat = kit.fx({ name: 'coral.dome', features: ['GRAD', 'DETAIL'], color: 0x2a3a6a, color2: 0xffc0d8, params: [1, 1, -0.4, 0.5], detail: [1.6, 0.06, 0.1, 0.85], rim: 0xa8f0ff, rimPow: 2.5, spec: 0.1 });
-    const floorMat = kit.fx({ name: 'reef.floor', features: ['GRAD', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x0a9a8a, emissive2: 0x8a1aa0, params: [0.03, 0.05, 40, 0.6], detail: [0.25, 0.3, 0.1, 0.88], rim: 0x2a8aa0, rimPow: 3, spec: 0.1 });
+    const domeMat = kit.fx({ name: 'coral.dome', ultra: { wet: 0 }, features: ['GRAD', 'DETAIL'], color: 0x2a3a6a, color2: 0xffc0d8, params: [1, 1, -0.4, 0.5], detail: [1.6, 0.06, 0.1, 0.85], rim: 0xa8f0ff, rimPow: 2.5, spec: 0.1 });
+    const floorMat = kit.fx({ name: 'reef.floor', ultra: { wet: 0, rough: [0.7, 0.9], roughMix: 1 }, features: ['GRAD', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x10083a, color2: 0x1a7a7a, emissive: 0x0a9a8a, emissive2: 0x8a1aa0, params: [0.03, 0.05, 40, 0.6], detail: [0.25, 0.3, 0.1, 0.88], rim: 0x2a8aa0, rimPow: 3, spec: 0.1 });
     const anemoneMat = kit.fx({ name: 'reef.anemone', features: ['CORAL', 'SWAY'], color: 0x1a0a3a, color2: 0xff9ad8, emissive: 0x30f0d8, emissive2: 0xff5ae0, params: [1, 1, 0, 1.2], sway: [0.3, 0.9, 1.2] });
     const headMat = kit.fx({ name: 'reef.heads', features: ['CORAL', 'PULSE'], color: 0x2a0a4a, color2: 0xffd07a, emissive: 0x6affc8, emissive2: 0xffa040, params: [1, 1, -4, THICKET_H], params2: [0, 1, 0.8, 0.2] });
     const mantaMat = kit.fx({ name: 'reef.manta', features: ['GLOW'], color: 0x5ad8e0, emissive: 0x0a2a3a, alpha: 0.8, transparent: true, depthWrite: false, side: THREE.DoubleSide });   // dark backs with glowing rims read as animals, not sheets

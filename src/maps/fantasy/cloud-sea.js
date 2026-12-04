@@ -185,6 +185,14 @@ export default {
     reflectivity: 0.1, fresnelPower: 4, r0: 0.02, clarity: 0, chop: 0.1, mirror: 0, specPower: 200,
     waveHeight: 0.35, foamAmount: 0, cloud: 1.0,
   },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.7, bloom: { strength: 0.35, radius: 0.5 },
+    fog: { density: 0.0035, falloff: 0.06, sunPower: 5 },   // a deep sea of cloud: dense at the surface, clear on the islands
+    water: { micro: 0, distortion: 0, foamWidth: 1.4, foam: 0 },   // no water: no contact foam
+    wake: 'mist', wakeGain: 1.1,                                   // vapour trails kick up from the hulls instead
+    bounce: 0x8a6a7a,
+  },
   particles: { count: 500, color: 0xffffff, color2: 0xdce8ff, size: 0.5, shape: 'streak', box: [110, 10, 110], y: [0.5, 12], brightness: 0.45 },
   trail: { mode: 'foam', width: 1.6, life: 10, brightness: 0.8 },
 
@@ -212,7 +220,7 @@ export default {
   buildScene(group, kit) {
     const r = rng(14), hi = kit.hi;
     // sunny grey rock with moss and grass on the tops, iron chains, pines; waterfalls as sunlit sheets of spray
-    const rockMat = kit.fx({ name: 'sky.rock', features: ['MOSS', 'DETAIL'], color: 0x7c7a80, color2: 0x5a8a34, params2: [1e4, 2e4, 0, -1e4], detail: [0.25, 0.25, 0.1, 0.9], rim: 0x8ab0e0, rimPow: 3.5, spec: 0.1 });
+    const rockMat = kit.fx({ name: 'sky.rock', ultra: { rough: [0.8, 0.94], roughMix: 1, wet: 0 }, features: ['MOSS', 'DETAIL'], color: 0x7c7a80, color2: 0x5a8a34, params2: [1e4, 2e4, 0, -1e4], detail: [0.25, 0.25, 0.1, 0.9], rim: 0x8ab0e0, rimPow: 3.5, spec: 0.1 });
     const rootMat = kit.fx({ name: 'sky.roots', detail: [0.5, 0, 0, 0.92], features: ['BARK', 'MOSS'], color: 0x4a3a2c, color2: 0x5a8a34, params: [10, 0.2, 0, 0], params2: [1e4, 2e4, 0, -1e4], rim: 0x6a90c0, rimPow: 3, spec: 0.1 });
     const pineMat = kit.fx({ name: 'sky.pines', features: ['GRAD', 'SWAY'], color: 0x1c3a20, color2: 0x3e6a2a, params: [1, 1, 0.2, 1.0], sway: [0.4, 0.6, 1], rim: 0x5a8ac0, rimPow: 2.5, spec: 0.1 });
     const chainMat = kit.fx({ name: 'sky.chain', features: ['METAL', 'DETAIL'], color: 0x4a4440, detail: [2, 0.004, 0.6, 0.45], rim: 0x7a90b0, rimPow: 3, spec: 0.6 });
@@ -285,7 +293,7 @@ export default {
       const h = kit.mesh(haloGeo, haloMat, 'sky.crystal.halo'); h.scale.set(isl.R * 0.16, isl.R * 0.36, isl.R * 0.16); h.position.y = -isl.R * 1.3; h.renderOrder = 6; g.add(h);
     }
     // the aqueduct
-    const stoneMat = kit.fx({ name: 'sky.aqueduct', features: ['MOSS', 'DETAIL'], color: 0xc8b49a, color2: 0x6a9a3c, params2: [1e4, 2e4, 0, AQ_H - 2], detail: [0.4, 0.06, 0.1, 0.9], rim: 0xffc8a0, rimPow: 3, spec: 0.1 });
+    const stoneMat = kit.fx({ name: 'sky.aqueduct', ultra: { rough: [0.75, 0.9], roughMix: 1, wet: 0 }, features: ['MOSS', 'DETAIL'], color: 0xc8b49a, color2: 0x6a9a3c, params2: [1e4, 2e4, 0, AQ_H - 2], detail: [0.4, 0.06, 0.1, 0.9], rim: 0xffc8a0, rimPow: 3, spec: 0.1 });
     const aqGeo = aqueductGeometry(hi, false), aqEnd = aqueductGeometry(hi, true);
     const aq = kit.instanced(aqGeo, stoneMat, AQ_N, 'sky.aqueduct'), aqe = kit.instanced(aqEnd, stoneMat, 1, 'sky.aqueduct.end');
     AQUEDUCT.piers.forEach((q, j) => { if (j < AQ_N) setInst(aq, j, q.x, 0, q.z, AQUEDUCT.ry, 1); else setInst(aqe, 0, q.x, 0, q.z, AQUEDUCT.ry, 1); });
