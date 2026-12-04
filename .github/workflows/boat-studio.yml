@@ -1,5 +1,5 @@
 # Boat Studio in the cloud: runs scripts/boat-pipeline/add_boat.py --auto on GitHub's machines
-# (Blender as the pip "bpy" module, free Hugging Face image-to-3D), then commits the boat back to the branch.
+# (official Blender Linux build, free Hugging Face image-to-3D), then commits the boat back to the branch.
 # Trigger: edit boat-request.txt (first line = boat name, rest of the line = extra add_boat flags) and push,
 # or Actions > Boat Studio > Run workflow once this file is on main.
 # Optional repo secret HF_TOKEN (Settings > Secrets and variables > Actions) for the larger Hugging Face quota.
@@ -27,11 +27,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - run: pip install bpy gradio_client pillow numpy
+      - run: pip install gradio_client pillow numpy
+      - name: Blender (official Linux build; falls back to the pip bpy module, which has no Draco)
+        run: |
+          for v in 5.3 5.2 5.1 5.0; do
+            f=$(curl -fsSL "https://download.blender.org/release/Blender$v/" | grep -oE "blender-$v\.[0-9]+-linux-x64\.tar\.xz" | sort -uV | tail -1) && [ -n "$f" ] && break
+          done
+          if [ -n "$f" ] && curl -fsSL "https://download.blender.org/release/Blender$v/$f" | tar -xJ -C "$RUNNER_TEMP"; then
+            sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libxkbcommon0 libsm6 >/dev/null
+            echo "BLENDER_PATH=$(ls -d "$RUNNER_TEMP"/blender-*/ | head -1)blender" >> "$GITHUB_ENV"
+          else
+            pip install bpy
+            echo "BLENDER_PATH=$GITHUB_WORKSPACE/scripts/boat-pipeline/bpy_blender.sh" >> "$GITHUB_ENV"
+          fi
       - name: Generate
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          BLENDER_PATH: ${{ github.workspace }}/scripts/boat-pipeline/bpy_blender.sh
           IN_BOAT: ${{ inputs.boat }}
           IN_ARGS: ${{ inputs.args }}
         run: |
