@@ -92,7 +92,7 @@ class Lines:
 def recess_depth(x, z, deck_y, recesses):
     """How far the deck at (x, z) drops into cockpits / trenches (smooth walls); a recess with "lip" (m) also gets a
     raised coaming that wide ("lipWidth", m) round its rim, returned as a negative drop. "dark": true gives the
-    recess interior the carbon material."""
+    recess interior a dark material (colors.cockpit, roughness "darkRough")."""
     drop = rise = 0.0
     for r in recesses:
         zs = [(r["z0"], r["z1"])] + ([(-r["z1"], -r["z0"])] if r.get("mirror") else [])
@@ -150,11 +150,42 @@ def fuselage_section(hb, k, s, t, a, bw, NB):
     return pts, he
 
 
+def deck_z(hd, ND, recesses, hd_nom):
+    """ND - 1 deck z values from +hd to -hd. With recesses, their wall and lip lines are fixed z values on every station,
+    so trench walls (and their dark liners) run straight fore and aft; the rest are spread evenly between them, with the
+    same count in each gap on every station (set from hd_nom), so no row jumps across a wall."""
+    base = [hd * math.cos(math.pi * j / ND) for j in range(1, ND)]
+    anchors = set()
+    for r in recesses:
+        e, lw = r.get("edge", 0.05), r.get("lipWidth", 0.06) if r.get("lip", 0) > 0 else 0.0
+        for z0, z1 in [(r["z0"], r["z1"])] + ([(-r["z1"], -r["z0"])] if r.get("mirror") else []):
+            anchors.update((z0 - lw, z0, z0 + e, z1 - e, z1, z1 + lw))
+    a = sorted(anchors, reverse=True)
+    n = ND - 1 - len(a)
+    if not a or n < len(a) + 1:
+        return base
+    nl = [b - c for b, c in zip([hd_nom] + a, a + [-hd_nom])]             # nominal gaps fix the counts
+    k = [int(n * l / sum(nl)) for l in nl]
+    for i in sorted(range(len(k)), key=lambda i: -nl[i] / (k[i] + 1))[:n - sum(k)]:
+        k[i] += 1
+    sc = min(1.0, 0.95 * hd / max(abs(z) for z in a))                     # stations narrower than the walls: squeeze
+    a = [z * sc for z in a]
+    bounds = [hd] + a + [-hd]
+    lens = [bounds[i] - bounds[i + 1] for i in range(len(bounds) - 1)]
+    out = []
+    for i, ki in enumerate(k):
+        out += [bounds[i] - lens[i] * (q + 1) / (ki + 1) for q in range(ki)]
+        if i < len(a):
+            out.append(a[i])
+    return out
+
+
 def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=None):
     ln = Lines(L, table)
     verts, faces = [], []
     stations = [-math.cos(math.pi * i / NS) for i in range(NS + 1)]   # clustered at transom and stem
     ring = None
+    hd_nom = max(table["halfBreadth"])
     for u in stations:
         p = ln.at(u)
         x, hb, k, s = u * ln.half + xc, max(p["halfBreadth"], 0.004), p["keel"], p["sheer"]
@@ -171,8 +202,7 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=
             side = [(a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c)
                     for a, b in zip(side, chine_section(hb, k, s, d, fl, p["chineFlare"], NB))]
         pts = [(x, y, -z) for z, y in reversed(side)] + [(x, y, z) for z, y in side[1:]]   # port edge -> keel -> stbd edge
-        for j in range(1, ND):                                            # deck: stbd edge -> port edge (dense at the edges)
-            z = hb * math.cos(math.pi * j / ND)
+        for z in deck_z(hb, ND, recesses, hd_nom):                                # deck: stbd edge -> port edge
             y = s + sh * math.sqrt(max(0.0, 1 - (z / hb) ** 6)) + crown * (1 - (z / hb) ** 2)
             if p["spine"] > 0 and p["spineWidth"] > 0:                    # raised centre spine with rounded sides
                 y += p["spine"] * (1 - smoothstep(0.55 * p["spineWidth"], p["spineWidth"], abs(z)))
@@ -187,11 +217,8 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=
         else:
             prev = base - ring
             faces += [(prev + j, prev + (j + 1) % ring, base + (j + 1) % ring, base + j) for j in range(ring)]
-    for first in (True, False):                                           # transom and stem caps
-        start = 0 if first else len(verts) - ring
-        c = [sum(v[i] for v in verts[start:start + ring]) / ring for i in range(3)]
-        verts.append(tuple(c))
-        faces += [(len(verts) - 1, start + j, start + (j + 1) % ring) for j in range(ring)]
+    for start in (0, len(verts) - ring):                                  # transom and stem caps: one flat n-gon each
+        faces.append(tuple(start + j for j in range(ring)))               # (a centroid fan overhangs concave sections)
     return verts, faces, ln
 
 
@@ -335,6 +362,8 @@ def main():
     cat = "catamaran" in spec["type"]
     zc = spec.get("hullCenterOffset", 0.45) * spec["beam"] if cat else 0.0
     rec = spec.get("deckRecess", [])
+    drk = [r for r in rec if r.get("dark")]                               # dark recess interiors (cockpit liners)
+    dm = material("Cockpit", col.get("cockpit", col.get("carbon", (0.04, 0.04, 0.045))), drk[0].get("darkRough", 0.4)) if drk else None
     ln = None
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
@@ -342,7 +371,7 @@ def main():
             v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=32 if cat else 44, zc=s * zc, dark=dk)
         else:
             v, f = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc)
-        add_mesh(nm, v, f, gel, wl, dark=(carbon, dk) if spec.get("lines") and any(r.get("dark") for r in rec) else None)
+        add_mesh(nm, v, f, gel, wl, dark=(dm, dk) if spec.get("lines") and drk else None)
     if spec.get("bustle") and ln:
         v, f = bustle_mesh(ln, spec["bustle"])
         add_mesh("Bustle", v, f, carbon, wl)
