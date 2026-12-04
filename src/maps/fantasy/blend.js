@@ -20,6 +20,7 @@ function faded(o) {
 }
 
 function mixVal(key, a, b, t) {
+  if (a == null && b == null) return null;   // neither side sets it (ultra blocks use null for 'leave it')
   if (a === undefined || a === null) a = b && typeof b === 'object' && !Array.isArray(b) ? faded(b) : (key in NEUTRAL ? NEUTRAL[key] : b);
   if (b === undefined || b === null) b = a && typeof a === 'object' && !Array.isArray(a) ? faded(a) : (key in NEUTRAL ? NEUTRAL[key] : a);
   if (PICK.has(key)) return t < 0.5 ? a : b;

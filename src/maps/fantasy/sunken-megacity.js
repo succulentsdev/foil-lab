@@ -319,6 +319,20 @@ export default {
     waveHeight: 0.5, foamAmount: 0.2,
     glow: { a: 0x3ae0d0, b: 0x7a2a6a, caustics: 0.15 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x1a1b36, fogMid: 0x8a2e6b, fogHorizon: 0xf28482, fogStart: 30, fogEnd: 3800, fogHeightFalloff: 0.014, rim: 0.35, edge: 0.15, exposure: 1.04,
+    water: { shallow: 0x4aa8a0, mid: 0x23605a, deep: 0x0a2c30, bands: [1.5, 8], foamWidth: 1.6 },   // crisp waterline foam on the ruins
+  },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.85, bloom: { strength: 0.5, radius: 0.6 },   // lit rooms (tungsten / cyan) carry the glow
+    fog: { density: 0.0009, falloff: 0.035 },
+    water: { micro: 0.9, distortion: 0.06, absorb: [0.5, 0.14, 0.12], foamWidth: 1.6, foam: 0.85 },   // foam lapping the pillars
+    waterUniforms: { glow: { caustics: 0.1 } },
+    caustics: { amount: 0.5, scale: 0.16, speed: 0.5, falloff: 0.15 },
+    bounce: 0x1a4a48,
+  },
   particles: { count: 500, color: 0xffd8a0, color2: 0xfff0d0, size: 0.12, shape: 'dot', box: [90, 20, 90], y: [0.5, 25], rise: 0.02, brightness: 0.55 },
   trail: { mode: 'foam', width: 1.1, life: 12, brightness: 0.9 },
 
@@ -357,10 +371,10 @@ export default {
     // weathered concrete and brick with moss on the ledges and a dark wet band at the waterline; glass towers reflect
     // the sky; windows come on at random, warm and cool
     const common = { params2: [10, 30, 2.4, -1], rim: 0x3a2a20, rimPow: 3 };
-    const concreteMat = kit.fx({ name: 'city.concrete', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x3e4a4c, color2: 0x3e5a2a, emissive: 0xffa050, emissive2: 0xff4ab0, params: [1 / 3.2, 88, 0.72, 0], detail: [0.5, 0.025, 0.1, 0.88], spec: 0.1, ...common });
-    const brickMat = kit.fx({ name: 'city.brick', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x5e4444, color2: 0x48642c, emissive: 0xffa458, emissive2: 0xff5ac0, params: [1 / 3.0, 72, 0.76, 0], detail: [0.9, 0.02, 0.1, 0.9], spec: 0.1, ...common });
-    const glassMat = kit.fx({ name: 'city.glass', features: ['METAL', 'WINDOWS', 'WET', 'DETAIL'], color: 0x1e3440, color2: 0x3e5a2a, emissive: 0xffb060, emissive2: 0x3af0ff, params: [1 / 3.4, 120, 0.74, 0], detail: [0.08, 0.0, 0.4, 0.22], spec: 0.9, ...common });
-    const deckMat = kit.fx({ name: 'city.viaduct', features: ['MOSS', 'WET', 'DETAIL'], color: 0x8a867a, color2: 0x48642c, params2: [14, 40, 2.4, 6], detail: [0.6, 0.03, 0.1, 0.9], rim: 0x3a2a20, rimPow: 3, spec: 0.1 });
+    const concreteMat = kit.fx({ name: 'city.concrete', ultra: { rough: [0.78, 0.92], roughMix: 1, wet: 1.8 }, features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x3e4a4c, color2: 0x3e5a2a, emissive: 0xffa050, emissive2: 0xff4ab0, params: [1 / 3.2, 88, 0.72, 0], detail: [0.5, 0.025, 0.1, 0.88], spec: 0.1, ...common });
+    const brickMat = kit.fx({ name: 'city.brick', ultra: { rough: [0.8, 0.93], roughMix: 1, wet: 1.8 }, features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x5e4444, color2: 0x48642c, emissive: 0xffa458, emissive2: 0xff5ac0, params: [1 / 3.0, 72, 0.76, 0], detail: [0.9, 0.02, 0.1, 0.9], spec: 0.1, ...common });
+    const glassMat = kit.fx({ name: 'city.glass', ultra: { wet: 1.8 }, features: ['METAL', 'WINDOWS', 'WET', 'DETAIL'], color: 0x1e3440, color2: 0x3e5a2a, emissive: 0xffb060, emissive2: 0x3af0ff, params: [1 / 3.4, 120, 0.74, 0], detail: [0.08, 0.0, 0.4, 0.22], spec: 0.9, ...common });
+    const deckMat = kit.fx({ name: 'city.viaduct', ultra: { rough: [0.78, 0.9], roughMix: 1, wet: 1.4 }, features: ['MOSS', 'WET', 'DETAIL'], color: 0x8a867a, color2: 0x48642c, params2: [14, 40, 2.4, 6], detail: [0.6, 0.03, 0.1, 0.9], rim: 0x3a2a20, rimPow: 3, spec: 0.1 });
     const fallMat = kit.fx({ name: 'city.waterfall', features: ['BEAM'], color: 0xd8f4f0, params: [1.6, 1, 1, DECK], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const splashMat = kit.fx({ name: 'city.splash', features: ['RIPPLE'], color: 0xe8fff8, params: [0.12, 7, 1.4, 1.1], additive: true, transparent: true, depthWrite: false });
     const vineMat = kit.fx({ name: 'city.vines', features: ['STRAND', 'SWAY'], color: 0x2a4a1e, color2: 0x9ac452, emissive: 0x16380e, params: [16, 1, 1, 1], sway: [0.5, 0.5, -9], side: THREE.DoubleSide, rim: 0x2a3a10, rimPow: 2 });
