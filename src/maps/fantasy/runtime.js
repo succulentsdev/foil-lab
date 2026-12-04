@@ -183,6 +183,7 @@ export function createFantasyHost(o) {
     U.uTime.value = time; U.uSkyTime.value = time; U.uWaveT.value = Number.isFinite(S.t) ? S.t : time;
     U.uBoat.value.set(bx, S.position.y, bz); U.uBoatVel.value.copy(boatVel);
     U.uWrapC.value.set(bx, bz);
+    { const wf = field(bx, bz); U.uWind.value.set(Math.cos(wf.direction) * wf.speed, wf.turbulence || 0, Math.sin(wf.direction) * wf.speed); }   // swaying props lean with it
 
     // world: sky on the camera, water round the camera, tile children wrapped round the boat
     sky.position.copy(camera.position);

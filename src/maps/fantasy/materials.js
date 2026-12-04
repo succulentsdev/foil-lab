@@ -10,25 +10,29 @@ const TAIL = /* glsl */`
 
 // ---------------------------------------------------------------------------------------------------------------
 // fxMaterial: stylised lit props. features (defines): BARK, MOSS, VEINS, PULSE, IRID, ICE, WINDOWS, LEAF, GRAD, GLOW,
-// BEAM (light shaft), RADIAL (ribs), METAL, SWAY, STRATA, CORAL, SPECKLE. params / params2: per-feature numbers (see each block).
+// BEAM (light shaft), RADIAL (ribs), METAL, SWAY, STRATA, CORAL, SPECKLE, WET (dark wet rim at the waterline),
+// FROND (palm/fern frond cards), STRAND (hanging moss fibres), RIPPLE (rings on the water round a root), POOL (sun spot
+// on the water). params / params2: per-feature numbers (see each block). SWAY leans with the shared wind (uWind).
 const FX_VS = /* glsl */`
-uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway;
+uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway; uniform vec3 uWind;
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
 void main(){
-  vec3 p = position; vec3 n = normal; float seed = 0.0;
+  vec3 p = position; vec3 n = normal; float seed = 0.0; vec3 swayOff = vec3(0.0);
 #ifdef USE_INSTANCING
   seed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
 #endif
 #ifdef SWAY
   float h = clamp(p.y / (abs(uSway.z) < 0.001 ? 0.001 : uSway.z), 0.0, 1.0);   // z < 0: hangs down from y = 0
   float ph = uTime * uSway.y + seed * 6.2831;
-  p.x += sin(ph) * uSway.x * h * h; p.z += cos(ph * 0.83 + 1.3) * uSway.x * 0.7 * h * h;
+  vec2 sw = vec2(sin(ph), cos(ph * 0.83 + 1.3) * 0.7) * uSway.x;
+  sw += uWind.xz * uSway.x * (0.45 + 0.25 * sin(uTime * 0.7 + seed * 11.0)) * (1.0 + uWind.y);   // lean downwind, gusting
+  swayOff = vec3(sw.x, 0.08 * dot(sw, sw), sw.y) * h * h;      // world space, so it follows the wind whatever the instance turn
 #endif
   vec4 w = vec4(p, 1.0);
 #ifdef USE_INSTANCING
   w = instanceMatrix * w; n = mat3(instanceMatrix) * n;
 #endif
-  w = modelMatrix * w; n = mat3(modelMatrix) * n;
+  w = modelMatrix * w; n = mat3(modelMatrix) * n; w.xyz += swayOff;
 #ifdef USE_INSTANCING
   if (uWrapT > 0.0) { vec3 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; w.xz -= uWrapT * floor((o.xz - uWrapC) / uWrapT + 0.5); }
 #endif
@@ -49,6 +53,10 @@ uniform vec2 uWrapC; uniform float uWrapT;
 ${FOG_GLSL}
 ${NOISE_GLSL}
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
+// bump from a scalar height (metres) without tangents: screen-space derivatives (Mikkelsen)
+vec3 bumpN(vec3 N, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h), hy = dFdy(h);
+  vec3 r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2);
+  return normalize(abs(det) * N - g); }
 void main(){
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vW); float ndv = clamp(dot(N, V), 0.0, 1.0);
@@ -57,12 +65,37 @@ void main(){
   base = mix(uColor, uColor2, smoothstep(uParams.z, uParams.w, vL.y)) * vIC;   // z..w: local height range
 #endif
 #ifdef BARK
-  { float a = atan(vL.z, vL.x); float s = vn2(vec2(a * 4.0, vL.y * 0.09)) * 0.6 + vn2(vec2(a * 15.0, vL.y * 0.4)) * 0.4;
-    base *= 0.62 + 0.55 * s; }
+  // organicTube uv: x metres along the wood, y turns round it. params.x fissures per turn, .y bump depth (m)
+  { float a = vUv.y * 6.2831853, rr = uParams.x / 6.2831853;
+    vec3 bp = vec3(cos(a) * rr, sin(a) * rr, vUv.x * 0.09 + vSeed * 7.0);
+    float plate = 1.0 - abs(2.0 * fbm3g(bp) - 1.0);                                   // ridged bark plates, long along the grain
+    float grain = vn3(vec3(cos(a) * rr * 3.3, sin(a) * rr * 3.3, vUv.x * 0.8));      // fine fibre streaks
+    float knot = smoothstep(0.72, 0.9, vn3(bp * vec3(0.35, 0.35, 2.5) + 4.0));
+    float bh = plate * 0.72 + grain * 0.28 - knot * 0.35;
+    float fiss = 1.0 - smoothstep(0.06, 0.34, plate);
+    base *= (0.5 + 0.62 * bh) * (1.0 - 0.55 * fiss);
+    base *= mix(vec3(1.0), vec3(1.12, 1.03, 0.84), vn3(bp * 0.3 + 9.0));                // warm and grey patches
+    N = bumpN(N, vW, bh * uParams.y); }
 #endif
 #ifdef MOSS
-  { float m = smoothstep(0.45, 0.75, fbm2g(vW.xz * 0.15 + vW.y * 0.05)) * (1.0 - smoothstep(uParams2.x, uParams2.y, vW.y));
-    base = mix(base, uColor2, m * 0.85); emi += uEmissive2 * m * (0.5 + 0.5 * sin(uTime * 1.3 + vW.x * 0.2)); }
+  // painterly moss: patches on up-facing wood, broken by a two-scale dapple, emerald to gold, a faint glint at most
+  { float up = smoothstep(-0.3, 0.75, N.y);
+    float patchy = fbm2g(vW.xz * 0.09 + vW.y * 0.07);
+    float dap = vn2(vW.xz * 1.3 + vW.y * 1.7) * 0.6 + vn2(vW.xz * 4.3 - vW.y * 3.1) * 0.4;
+    float m = smoothstep(0.5, 0.68, patchy + 0.22 * up - 0.08) * smoothstep(0.28, 0.62, dap)
+            * (1.0 - smoothstep(uParams2.x, uParams2.y, vW.y)) * smoothstep(0.7, 2.6, vW.y);
+    vec3 mc = mix(uColor2, uColor2 * vec3(1.85, 1.5, 0.55), smoothstep(0.55, 0.88, dap));
+    base = mix(base, mc * (0.7 + 0.5 * dap), m * 0.9);
+    emi += uEmissive2 * m * smoothstep(0.78, 0.97, dap); }
+#endif
+#ifdef WET
+  // wet wood at the waterline: dark, a little green, glossy; params2.z rim height (m)
+  { float edge = uParams2.z * (0.75 + 0.5 * vn2(vW.xz * 0.35 + vW.y * 0.2));
+    float wet = 1.0 - smoothstep(-0.2, edge, vW.y);
+    float algae = smoothstep(0.0, 0.25, vW.y) * (1.0 - smoothstep(0.25, 0.7, vW.y));
+    base *= mix(1.0, 0.36, wet); base = mix(base, base * vec3(0.8, 1.05, 0.75), wet * 0.5 + algae * 0.4);
+    if (vW.y < 0.0) base *= 0.55;
+    spec += wet * 0.55; }
 #endif
 #ifdef STRATA
   { float b = vW.y * uParams.x + fbm2g(vW.xz * 0.012) * 6.0 + sin(vW.x * 0.01) * 2.0;
@@ -83,9 +116,31 @@ void main(){
     if (leaf * edge < 0.12) discard;
     base *= mix(0.65, 1.2, fh2(floor(q + vSeed * 3.0))); base = mix(base, uColor2, fh2(floor(q) + 9.0) * 0.55); }
 #endif
+#ifdef FROND
+  // a frond card: uv.x across (rib at 0.5), uv.y from the hub to the tip. params.x leaflets along it
+  { float y = vUv.y, x = abs(vUv.x - 0.5) * 2.0;
+    float env = pow(sin(3.14159 * min(y * 1.08, 1.0)), 0.6) * (0.85 + 0.15 * vn2(vec2(y * 9.0, vSeed * 7.0)));
+    float f = y * uParams.x - x * 1.1 + vSeed * 3.0, q = fract(f), id = floor(f);
+    float leaflet = step(q, 0.74 - 0.25 * x * x) * step(x, env);
+    if (leaflet < 0.5 && x > 0.05) discard;
+    float tone = fh2(vec2(id, vSeed * 9.0));
+    base = mix(uColor, uColor2, clamp(y * 0.75 + x * 0.35 + (tone - 0.5) * 0.5, 0.0, 1.0)) * vIC;
+    base *= 0.72 + 0.4 * tone + 0.18 * vn2(vec2(id * 1.7, x * 6.0));
+    base *= 0.8 + 0.2 * smoothstep(0.0, 0.25, x); }
+#endif
+#ifdef STRAND
+  // hanging moss: fibres across uv.x, each its own length down uv.y (0 at the top). params.x fibres per strand
+  { float x = vUv.x, y = vUv.y;
+    float f = x * uParams.x + 1.4 * vn2(vec2(x * 2.5, y * 3.0 + vSeed * 5.0)), id = floor(f), fx = fract(f);
+    float len = 0.3 + 0.7 * fh2(vec2(id, vSeed * 13.0)), k = y / len;
+    if (k > 1.0 || abs(fx - 0.5) > mix(0.36, 0.08, k)) discard;
+    base *= 0.65 + 0.55 * fh2(vec2(id, 3.0));
+    base = mix(base, uColor2, smoothstep(0.25, 1.0, k) * 0.75);
+    emi = uEmissive * smoothstep(0.6, 1.0, k); }
+#endif
   vec3 L = normalize(uSunDir);
   float dif = max(dot(N, L), 0.0);
-#ifdef LEAF
+#if defined(LEAF) || defined(FROND) || defined(STRAND)
   dif = max(dif, max(dot(-N, L), 0.0) * 0.8);           // light through the leaves
 #endif
   vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5);
@@ -138,9 +193,25 @@ void main(){
   alpha *= 0.35 + 0.65 * pow(1.0 - ndv, 0.8);
 #elif defined(BEAM)
   { float h = clamp(vL.y / max(uParams.w, 1.0), 0.0, 1.0);   // light shaft: soft core, fades at both ends; params.x gain, .w length
+    float ang = atan(vL.z, vL.x);
+    float rays = 0.45 + 0.55 * vn2(vec2(ang * 2.2 + vSeed * 17.0, h * 1.5 - uTime * 0.03));   // finer rays inside the shaft
     float n = 0.55 + 0.45 * vn2(vec2(vW.x * 0.04 + vW.z * 0.03 + uTime * 0.12, vW.y * 0.015 - uTime * 0.05));
-    col = base * n * uParams.x * (0.75 + 0.25 * sin(uTime * 0.4 + vSeed * 6.2831));
-    alpha *= pow(ndv, 2.2) * smoothstep(0.0, 0.05, h) * (1.0 - smoothstep(0.55, 1.0, h)); }
+    float near = smoothstep(6.0, 40.0, length(cameraPosition - vW));                    // thin out when you sail into one
+    col = base * n * rays * uParams.x * (0.75 + 0.25 * sin(uTime * 0.4 + vSeed * 6.2831)) * (0.65 + 0.7 * (1.0 - h)) * near;
+    alpha *= pow(ndv, 1.6) * smoothstep(0.0, 0.04, h) * (1.0 - smoothstep(0.5, 1.0, h)) * near; }
+#elif defined(RIPPLE)
+  // rings spreading on the water round a root: uv on a flat quad. params.x contact radius (0..1 of the half-size),
+  // .y rings across, .z speed, .w gain
+  { float r = length(vUv - 0.5) * 2.0, ph = (r - uParams.x) * uParams.y - uTime * uParams.z + vSeed * 6.2831;
+    float ring = pow(0.5 + 0.5 * cos(ph * 6.2831), 10.0) * smoothstep(uParams.x, uParams.x + 0.05, r) * (1.0 - smoothstep(0.45, 1.0, r));
+    float lip = exp(-pow((r - uParams.x) / 0.035, 2.0)) * (0.7 + 0.3 * vn2(vec2(atan(vUv.y - 0.5, vUv.x - 0.5) * 3.0, uTime * 0.6)));
+    float k = (ring * (1.0 - r) + lip * 0.8) * uParams.w;
+    col = base * k; alpha *= k; }
+#elif defined(POOL)
+  // a soft sun spot on the water under a shaft. params.x gain
+  { float r = length(vUv - 0.5) * 2.0, dap = 0.55 + 0.45 * vn2(vW.xz * 0.35 + vec2(uTime * 0.2, -uTime * 0.13));
+    float k = (1.0 - smoothstep(0.15, 1.0, r)) * dap * uParams.x * (0.8 + 0.2 * sin(uTime * 0.4 + vSeed * 6.2831));
+    col = base * k; alpha *= k; }
 #else
   col += emi;
 #endif
@@ -164,6 +235,7 @@ export function fxMaterial(U, o = {}) {
     uniforms: {
       uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbSky: U.uAmbSky, uAmbGround: U.uAmbGround,
       uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uWrapC: U.uWrapC, uWrapT: U.uWrapT,
+      uWind: U.uWind || { value: new THREE.Vector3() },
       uColor: { value: c(o.color, 0x888888) }, uColor2: { value: c(o.color2, o.color ?? 0x888888) },
       uEmissive: { value: c(o.emissive, 0x000000) }, uEmissive2: { value: c(o.emissive2, o.emissive ?? 0x000000) },
       uRim: { value: c(o.rim, 0x000000) }, uRimPow: { value: o.rimPow ?? 3 },

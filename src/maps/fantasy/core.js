@@ -137,7 +137,7 @@ export function createSharedUniforms() {
     uTime: { value: 0 }, uSkyTime: { value: 0 }, uWaveT: { value: 0 },
     uSunDir: v3(0, 0.5, -0.86), uSunCol: c3(0xffffff), uAmbSky: c3(0x445566), uAmbGround: c3(0x221a14),
     uFogCol: c3(0x8899aa), uFogSun: c3(0x000000), uFogDen: { value: 0.0006 }, uFogHeight: { value: 0 },
-    uWrapC: { value: new THREE.Vector2() }, uWrapT: { value: 2400 }, uBoat: v3(), uBoatVel: v3(),
+    uWrapC: { value: new THREE.Vector2() }, uWrapT: { value: 2400 }, uBoat: v3(), uBoatVel: v3(), uWind: v3(0, 0, -1),   // uWind: xz = wind at the boat (direction × speed multiplier), y = turbulence
     // sky
     uZenith: c3(), uMid: c3(), uHorizon: c3(), uBelow: c3(), uSunDisc: c3(), uSun: { value: new THREE.Vector4(0.9995, 0.3, 64, 0.05) },
     uNebA: c3(), uNebB: c3(), uNebC: c3(), uNeb: { value: new THREE.Vector4() }, uNebAxis: v3(0, 1, 0),
@@ -213,23 +213,48 @@ export function setInst(inst, i, x, y, z, ry = 0, s = 1, rx = 0, rz = 0, sy = s)
 // geometry builders (organic; no sphere trees)
 
 // a sweeping, twisted, tapered tube along a list of points; radius(t) callback, optional noise bulge
-export function organicTube(points, { segments = 64, radial = 12, radius = (t) => 1, bulge = 0.15, seed = 1, closed = false } = {}) {
+// fBm that repeats every whole turn round a tube: u in turns (0..1), z free (seam-free cross-sections)
+function loopNoise(u, z, P) {
+  const x = u * P, ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz), w = (i) => ((i % P) + P) % P;
+  return lerp(lerp(h2(w(ix), iz), h2(w(ix + 1), iz), ux), lerp(h2(w(ix), iz + 1), h2(w(ix + 1), iz + 1), ux), uz);
+}
+export function loopFbm(u, z, P = 4, oct = 3) { let s = 0, a = 0.5, n = 0; for (let i = 0; i < oct; i++) { s += a * loopNoise(u, z, P); n += a; a *= 0.5; P *= 2; z *= 2; } return s / n; }
+
+// organic tube: TubeGeometry along a Catmull-Rom curve with a radius profile, bark bulges and (optionally) fluted,
+// gnarled wood: flutes = ridge count round the section, flute = groove depth (0..1, varies along the tube),
+// fluteTwist = turns the ridges make along the tube, gnarl = slow lumps and knots (fraction of the radius).
+// uv: x = metres along the tube, y = turns round it (0..1), so bark shaders get a seam-free, unstretched frame.
+export function organicTube(points, { segments = 64, radial = 12, radius = (t) => 1, bulge = 0.15, seed = 1, closed = false,
+  flutes = 0, flute = 0, fluteTwist = 0, gnarl = 0 } = {}) {
   const curve = new THREE.CatmullRomCurve3(points.map((p) => (p.isVector3 ? p : new THREE.Vector3(p[0], p[1], p[2]))), closed, 'catmullrom', 0.5);
   const g = new THREE.TubeGeometry(curve, segments, 1, radial, closed);
-  const pos = g.attributes.position, nrm = g.attributes.normal, P = new THREE.Vector3(), N = new THREE.Vector3();
+  const pos = g.attributes.position, nrm = g.attributes.normal, uv = g.attributes.uv, P = new THREE.Vector3(), N = new THREE.Vector3();
+  const len = curve.getLength(), sd = (seed % 997) * 1.37;
   // TubeGeometry puts ring j at curve(j / segments); move each vertex along its normal to radius(t) (+ bark bulges)
   for (let j = 0; j <= segments; j++) {
-    const t = j / segments, c = curve.getPointAt(Math.min(t, 1));
+    const t = j / segments, c = curve.getPointAt(Math.min(t, 1)), m = t * len;
     for (let i = 0; i <= radial; i++) {
-      const k = j * (radial + 1) + i;
+      const k = j * (radial + 1) + i, u = i / radial;
       P.fromBufferAttribute(pos, k); N.fromBufferAttribute(nrm, k);
-      const a = (i / radial) * TAU;
-      const b = 1 + bulge * (fbm2(a * 1.3 + seed * 7.1, t * 9 + seed) - 0.5) * 2 + 0.06 * Math.sin(a * 5 + t * 30);
+      let b = 1 + bulge * (loopFbm(u, m / 7 + sd, 3) - 0.5) * 2 + 0.06 * Math.sin(u * TAU * 5 + t * 30);
+      if (flutes > 0 && flute > 0) {
+        const ph = u * TAU * flutes + fluteTwist * t * TAU + sd, ridge = 0.5 + 0.5 * Math.cos(ph);
+        const depth = flute * (0.45 + 1.1 * loopFbm(u, m / 11 + sd * 2, flutes, 2));
+        b *= 1 - Math.min(0.85, depth) * (1 - Math.pow(ridge, 0.45));
+      }
+      if (gnarl > 0) b *= 1 + gnarl * (loopFbm(u, m / 16 + sd * 3, 2, 3) - 0.5) * 2.4 + gnarl * 0.9 * Math.pow(Math.max(0, loopFbm(u, m / 5 + sd * 5, 3, 2) - 0.62) * 2.6, 2);
       const r = radius(t) * b;
       pos.setXYZ(k, c.x + N.x * r, c.y + N.y * r, c.z + N.z * r);
+      uv.setXY(k, m, u);
     }
   }
   g.computeVertexNormals();
+  for (let j = 0; j <= segments; j++) {   // the seam ring is two vertex columns: give both the same normal (no shading crease)
+    const a = j * (radial + 1), b = a + radial;
+    P.fromBufferAttribute(nrm, a).add(N.fromBufferAttribute(nrm, b)).normalize();
+    nrm.setXYZ(a, P.x, P.y, P.z); nrm.setXYZ(b, P.x, P.y, P.z);
+  }
   return g;
 }
 
@@ -259,13 +284,13 @@ export function crystalGeometry({ height = 30, radius = 3, sides = 6, tip = 0.22
 }
 
 // an arch (half torus-like tube) between two feet, optional sag / noise
-export function archGeometry({ span = 60, height = 35, thickness = 5, seed = 2, radial = 10, segments = 40, sag = 0 } = {}) {
+export function archGeometry({ span = 60, height = 35, thickness = 5, seed = 2, radial = 10, segments = 40, sag = 0, ...tube } = {}) {   // tube: flutes, gnarl…
   const pts = [];
   for (let i = 0; i <= 8; i++) {
     const t = i / 8, x = (t - 0.5) * span, y = Math.sin(t * Math.PI) * height - (sag ? Math.sin(t * Math.PI * 2) * sag : 0);
     pts.push(new THREE.Vector3(x, y - 3, (fbm2(t * 3, seed) - 0.5) * thickness));
   }
-  return organicTube(pts, { segments, radial, radius: (t) => thickness * (1.25 - 0.45 * Math.sin(t * Math.PI)), seed });
+  return organicTube(pts, { ...tube, segments, radial, radius: (t) => thickness * (1.25 - 0.45 * Math.sin(t * Math.PI)), seed });
 }
 
 // a soft blob of leaf cards: n crossed quads around a dome (canopies, lichen, lily clusters)
