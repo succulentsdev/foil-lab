@@ -19,6 +19,7 @@ import { createEnvironment } from './env.js';
 import { createCameraRig, FOLLOW } from './cameras.js';
 import { createUI } from './ui.js?v=4';
 import { resolveQuality, saveChoice } from './quality.js';
+const QNAME = { auto: 'Auto', ultra: 'Ultra', high: 'High', mobile: 'Mobile' };
 import { createWaves } from './waves.js';
 import { KT, HULL } from './constants.js';
 import { LOOK } from './look.js';
@@ -241,7 +242,7 @@ export function start(opts = {}) {
   // ---- post-processing (bloom on 'high'; post.js decides; disabled = a plain draw to the screen) ----
   const postReady = load('post').then((mod) => {
     if (!mod || typeof mod.createPost !== 'function') return null;
-    const p = safe('createPost', () => mod.createPost(renderer, { quality }));
+    const p = safe('createPost', () => mod.createPost(renderer, { quality, ultra: Q.ultra }));
     if (!p || !isFn(p, 'render')) return null;
     if (isFn(p, 'setSize') && viewW > 0) safe('post.setSize', () => p.setSize(viewW, viewH));
     if (isFn(p, 'setMode')) safe('post.setMode', () => p.setMode(mode));
@@ -461,7 +462,7 @@ export function start(opts = {}) {
   // ---- fantasy maps: loaded on first use (Scene ▸ Lake picker, [ / ] keys, ?map=<id>), switched without a reload ----
   function loadFantasy() {
     return fantasyP || (fantasyP = import('./src/maps/fantasy/runtime.js')
-      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws })))
+      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality: Q.ultra ? 'ultra' : quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws })))
       .catch((e) => { warn('fantasy maps unavailable', e); fantasyP = null; return null; }));
   }
   function setMapParam(id) {
@@ -781,10 +782,10 @@ export function start(opts = {}) {
       if (next.tier === tier) {
         ui.setQuality(next.choice, tier);
         if (!saved) setUrlQuality(next.choice, false);
-        ui.toast(`Quality: ${next.choice === 'auto' ? 'Auto' : next.choice === 'high' ? 'High' : 'Mobile'} (already ${tier === 'high' ? 'High' : 'Mobile'} on this device).`);
+        ui.toast(`Quality: ${QNAME[next.choice] || 'Auto'} (already ${QNAME[tier]} on this device).`);
         return;
       }
-      ui.toast(`Switching to ${next.tier === 'high' ? 'High' : 'Mobile'} quality…`);
+      ui.toast(`Switching to ${QNAME[next.tier]} quality…`);
       setUrlQuality(next.choice, true, saved);
     },
     onLook(key, value) {

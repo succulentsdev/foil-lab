@@ -141,6 +141,7 @@ class DisplayOutputPass extends OutputPass {
 export function createPost(renderer, opts = {}) {
   const P = { ...POST_DEFAULTS, ...opts };
   const quality = P.quality === 'low' ? 'low' : 'high';
+  if (P.ultra) P.samples = Math.max(P.samples, 4);   // ultra tier: 4× MSAA on the HalfFloat scene target (the fantasy host sets its bloom)
   let composer = null, drawPass = null, godraysPass = null, bloom = null, output = null, enabled = false, mode = 'day';
   let size = { w: 0, h: 0 };
 
