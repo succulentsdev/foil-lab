@@ -201,7 +201,7 @@ export default {
     }
     // anemone meadows and glowing coral heads on the floor
     const anGeo = (() => {
-      const q = rng(91), parts = [new THREE.CylinderGeometry(0.22, 0.32, 0.4, hi ? 9 : 6).translate(0, 0.15, 0)], n = hi ? 9 : 6;
+      const q = rng(91), parts = [new THREE.CylinderGeometry(0.22, 0.32, 0.4, hi ? 9 : 6).translate(0, 0.15, 0)], n = hi ? 7 : 6;
       for (let k = 0; k < n; k++) {
         const a = (k / n) * TAU + q.range(-0.15, 0.15), out = q.range(0.25, 0.8), len = q.range(0.7, 1.15), pts = [];
         for (let j = 0; j <= 4; j++) { const u = j / 4; pts.push(new THREE.Vector3(Math.cos(a) * (0.15 + out * u * 0.6), 0.3 + len * u - u * u * 0.3 * out, Math.sin(a) * (0.15 + out * u * 0.6))); }
@@ -210,7 +210,7 @@ export default {
       return mergeFree(parts);
     })();
     const AN = [];
-    for (let c = 0; c < kit.n(48); c++) {
+    for (let c = 0; c < kit.n(24); c++) {
       const cx = r.range(-T / 2, T / 2), cz = r.range(-T / 2, T / 2), n = 8 + Math.floor(r() * 10), sp = r.range(8, 22);
       for (let k = 0; k < n; k++) { const x = cx + r.range(-sp, sp), z = cz + r.range(-sp, sp); const y = floorY(x, z); AN.push({ x, z, y, s: Math.min(r.range(1.6, 4.2), (-y - 2.5) / 1.5), c: r() }); }
     }
@@ -225,7 +225,7 @@ export default {
     const headGeo = branchCoral({ h: THICKET_H, seed: 777, hi: false, lod: 0.35, depth: 0 });
     const HEADS = [];
     for (let k = 0; k < kit.n(260); k++) { const x = r.range(-T / 2, T / 2), z = r.range(-T / 2, T / 2), y = floorY(x, z); if (y < -9) HEADS.push({ x, z, y, s: Math.min(r.range(0.18, 0.4), (-y - 4) / THICKET_H) }); }
-    for (let k = 0; k < kit.n(90); k++) { const a = r() * TAU, d = r.range(15, 320), x = SPAWN.x + Math.cos(a) * d, z = SPAWN.z + Math.sin(a) * d, y = floorY(x, z); if (y < -7) HEADS.push({ x, z, y, s: Math.min(r.range(0.25, 0.5), (-y - 4) / THICKET_H) }); }
+    for (let k = 0; k < kit.n(60); k++) { const a = r() * TAU, d = r.range(15, 320), x = SPAWN.x + Math.cos(a) * d, z = SPAWN.z + Math.sin(a) * d, y = floorY(x, z); if (y < -7) HEADS.push({ x, z, y, s: Math.min(r.range(0.25, 0.5), (-y - 4) / THICKET_H) }); }
     const heads = kit.instanced(headGeo, headMat, Math.max(1, HEADS.length), 'reef.heads');
     HEADS.forEach((o, i) => setInst(heads, i, o.x, o.y + 1, o.z, r() * TAU, o.s));
     group.add(anem, heads);
