@@ -60,20 +60,6 @@
       "name": "AC75",
       "classId": "ac75",
       "modelPath": "models/boats/ac75/model.glb",
-      "blendPath": "models/boats/ac75/master.blend",
-      "meshSource": "ai",
-      "reference": {
-        "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Ineos_Team_UK_AC75.png/3840px-Ineos_Team_UK_AC75.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
-        "title": "wikipedia lead image AC75",
-        "source": "wikipedia",
-        "bg": "rembg",
-        "input": "ref.png"
-      },
-      "lookup": {
-        "wikiTitle": "AC75",
-        "wikiUrl": "https://en.wikipedia.org/wiki/AC75",
-        "leadImage": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/Ineos_Team_UK_AC75.png/3840px-Ineos_Team_UK_AC75.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail"
-      },
       "spec": {
         "name": "AC75",
         "classId": "ac75",
@@ -118,29 +104,15 @@
           1.4
         ]
       },
-      "bytes": 60812,
-      "tris": 19999,
-      "updated": "2026-12-04T13:43:42Z"
+      "bytes": 26104,
+      "tris": 17016,
+      "updated": "2026-12-04T12:13:49Z"
     },
     "ac50": {
       "slug": "ac50",
       "name": "AC50",
       "classId": "ac50",
       "modelPath": "models/boats/ac50/model.glb",
-      "blendPath": "models/boats/ac50/master.blend",
-      "meshSource": "ai",
-      "reference": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Oracle_Racing_AC50.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
-        "title": "wikipedia lead image AC50",
-        "source": "wikipedia",
-        "bg": "rembg",
-        "input": "ref.png"
-      },
-      "lookup": {
-        "wikiTitle": "AC50",
-        "wikiUrl": "https://en.wikipedia.org/wiki/AC50",
-        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/7/71/Oracle_Racing_AC50.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
-      },
       "spec": {
         "name": "AC50",
         "classId": "ac50",
@@ -187,9 +159,9 @@
           3.5489
         ]
       },
-      "bytes": 18620,
-      "tris": 4768,
-      "updated": "2026-12-04T13:42:31Z"
+      "bytes": 25348,
+      "tris": 15079,
+      "updated": "2026-12-04T12:13:52Z"
     },
     "49er": {
       "slug": "49er",
@@ -242,13 +214,13 @@
       "classId": null,
       "modelPath": "models/boats/hobie-16/model.glb",
       "blendPath": "models/boats/hobie-16/master.blend",
-      "meshSource": "ai",
+      "meshSource": "parametric",
       "reference": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/2/24/St-Vaast_Catamaran_Wikimedia_Commons.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
         "title": "wikipedia lead image Hobie 16",
         "source": "wikipedia",
-        "bg": "rembg",
-        "input": "ref.png"
+        "bg": "border-flood",
+        "input": "ref_input.png"
       },
       "lookup": {
         "wikiTitle": "Hobie Cat",
@@ -291,9 +263,9 @@
           1.0291
         ]
       },
-      "bytes": 56152,
-      "tris": 17278,
-      "updated": "2026-12-04T13:41:23Z"
+      "bytes": 151044,
+      "tris": 8286,
+      "updated": "2026-12-04T13:15:58Z"
     }
   }
 }
