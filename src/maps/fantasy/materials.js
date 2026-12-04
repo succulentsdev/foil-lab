@@ -347,9 +347,13 @@ void main(){
   vec3 R = reflect(-V, N); R.y = abs(R.y);
   vec3 refl = skyColor(R, 0.0);
   if (uMirror > 0.0) {
-    vec2 uv = vRefl.xy / vRefl.w + N.xz * 0.03 * df;
-    vec3 pl = texture2D(uReflTex, uv).rgb;
-    refl = mix(refl, pl, uMirror);
+    // guard the mirror: behind-camera texels, edge smear and NaN / Inf from the half-float target would
+    // otherwise reach the bloom chain and blank the whole frame
+    if (vRefl.w > 1e-4) {
+      vec2 uv = clamp(vRefl.xy / vRefl.w + N.xz * 0.03 * df, vec2(0.001), vec2(0.999));
+      vec3 pl = texture2D(uReflTex, uv).rgb;
+      if (!(any(isnan(pl)) || any(isinf(pl)))) refl = mix(refl, clamp(pl, 0.0, 16.0), uMirror);
+    }
   }
   // body: shallow tint looking down, deep at grazing; a little depth-ish noise
   float body = smoothstep(0.0, 0.9, ndv);

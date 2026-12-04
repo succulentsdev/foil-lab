@@ -179,19 +179,19 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x05021a, mid: 0x1c0a44, horizon: 0x3c1a5e, below: 0x1a0c34, sunColor: 0xffd9a0, sunSize: 1.2, glow: 0.22, glowPower: 26, halo: 0.12, stars: 0.9,
-      nebula: { a: 0xff2fb4, b: 0x20d8d0, c: 0xffc23a, amount: 0.95, scale: 1.6, spin: 0.02, band: 0.85, axis: [0.3, 0.9, 0.2] } },
-    fog: { color: 0x2c1854, density: 0.00028, height: 90, sunGlow: 0x3a2410 },
-    sun: { dir: [-0.4, 0.18, -0.9], color: 0xffe0b0, intensity: 0.9 },
-    hemi: { sky: 0x8a5ad0, ground: 0x3a2a56, intensity: 0.95 },
-    exposure: 0.95,
-    bloom: { strength: 0.45, threshold: 0.84, radius: 0.6 },
+    sky: { zenith: 0x0c0a5c, mid: 0x5a3ae4, horizon: 0xff84d2, below: 0xc888e4, sunColor: 0xffe0f2, sunSize: 1.5, glow: 0.45, glowPower: 12, halo: 0.25, stars: 0.6,
+      nebula: { a: 0xff3ac8, b: 0x3a7aff, c: 0xa25aff, amount: 1.3, scale: 1.6, spin: 0.02, band: 0.85, axis: [0.3, 0.9, 0.2] } },
+    fog: { color: 0xc47ae6, density: 0.0003, height: 110, sunGlow: 0x5a3050 },
+    sun: { dir: [-0.4, 0.18, -0.9], color: 0xffe4f4, intensity: 1.0 },
+    hemi: { sky: 0x9a7af0, ground: 0xc890e0, intensity: 0.9 },
+    exposure: 1.0,
+    bloom: { strength: 0.35, threshold: 0.9, radius: 0.55 },
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x05031a, shallow: 0x0e0a24, foam: 0xf0e8ff,
-    reflectivity: 1, fresnelPower: 4, r0: 0.3, clarity: 0, chop: 0.02, mirror: 0.95, specPower: 2400,
-    waveHeight: 0, foamAmount: 0, iridescence: 0.08, salt: 0.22,
+    deep: 0x4a3cc4, shallow: 0xf09ade, foam: 0xffffff,
+    reflectivity: 1, fresnelPower: 4, r0: 0.3, clarity: 0, chop: 0.02, mirror: 0.8, specPower: 2400,
+    waveHeight: 0, foamAmount: 0, iridescence: 0.14, salt: 0.14,
   },
   particles: { count: 600, color: 0xff7ae0, color2: 0x7af0ff, size: 0.25, shape: 'streak', box: [120, 6, 120], y: [0.3, 6], brightness: 0.7 },
   trail: { mode: 'rainbow', width: 1.2, life: 14, brightness: 0.9 },
@@ -226,18 +226,18 @@ export default {
     const hi = kit.hi, segs = hi ? 2 : 1;
     // dark negative space: gunmetal, obsidian and charcoal-violet basalt; the thin-film colour shows only at grazing
     // angles and on the bevels (params.w = 1), so the highlights and the boat pop against it
-    const bismuthMat = kit.fx({ name: 'salt.bismuth', features: ['METAL', 'IRID', 'DETAIL'], color: 0x34343e, params: [0.95, 0.95, 1.6, 1], detail: [0.9, 0.006, 0.5, 0.28], rim: 0x120a1e, rimPow: 4, spec: 0.8 });
-    const quartzMat = kit.fx({ name: 'salt.quartz', features: ['ICE', 'IRID'], color: 0x2a2048, color2: 0x9a86d8, rim: 0x7a3ab0, rimPow: 3, params: [0.55, 0.7, 1.3, 1] });
-    const archMat = kit.fx({ name: 'salt.arch', features: ['METAL', 'IRID', 'DETAIL'], color: 0x18121f, params: [0.8, 0.9, 1.4, 1], detail: [0.12, 0.08, 0.5, 0.22], rim: 0x1a0e2a, rimPow: 4, spec: 0.9 });
-    const ringMat = kit.fx({ name: 'salt.ring', features: ['METAL', 'IRID'], color: 0x141019, params: [1.2, 0.9, 1.5, 1], detail: [0.5, 0, 0, 0.12], rim: 0x000000, rimPow: 4, spec: 1.0 });
+    const bismuthMat = kit.fx({ name: 'salt.bismuth', features: ['METAL', 'IRID', 'DETAIL'], color: 0x9a8ac0, params: [0.95, 0.95, 1.6, 1], detail: [0.9, 0.006, 0.5, 0.28], rim: 0xff8ae0, rimPow: 4, spec: 0.8 });
+    const quartzMat = kit.fx({ name: 'salt.quartz', features: ['ICE', 'IRID'], color: 0x5a3ad0, color2: 0xc8b0ff, rim: 0xff7ad8, rimPow: 3, params: [0.55, 0.7, 1.3, 1] });
+    const archMat = kit.fx({ name: 'salt.arch', features: ['METAL', 'IRID', 'DETAIL'], color: 0x6a5aa8, params: [0.8, 0.9, 1.4, 1], detail: [0.12, 0.08, 0.5, 0.22], rim: 0xc08aff, rimPow: 4, spec: 0.9 });
+    const ringMat = kit.fx({ name: 'salt.ring', features: ['METAL', 'IRID'], color: 0xc0b0ec, params: [1.2, 0.9, 1.5, 1], detail: [0.5, 0, 0, 0.12], rim: 0xffb0f0, rimPow: 4, spec: 1.0 });
     const glow = (name, color, alpha) => kit.fx({ name, features: ['GLOW'], color, alpha, additive: true, transparent: true, depthWrite: false });
     const haloMats = [glow('salt.halo.a', 0xff6ad8, 0.3), glow('salt.halo.b', 0x5af0ff, 0.3)];
     const rimMats = [glow('salt.rim.a', 0x4af0e8, 0.95), glow('salt.rim.b', 0xff5ad0, 0.95), glow('salt.rim.c', 0xffc44a, 0.95)];
-    const monoMat = kit.fx({ name: 'salt.monolith', features: ['METAL', 'IRID'], color: 0x18141f, params: [1.1, 0.9, 1.6, 1], detail: [0.5, 0, 0, 0.2], rim: 0x000000, rimPow: 3, spec: 0.9 });
-    const shardMat = kit.fx({ name: 'salt.shards', features: ['ICE', 'IRID'], color: 0x2a2048, color2: 0xb8a8f0, params: [1.2, 0.8, 1.4, 1], rim: 0x8a5ad0, rimPow: 3 });
-    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0x2e2638, color2: 0xcabfd8, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.5, 0.7], rim: 0x2a1a40, rimPow: 3, spec: 0.3 });
-    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x2a2432, color2: 0xc8bed6, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.6, 0.6], rim: 0x3a2856, rimPow: 3, spec: 0.35 });
-    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x1e1a28, detail: [0.03, 1.5, 0.3, 0.8], rim: 0x3a2a60, rimPow: 2.5, spec: 0.25, side: THREE.DoubleSide });
+    const monoMat = kit.fx({ name: 'salt.monolith', features: ['METAL', 'IRID'], color: 0x3a2a7a, params: [1.1, 0.9, 1.6, 1], detail: [0.5, 0, 0, 0.2], rim: 0x8ab0ff, rimPow: 3, spec: 0.9 });
+    const shardMat = kit.fx({ name: 'salt.shards', features: ['ICE', 'IRID'], color: 0x6a4ae0, color2: 0xe0c8ff, params: [1.2, 0.8, 1.4, 1], rim: 0xff8ae0, rimPow: 3 });
+    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0xd8a8e4, color2: 0xfff4ff, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.5, 0.7], rim: 0xff9ae6, rimPow: 3, spec: 0.3 });
+    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x7a68b0, color2: 0xf4e8ff, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.6, 0.6], rim: 0xd890ff, rimPow: 3, spec: 0.35 });
+    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x40329a, detail: [0.03, 1.5, 0.3, 0.8], rim: 0xff9ae0, rimPow: 2.5, spec: 0.25, side: THREE.DoubleSide });
 
     // mid layer: hero clusters
     for (const s of SITES) {
