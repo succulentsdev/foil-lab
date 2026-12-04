@@ -232,7 +232,7 @@
     "hobie-16": {
       "slug": "hobie-16",
       "name": "Hobie 16",
-      "classId": null,
+      "classId": "hobie16",
       "modelPath": "models/boats/hobie-16/model.glb",
       "blendPath": "models/boats/hobie-16/master.blend",
       "meshSource": "parametric",
@@ -243,7 +243,7 @@
       },
       "spec": {
         "name": "Hobie 16",
-        "classId": null,
+        "classId": "hobie16",
         "type": "catamaran",
         "loa": 5.04,
         "beam": 2.41,
@@ -285,7 +285,12 @@
       "bytes": 470056,
       "tris": 20912,
       "updated": "2026-12-04T17:12:51Z",
-      "buildScript": "scripts/boat-pipeline/build_hobie-16.py"
+      "buildScript": "scripts/boat-pipeline/build_hobie-16.py",
+      "replace": [
+        "hull_hobie16",
+        "frame_hobie16",
+        "tramp_hobie16"
+      ]
     }
   }
 }

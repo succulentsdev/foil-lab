@@ -651,7 +651,8 @@ export function start(opts = {}) {
       sim.reset({ ...sim.ctl, u0: Math.min(Math.max(st.u, 0.8), 6), px: st.px, pz: st.pz, tackSide: st.tackSide });
       ui.setBoatClass(cls);
       ui.toast(cls === 'ilca' ? 'ILCA: no foils, she sails on her hull. Hike hard upwind.' : cls === 'ac75' ? 'AC75: the windward arm is up; the leeward foil lifts her once she is past ~12 kt.'
-        : cls === 'ac50' ? 'AC50: wing sail, L boards; reach off to get her up on the foils.' : 'Hobie 14 Turbo.');
+        : cls === 'ac50' ? 'AC50: wing sail, L boards; reach off to get her up on the foils.'
+        : cls === 'hobie16' ? 'Hobie 16: no foils, she sails on her hulls. Trapeze out and fly a hull.' : 'Hobie 14 Turbo.');
     },
     onFoil(id) {
       sim.setControls({ foil: id });

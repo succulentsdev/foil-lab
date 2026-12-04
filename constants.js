@@ -124,6 +124,22 @@ export const SIM = {
 export const BOAT = { id: 'hobie' };
 export const BOAT_CLASSES = {
   hobie: { id: 'hobie', name: 'Hobie 14 Turbo', short: 'Hobie', sub: 'Foiling cat' },
+  // Hobie 16: the Hobie 14's soft-rig cat scaled up (5.04 m, 2.41 m beam, 8.08 m mast), no foils. As the Hobie 14's
+  // 'No foils' setup, the asymmetric hulls' lateral plane stands in as a short, long-chord strut per side; twin kick-up
+  // rudders with no elevators. Frame on 0.16 m pylons (tramp 0.85 m above the keel line). Inertia scaled from the
+  // Hobie 14 by mass × length² (pitch) and mass × hull spacing² (roll). Model: scripts/boat-pipeline/build_hobie-16.py.
+  hobie16: {
+    id: 'hobie16', name: 'Hobie 16', short: 'H16', sub: 'Beach cat, no foils', mode: 'displacement',
+    mass: { total: 213, crew: 68, Ipitch: 550, Iroll: 285 },   // 145 kg boat + one 68 kg sailor
+    hull: { count: 2, length: 5.04, halfLength: 2.52, centreZ: 1.005, beamOverall: 2.41, depth: 0.57, deckY: 0.57, tramY: 0.85,
+      rockerBow: 0.18, rockerStern: 0.185, waterplaneStiffness: 19000, springPointsX: [1.6, 0.0, -1.6], crossbarX: [0.49, -1.52] },
+    rig: { type: 'soft', mainArea: 13.94, jibArea: 5.12, mainCE: [-0.36, 3.97, 0], jibCE: [1.24, 3.1, 0], mastX: 0.49, mastBaseY: 0.90, mastTopY: 8.96 },
+    crew: { lever: { tramp: 0.7, hike: 1.5, trapeze: 2.3 }, xRange: [-1.5, 0.3], cgBoatX: -0.15, cgBoatY: 0.75 },
+    rudder: { x: -2.59, z: 1.005, tipY: -0.45, elevatorSpan: 0, elevatorChord: 0.095, elevatorRake: 0 },
+    hydro: { hullWetAreaPt: 0.62, platformCdA: 1.3 },
+    foil: { x: 0.49, main: [[[0.83, 0.20], [0.83, -0.22]]], chords: [[1.3]], kinds: [['strut']],
+      rudder: { x: -2.59, z: 1.005, yTop: 0.25, tipY: -0.45, chord: 0.22, elevSpan: 0, elevChord: 0 } },
+  },
   // ILCA 7: non-foiling planing monohull. Centreline + ±0.42 m buoyancy points (16 % of the waterplane each side: the
   // points sit at the keel, so they must also cover the CG height above it) give GM ≈ 0.45 m of form stability; the sailor's hiking does the rest. Planing lift above Fr 0.55 lifts the bow onto a plane.
   ilca: {
@@ -181,4 +197,4 @@ export const BOAT_CLASSES = {
       rudder: { x: -7.2, z: 3.9, yTop: 0.3, tipY: -2.2, chord: 0.3, elevSpan: 1.2, elevChord: 0.22 } },
   },
 };
-export const BOAT_CLASS_IDS = ['hobie', 'ilca', 'ac75', 'ac50'];
+export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'ilca', 'ac75', 'ac50'];
