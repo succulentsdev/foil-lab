@@ -145,6 +145,16 @@ function aqueductGeometry(hi, last) {
   return mergeFree(parts);
 }
 // a curtain of moss hanging from y = 0 (STRAND: uv.y = 0 at the top)
+// a low cloud bank: a row of squashed, overlapping billows lying on the cloud sea (sailed through, not solid)
+function bankGeometry(seed, hi) {
+  const r = rng(seed), parts = [], n = 8 + Math.floor(r() * 5), len = r.range(70, 130);
+  for (let k = 0; k < n; k++) {
+    const u = k / (n - 1) - 0.5, R = r.range(12, 24) * (1 - 0.55 * Math.abs(u));
+    const g = new THREE.IcosahedronGeometry(R, hi ? 2 : 1); g.scale(1.35, 0.5, 1);
+    g.translate(u * len + r.range(-4, 4), -R * 0.12 + r.range(-0.5, 1.2), r.range(-9, 9)); parts.push(g);
+  }
+  return mergeFree(parts);
+}
 function curtainGeometry(w, h) {
   const g = new THREE.PlaneGeometry(w, h, 1, 5), uv = g.attributes.uv;
   for (let k = 0; k < uv.count; k++) uv.setY(k, 1 - uv.getY(k));
@@ -161,17 +171,17 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x1646c0, mid: 0x8a86e0, horizon: 0xffb48e, below: 0xc89ab8, sunColor: 0xffd8a8, sunSize: 1.4, glow: 0.55, glowPower: 12, halo: 0.2, stars: 0,
+    sky: { zenith: 0x1240b0, mid: 0x7a7ad8, horizon: 0xffa070, below: 0xc89ab8, sunColor: 0xffd8a8, sunSize: 1.4, glow: 0.55, glowPower: 12, halo: 0.2, stars: 0,
       clouds: { lit: 0xffd8c0, dark: 0x8a7ab8, amount: 0.3, scale: 0.7, speed: 0.012, top: 0.3 } },
-    fog: { color: 0xc8a8d0, density: 0.0002, height: 160, sunGlow: 0xffb880 },
-    sun: { dir: [0.45, 0.2, -0.87], color: 0xffd0a0, intensity: 1.2 },
-    hemi: { sky: 0x9a9af0, ground: 0xffc0a8, intensity: 0.85 },
+    fog: { color: 0xc89ab0, density: 0.00017, height: 160, sunGlow: 0xffa860 },
+    sun: { dir: [0.45, 0.14, -0.88], color: 0xffbc78, intensity: 1.4 },
+    hemi: { sky: 0x8a8ae0, ground: 0xe8a890, intensity: 0.72 },
     exposure: 0.95,
     bloom: { strength: 0.3, threshold: 0.9, radius: 0.5 },
     shafts: { color: 0xffd0a0, gain: 0.35 },
   },
   waterUniforms: {
-    deep: 0x6a5aa8, shallow: 0xffcaa8, foam: 0xfff0e0,
+    deep: 0x54488e, shallow: 0xffd0a0, foam: 0xfff0e0,
     reflectivity: 0.1, fresnelPower: 4, r0: 0.02, clarity: 0, chop: 0.1, mirror: 0, specPower: 200,
     waveHeight: 0.35, foamAmount: 0, cloud: 1.0,
   },
@@ -202,13 +212,13 @@ export default {
   buildScene(group, kit) {
     const r = rng(14), hi = kit.hi;
     // sunny grey rock with moss and grass on the tops, iron chains, pines; waterfalls as sunlit sheets of spray
-    const rockMat = kit.fx({ name: 'sky.rock', features: ['MOSS', 'DETAIL'], color: 0x7c7a80, color2: 0x5a8a34, params2: [1e4, 2e4, 0, -1e4], detail: [0.25, 0.25, 0.5, 0.75], rim: 0x8ab0e0, rimPow: 3.5, spec: 0.2 });
-    const rootMat = kit.fx({ name: 'sky.roots', features: ['BARK', 'MOSS'], color: 0x4a3a2c, color2: 0x5a8a34, params: [10, 0.2, 0, 0], params2: [1e4, 2e4, 0, -1e4], rim: 0x6a90c0, rimPow: 3, spec: 0.15 });
+    const rockMat = kit.fx({ name: 'sky.rock', features: ['MOSS', 'DETAIL'], color: 0x7c7a80, color2: 0x5a8a34, params2: [1e4, 2e4, 0, -1e4], detail: [0.25, 0.25, 0.1, 0.9], rim: 0x8ab0e0, rimPow: 3.5, spec: 0.1 });
+    const rootMat = kit.fx({ name: 'sky.roots', detail: [0.5, 0, 0, 0.92], features: ['BARK', 'MOSS'], color: 0x4a3a2c, color2: 0x5a8a34, params: [10, 0.2, 0, 0], params2: [1e4, 2e4, 0, -1e4], rim: 0x6a90c0, rimPow: 3, spec: 0.1 });
     const pineMat = kit.fx({ name: 'sky.pines', features: ['GRAD', 'SWAY'], color: 0x1c3a20, color2: 0x3e6a2a, params: [1, 1, 0.2, 1.0], sway: [0.4, 0.6, 1], rim: 0x5a8ac0, rimPow: 2.5, spec: 0.1 });
     const chainMat = kit.fx({ name: 'sky.chain', features: ['METAL', 'DETAIL'], color: 0x4a4440, detail: [2, 0.004, 0.6, 0.45], rim: 0x7a90b0, rimPow: 3, spec: 0.6 });
     const fallMat = kit.fx({ name: 'sky.waterfall', features: ['BEAM'], color: 0xf4fbff, params: [1.8, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const mossMat = kit.fx({ name: 'sky.curtains', features: ['STRAND', 'SWAY'], color: 0x2e4a24, color2: 0x8ab050, params: [14, 1, 1, 1], sway: [0.8, 0.5, -12], side: THREE.DoubleSide, rim: 0x6a90c0, rimPow: 2 });
-    const farMat = kit.fx({ name: 'sky.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x6a7490, color2: 0xf2f4fa, params: [1, 1, 230, 360], detail: [0.02, 2, 0.3, 0.8], rim: 0x9ab8e0, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'sky.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x6a7490, color2: 0xf2f4fa, params: [1, 1, 230, 360], detail: [0.02, 2, 0.1, 0.93], rim: 0x9ab8e0, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
 
     // near layer: peaks and mesas through the cloud
     for (const p of PEAKS) { const m = kit.mesh(peakGeometry(p, hi), rockMat, 'sky.peak'); m.position.set(p.x, 0, p.z); m.rotation.y = r() * TAU; group.add(m); }
@@ -275,11 +285,23 @@ export default {
       const h = kit.mesh(haloGeo, haloMat, 'sky.crystal.halo'); h.scale.set(isl.R * 0.16, isl.R * 0.36, isl.R * 0.16); h.position.y = -isl.R * 1.3; h.renderOrder = 6; g.add(h);
     }
     // the aqueduct
-    const stoneMat = kit.fx({ name: 'sky.aqueduct', features: ['MOSS', 'DETAIL'], color: 0xc8b49a, color2: 0x6a9a3c, params2: [1e4, 2e4, 0, AQ_H - 2], detail: [0.4, 0.06, 0.4, 0.8], rim: 0xffc8a0, rimPow: 3, spec: 0.15 });
+    const stoneMat = kit.fx({ name: 'sky.aqueduct', features: ['MOSS', 'DETAIL'], color: 0xc8b49a, color2: 0x6a9a3c, params2: [1e4, 2e4, 0, AQ_H - 2], detail: [0.4, 0.06, 0.1, 0.9], rim: 0xffc8a0, rimPow: 3, spec: 0.1 });
     const aqGeo = aqueductGeometry(hi, false), aqEnd = aqueductGeometry(hi, true);
     const aq = kit.instanced(aqGeo, stoneMat, AQ_N, 'sky.aqueduct'), aqe = kit.instanced(aqEnd, stoneMat, 1, 'sky.aqueduct.end');
     AQUEDUCT.piers.forEach((q, j) => { if (j < AQ_N) setInst(aq, j, q.x, 0, q.z, AQUEDUCT.ry, 1); else setInst(aqe, 0, q.x, 0, q.z, AQUEDUCT.ry, 1); });
     group.add(aq, aqe);
+    // low billowing cloud banks and swells lying across the sailing plane, gold on top and violet in their shade
+    { const q = rng(515), bankMat = kit.fx({ name: 'sky.cloudbank', features: ['GRAD'], color: 0x7462a8, color2: 0xfff0d8, params: [1, 1, -4, 9], rim: 0xffd0a0, rimPow: 2, spec: 0, detail: [0.5, 0, 0, 0.95] });
+      const BANKS = [];
+      for (let k = 0; k < 600 && BANKS.length < kit.n(140); k++) {
+        const x = q.range(-T / 2, T / 2), z = q.range(-T / 2, T / 2);
+        if (dist(x, z, SPAWN.x, SPAWN.z) < 55 || PEAKS.some((p) => dist(x, z, p.x, p.z) < p.r * 1.2 + 40) || AQUEDUCT.piers.some((p) => dist(x, z, p.x, p.z) < 50)) continue;
+        BANKS.push({ x, z, ry: q() * TAU, s: q.range(0.8, 1.7), sy: q.range(0.7, 1.4), v: k % 3 });
+      }
+      const banks = [0, 1, 2].map((v) => kit.instanced(bankGeometry(70 + v * 9, hi), bankMat, Math.max(1, BANKS.filter((b) => b.v === v).length), `sky.cloudbank.${v}`));
+      const bi = [0, 0, 0];
+      for (const b of BANKS) setInst(banks[b.v], bi[b.v]++, b.x, 0, b.z, b.ry, b.s, 0, 0, b.s * b.sy);
+      group.add(...banks); }
     { const q = AQUEDUCT.piers[AQ_N] || { x: 0, z: 0 };   // the channel spills off the open end
       const f = kit.instanced(fallGeometry(hi), fallMat, 1, 'sky.aqueduct.fall'); f.renderOrder = 6;
       setInst(f, 0, q.x + Math.cos(AQUEDUCT.ry) * 1.5, AQ_H + 1, q.z - Math.sin(AQUEDUCT.ry) * 1.5, AQUEDUCT.ry + Math.PI / 2, 2.4, 0, Math.PI, AQ_H + 20); group.add(f); }

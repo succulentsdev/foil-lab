@@ -7,7 +7,7 @@
 //   far (600 m+):    the caldera rim all round, lava rivers in its gullies, and the volcano itself to the north with a
 //                    glowing crater and a column of smoke (rides with you).
 import * as THREE from 'three';
-import { TAU, rng, wrapD, jaggedColumn, rockGeometry, facetedPrism, basaltCluster, organicTube, setInst, scatter, ridgeRing, M4, mergeFree } from './core.js';
+import { TAU, rng, wrapD, jaggedColumn, rockGeometry, facetedPrism, basaltCluster, organicTube, setInst, scatter, ridgeRing, butteGeometry, M4, mergeFree } from './core.js';
 
 const T = 2600;
 const K1 = TAU / T;
@@ -25,6 +25,10 @@ const ARCHES = [
   { x: SPAWN.x - 70, z: SPAWN.z - 150, ry: 0.35, S: 46, H: 40, th: 7.5, seed: 3 },
   { x: SPAWN.x + 175, z: SPAWN.z + 60, ry: 1.9, S: 56, H: 52, th: 9, seed: 7 },
   { x: SPAWN.x - 120, z: SPAWN.z + 200, ry: -0.6, S: 40, H: 34, th: 6.5, seed: 11 },
+  // and three great dark ones in the midground, framing the view out from the start
+  { x: SPAWN.x + 340, z: SPAWN.z + 120, ry: 1.45, S: 130, H: 95, th: 15, seed: 21 },
+  { x: SPAWN.x - 270, z: SPAWN.z - 330, ry: 0.6, S: 115, H: 85, th: 14, seed: 23 },
+  { x: SPAWN.x + 110, z: SPAWN.z + 430, ry: 0.1, S: 140, H: 105, th: 16, seed: 29 },
 ];
 ARCHES.forEach((a) => { a.feet = [-1, 1].map((s) => ({ x: a.x + Math.cos(a.ry) * s * a.S / 2, z: a.z - Math.sin(a.ry) * s * a.S / 2, r: a.th * 1.7 })); a.rad = a.S / 2 + a.th * 2; });
 const start = [{ x: SPAWN.x, z: SPAWN.z, rad: 130 }, { x: PEAK.x, z: PEAK.z, rad: PEAK.R + 20 }, ...ARCHES];
@@ -150,9 +154,9 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x0c090b, mid: 0x2a1412, horizon: 0x6a2812, below: 0x1a0a06, sunColor: 0xff8a40, sunSize: 2.2, glow: 0.4, glowPower: 8, halo: 0.2, stars: 0.15,
+    sky: { zenith: 0x0c090b, mid: 0x2e1512, horizon: 0x9a3a16, below: 0x1a0a06, sunColor: 0xff8a40, sunSize: 2.2, glow: 0.4, glowPower: 8, halo: 0.2, stars: 0.15,
       clouds: { lit: 0xff6a2a, dark: 0x1a1214, amount: 0.75, scale: 0.55, speed: 0.01, top: 0.4 } },
-    fog: { color: 0x34170f, density: 0.00042, height: 85, sunGlow: 0xff5a1a },
+    fog: { color: 0x4e1e10, density: 0.00048, height: 110, sunGlow: 0xff6a20 },
     sun: { dir: [0.15, 0.12, -0.98], color: 0xff8a50, intensity: 0.7 },
     hemi: { sky: 0x6a3020, ground: 0x3a0e04, intensity: 0.75 },
     exposure: 1.0,
@@ -194,14 +198,14 @@ export default {
   buildScene(group, kit) {
     const r = rng(15), hi = kit.hi;
     // black basalt veined with fire near the water; obsidian glass that mirrors the red sky; lava and steam
-    const basaltMat = kit.fx({ name: 'lava.basalt', features: ['DETAIL', 'VEINS'], color: 0x1a1618, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.05, 0.05, 9, 1.1], detail: [0.5, 0.06, 0.5, 0.6], rim: 0x5a1a08, rimPow: 3, spec: 0.3 });
-    const crustMat = kit.fx({ name: 'lava.crust', features: ['DETAIL', 'VEINS'], color: 0x221a18, emissive: 0xff5a10, emissive2: 0xffc040, params: [0.09, 0.08, 14, 1.4], detail: [0.9, 0.05, 0.6, 0.7], rim: 0x6a2008, rimPow: 3, spec: 0.25 });
+    const basaltMat = kit.fx({ name: 'lava.basalt', features: ['DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x1a1618, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.05, 0.05, 9, 1.1], detail: [0.5, 0.06, 0.1, 0.9], rim: 0x5a1a08, rimPow: 3, spec: 0.1 });
+    const crustMat = kit.fx({ name: 'lava.crust', features: ['DETAIL', 'VEINS'], color: 0x1c1618, emissive: 0xff6a14, emissive2: 0xffe070, params: [0.09, 0.05, 16, 1.4], detail: [0.9, 0.05, 0.1, 0.92], rim: 0x6a2008, rimPow: 3, spec: 0.1 });
     const obsidianMat = kit.fx({ name: 'lava.obsidian', features: ['METAL', 'VEINS'], color: 0x0c0a10, emissive: 0xff3a08, emissive2: 0xff9a20, params: [0.03, 0.03, 22, 0.6], detail: [0.5, 0, 0, 0.1], rim: 0x3a0a02, rimPow: 4, spec: 1.0 });
     const fallMat = kit.fx({ name: 'lava.falls', features: ['BEAM'], color: 0xff7a1a, params: [3.0, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const steamMat = kit.fx({ name: 'lava.steam', features: ['BEAM'], color: 0xe8b8a0, params: [0.55, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const ringMat = kit.fx({ name: 'lava.vent.rings', features: ['RIPPLE'], color: 0xff7a20, params: [0.14, 5, 0.9, 1.4], additive: true, transparent: true, depthWrite: false });
     const pumiceMat = kit.fx({ name: 'lava.pumice', features: ['DETAIL', 'SPECKLE'], color: 0x5a524e, color2: 0x8a7a70, detail: [2, 0.02, 0.5, 0.9], rim: 0x6a2a10, rimPow: 3, spec: 0.1 });
-    const farMat = kit.fx({ name: 'lava.far', features: ['FAR', 'DETAIL', 'VEINS'], color: 0x161214, emissive: 0xff4a08, emissive2: 0xffa020, params: [0.006, 0.05, 90, 0.5], detail: [0.03, 1.5, 0.3, 0.8], rim: 0x5a1a08, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'lava.far', features: ['FAR', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x161214, emissive: 0xff4a08, emissive2: 0xffa020, params: [0.006, 0.05, 90, 0.5], detail: [0.03, 1.5, 0.1, 0.93], rim: 0x5a1a08, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const smokeMat = kit.fx({ name: 'lava.far.smoke', features: ['FAR', 'DETAIL'], color: 0x2a201e, emissive: 0x3a1206, detail: [0.01, 6, 0.3, 0.95], alpha: 0.8, transparent: true, depthWrite: false, rim: 0x6a2a10, rimPow: 2 });
     const craterMat = kit.fx({ name: 'lava.far.crater', features: ['FAR', 'GLOW', 'PULSE'], color: 0xff5a10, emissive: 0xff8a20, params2: [0, 1, 0.5, 0], additive: true, transparent: true, depthWrite: false });
 
@@ -222,7 +226,7 @@ export default {
     // sea arches near the start
     for (const a of ARCHES) { const m = kit.mesh(archGeometry(a, hi), basaltMat, 'lava.arch'); m.position.set(a.x, 0, a.z); m.rotation.y = a.ry; group.add(m); }
     // the caldera cone, its crater glow, lava rivers on its flank, and the ash plume
-    const peakMat = kit.fx({ name: 'lava.peak', features: ['DETAIL', 'VEINS'], color: 0x1a1416, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.012, 0.06, 120, 0.7], detail: [0.08, 0.6, 0.5, 0.7], rim: 0x6a1a06, rimPow: 3, spec: 0.2 });
+    const peakMat = kit.fx({ name: 'lava.peak', features: ['DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x1a1416, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.012, 0.06, 120, 0.7], detail: [0.08, 0.6, 0.1, 0.9], rim: 0x6a1a06, rimPow: 3, spec: 0.1 });
     const peak = kit.mesh(peakGeometry(hi), peakMat, 'lava.peak'); peak.position.set(PEAK.x, 0, PEAK.z); group.add(peak);
     const glowMat = kit.fx({ name: 'lava.peak.crater', features: ['GLOW', 'PULSE'], color: 0xff6a18, emissive: 0xff9a30, params2: [0, 1, 0.6, 0], alpha: 0.9, additive: true, transparent: true, depthWrite: false });
     const craterGlow = kit.mesh(new THREE.CylinderGeometry(PEAK.R * 0.2, PEAK.R * 0.26, 40, hi ? 40 : 20, 1, true), glowMat, 'lava.peak.glow');
@@ -270,12 +274,13 @@ export default {
     // far layer: the caldera rim, and the volcano to the north with its crater glow and smoke
     const horizon = new THREE.Group(); horizon.name = 'lava.horizon'; horizon.userData.noWrap = true;
     for (const [R, hMin, hMax, seed] of [[1800, 140, 320, 4], [2500, 260, 520, 11]]) {
-      const g = ridgeRing({ R, hMin, hMax, seed, spires: (q) => {
+      const g = ridgeRing({ R, hMin, hMax, seed, rows: 2, profile: 'stepped', spires: (q) => {
         const out = [];
-        for (let i = 0; i < 28; i++) {   // a mix of fangs, broad flat-topped mesas and smoking cones, so the rim is not one saw
-          const kind = i % 4, a = q() * TAU, hh = hMax * (kind === 1 ? q.range(0.5, 0.8) : q.range(0.7, 1.6));
-          const c = jaggedColumn({ height: hh, radius: hh * (kind === 1 ? q.range(0.5, 0.8) : kind === 2 ? q.range(0.45, 0.6) : q.range(0.1, 0.2)), top: kind === 1 ? q.range(0.6, 0.8) : kind === 2 ? 0.14 : 0.12, sides: 11, rings: 12, jag: kind === 1 ? 0.08 : 0.15, seed: 8 + i, lean: q.range(-0.08, 0.08) });
-          c.applyMatrix4(M4(Math.cos(a) * R * q.range(1.0, 1.08), -20, Math.sin(a) * R * q.range(1.0, 1.08), 0, q() * TAU, 0)); out.push(c);
+        for (let i = 0; i < 16; i++) {   // terraced basalt buttes and a few broad, low cones standing off the rim
+          const a = q() * TAU, d = R * q.range(0.93, 1.0), hh = hMax * q.range(0.5, 0.95);
+          const c = i % 4 === 3 ? butteGeometry({ height: hh, radius: hh * q.range(0.9, 1.3), seed: 8 + i, cap: 'round', sides: 20 })
+            : butteGeometry({ height: hh, radius: hh * q.range(0.4, 0.75), seed: 8 + i, cap: 'flat', stretch: q.range(1, 1.6) });
+          c.applyMatrix4(M4(Math.cos(a) * d, -20, Math.sin(a) * d, 0, q() * TAU, 0)); out.push(c);
         }
         return out;
       } });

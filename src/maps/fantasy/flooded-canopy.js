@@ -379,10 +379,10 @@ export default {
     const r = rng(7), U = kit.U;
     // wood: fluted bark plates with a bump, painterly moss on the up-facing wood, dark wet rim at the waterline
     const bark = kit.fx({ name: 'canopy.bark', features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x30c878,
-      params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0.7], detail: [0.5, 0, 0, 0.62], rim: 0x16241a, rimPow: 4, spec: 0.1 });
+      params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0.7], detail: [0.5, 0, 0.0, 0.92], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     // fallen logs and knees: the same wood, moss right down to the water, a lower wet rim
     const logMat = kit.fx({ name: 'canopy.logs', features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
-      params: [16, 0.12, 0, 1], params2: [-1, 3.5, 0.5, 0.05], detail: [0.5, 0, 0, 0.6], rim: 0x16241a, rimPow: 4, spec: 0.1 });
+      params: [16, 0.12, 0, 1], params2: [-1, 3.5, 0.5, 0.05], detail: [0.5, 0, 0.0, 0.92], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     const strandMat = kit.fx({ name: 'canopy.strands', features: ['STRAND', 'SWAY'], color: 0x4b5a2a, color2: 0xa3a777, emissive: 0x0c3a20,
       params: [7, 1, 0, 1], sway: [1.1, 0.5, -1], rim: 0x2a3418, rimPow: 3, spec: 0.02, side: THREE.DoubleSide });
     const frondMat = kit.fx({ name: 'canopy.fronds', features: ['FROND', 'SWAY'], color: 0x1f4a26, color2: 0xc4c058, params: [16, 1, 0, 1],
