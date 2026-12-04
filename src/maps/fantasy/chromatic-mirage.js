@@ -133,6 +133,11 @@ export default {
     reflectivity: 1.0, fresnelPower: 4, r0: 0.08, clarity: 0.1, chop: 0.12, mirror: 0.85, specPower: 300,
     waveHeight: 0.25, foamAmount: 0.15, iridescence: 0.05,
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x4a1c24, fogMid: 0xc95432, fogHorizon: 0xf7b267, fogStart: 30, fogEnd: 3500, fogHeightFalloff: 0.012, rim: 0.25, exposure: 1.02, key: 0xffc080,   // warm desert haze between the walls
+    water: { shallow: 0xe8b060, mid: 0xa86a2a, deep: 0x3a1e10, bands: [1, 5], foamWidth: 1.2 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.75, bloom: { strength: 0.4, radius: 0.55 },

@@ -190,6 +190,12 @@ export default {
     glow: { a: 0x00ffd0, b: 0x2a7aff, c: 0xff3ad0, bio: 1.0, lanes: 0.55 },
     lanes: { dir: 0, spacing: LANE_S, width: LANE_W, speed: 1.4 },   // boost corridors (windField adds the speed)
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x050b1c, fogMid: 0x0a4d68, fogHorizon: 0x48cae4, fogStart: 30, fogEnd: 3200, fogHeightFalloff: 0.015, rim: 0.6, shadowStrength: 0.8, exposure: 1.05, key: 0x9cc6ff, skyHorizonMix: 0.25,   // velvet dark, crisp cyan rims
+    bloom: { strength: 0.5 },
+    water: { shallow: 0x0a5a6a, mid: 0x04202e, deep: 0x010409, bands: [1.5, 8], foamWidth: 1.5 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 1.0, bloom: { strength: 0.55, radius: 0.7 },

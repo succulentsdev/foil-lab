@@ -165,6 +165,11 @@ export default {
     waveHeight: 1.2, foamAmount: 0,
     glow: { a: 0x6affe8, b: 0xff6ad0, caustics: 0.04 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x0b3347, fogMid: 0xb85d8e, fogHorizon: 0xf5c6e0, fogStart: 40, fogEnd: 5500, fogHeightFalloff: 0.014, rim: 0.35, exposure: 1.04,
+    water: { shallow: 0x5fe0d0, mid: 0x1a9aa8, deep: 0x05385a, bands: [3, 14], foamWidth: 1.4 },   // clear turquoise over the reef
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.8, bloom: { strength: 0.5, radius: 0.6 },

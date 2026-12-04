@@ -204,6 +204,11 @@ export default {
     reflectivity: 0.95, fresnelPower: 5, r0: 0.03, clarity: 0.25, chop: 0.12, mirror: 0.85, specPower: 1400,
     waveHeight: 0.25, foamAmount: 0.1,
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x162d59, fogMid: 0x4e89ae, fogHorizon: 0xe0f4ff, fogStart: 40, fogEnd: 5500, fogHeightFalloff: 0.012, rim: 0.5, exposure: 1.0,   // cyan Fresnel rims; snow caps from the ICE shading
+    water: { shallow: 0x4ac0d8, mid: 0x0e5a74, deep: 0x05161f, bands: [2, 9], foamWidth: 1.4 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.7, bloom: { strength: 0.42, radius: 0.55 },

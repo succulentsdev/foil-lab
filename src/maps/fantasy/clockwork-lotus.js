@@ -142,6 +142,11 @@ export default {
     glow: { a: 0xffc060, b: 0x6affc0, rings: 0.9 },
     ring: { x: CENTRE.x, z: CENTRE.z, wavelength: RING_WL, speed: 1.6 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x3d2638, fogMid: 0xc98878, fogHorizon: 0xfae3c6, fogStart: 25, fogEnd: 4500, fogHeightFalloff: 0.02, rim: 0.3, exposure: 1.06, key: 0xffe2b0,   // heavy golden height fog
+    water: { shallow: 0x6ad8a8, mid: 0x1e9a78, deep: 0x06322a, bands: [1.2, 6], foamWidth: 1.1, ripple: 0.8 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.75, bloom: { strength: 0.45, radius: 0.65 },
