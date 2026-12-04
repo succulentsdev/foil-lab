@@ -16,7 +16,7 @@ import { skyMaterial, hullFoamMaterial } from './materials.js';
 
 const RB_N = 90;   // points per hull ribbon
 
-export function createUltra({ renderer, scene, boat, U, waterMat, FAR_LAYER = 1, skyGeo }) {
+export function createUltra({ renderer, scene, root, boat, U, waterMat, FAR_LAYER = 1, skyGeo }) {
   const tune = { exposure: null, bloomIntensity: null, bloomThreshold: null, heightFogDensity: null, heightFogFalloff: null,
     waterFoamWidth: null, reflectionDistortion: null, sailSSS: null, depthScale: 0.5 };
   let X = null, def = null;
@@ -61,7 +61,7 @@ export function createUltra({ renderer, scene, boat, U, waterMat, FAR_LAYER = 1,
     const m = new THREE.Mesh(g, hullFoamMaterial(U, { seed: side * 13.1 }));
     m.name = `fantasy.ultra.hullFoam${side}`; m.frustumCulled = false; m.renderOrder = 3; m.visible = false;
     m.layers.enable(FAR_LAYER);
-    scene.add(m);
+    root.add(m);   // under the fantasy root: hidden with it, never touched by the lake-world hider
     return { side, g, m, pos, age, dist, spd, pts: [], s: 0, hull: null, center: new THREE.Vector3() };
   });
   let hullCheck = 0;
@@ -218,7 +218,7 @@ export function createUltra({ renderer, scene, boat, U, waterMat, FAR_LAYER = 1,
 
   function dispose() {
     clear();
-    for (const r of ribbons) { scene.remove(r.m); r.g.dispose(); r.m.material.dispose(); }
+    for (const r of ribbons) { root.remove(r.m); r.g.dispose(); r.m.material.dispose(); }
     depthRT.dispose(); depthTex.dispose(); envSkyMat.dispose(); pmrem.dispose();
   }
 

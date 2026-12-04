@@ -79,7 +79,7 @@ export function createFantasyHost(o) {
 
   // ---- ultra tier (null on high / mobile) ----
   let ux = null, X = null, pdef = null;
-  const uxReady = ultra ? import('./ultra.js').then((m) => { ux = m.createUltra({ renderer, scene, boat, U, waterMat, FAR_LAYER, skyGeo }); return ux; })
+  const uxReady = ultra ? import('./ultra.js').then((m) => { ux = m.createUltra({ renderer, scene, root, boat, U, waterMat, FAR_LAYER, skyGeo }); return ux; })
     .catch((e) => { console.warn('[fantasy] ultra tier unavailable', e); return null; }) : Promise.resolve(null);
 
   // ---- state ----
@@ -118,7 +118,9 @@ export function createFantasyHost(o) {
     tile = new THREE.Group(); tile.name = `fantasy.tile.${id}`; root.add(tile);
     applyAtmosphere(U, d.atmosphere || {});
     U.uWrapT.value = T();
-    applyWater(waterMat, d.waterUniforms || {});
+    // ultra: a map's ultra.waterUniforms overrides its water block (glow merged key by key)
+    const UW = ultra && d.ultra && d.ultra.waterUniforms, W0 = d.waterUniforms || {};
+    applyWater(waterMat, UW ? { ...W0, ...UW, glow: { ...(W0.glow || {}), ...(UW.glow || {}) } } : W0);
     trailMat.dispose(); trailMat = trailMaterial(U, d.trail || {}); trail.material = trailMat; trailPts.length = 0; trailGeo.setDrawRange(0, 0);
     X = ultra ? ultraOf(d) : null;
     pdef = X && d.ultra && d.ultra.particlesDef ? { ...(d.particles || {}), ...d.ultra.particlesDef } : (d.particles || {});

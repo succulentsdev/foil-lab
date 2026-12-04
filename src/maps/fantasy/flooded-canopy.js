@@ -348,6 +348,14 @@ export default {
     waveHeight: 0.15, foamAmount: 0, dapple: 0.8,
     glow: { a: 0x9dffb0, b: 0x3affc8, caustics: 0.07 },
   },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.8, bloom: { strength: 0.45, radius: 0.6 },
+    fog: { density: 0.0016, falloff: 0.05, sunPower: 4 },   // humid mist under the roof, lit where the shafts come down
+    shafts: { color: 0xffd890, gain: 1.4 },
+    water: { micro: 0.6, distortion: 0.05, absorb: [0.55, 0.35, 0.6], bed: 0x3a4a18, foamWidth: 1.2, foam: 0.7 },   // murky: foam round the roots
+    particles: 1.5, bounce: 0x3a5a1a,
+  },
   particles: { count: 1400, color: 0xffe08a, color2: 0xd8f0a0, size: 0.12, shape: 'dot', box: [110, 26, 110], y: [0.5, 28], rise: 0.05, brightness: 1.5 },
   trail: { mode: 'gold', color: 0x8fd8a8, color2: 0xffe6a0, width: 1.1, life: 10, brightness: 0.9 },
 
@@ -378,10 +386,10 @@ export default {
   buildScene(group, kit) {
     const r = rng(7), U = kit.U;
     // wood: fluted bark plates with a bump, painterly moss on the up-facing wood, dark wet rim at the waterline
-    const bark = kit.fx({ name: 'canopy.bark', features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x30c878,
+    const bark = kit.fx({ name: 'canopy.bark', ultra: { rough: [0.78, 0.92], roughMix: 1, wet: 1.6 }, features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x30c878,
       params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0.7], detail: [0.5, 0, 0.0, 0.92], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     // fallen logs and knees: the same wood, moss right down to the water, a lower wet rim
-    const logMat = kit.fx({ name: 'canopy.logs', features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
+    const logMat = kit.fx({ name: 'canopy.logs', ultra: { rough: [0.8, 0.92], roughMix: 1, wet: 1.2 }, features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
       params: [16, 0.12, 0, 1], params2: [-1, 3.5, 0.5, 0.05], detail: [0.5, 0, 0.0, 0.92], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     const strandMat = kit.fx({ name: 'canopy.strands', features: ['STRAND', 'SWAY'], color: 0x4b5a2a, color2: 0xa3a777, emissive: 0x0c3a20,
       params: [7, 1, 0, 1], sway: [1.1, 0.5, -1], rim: 0x2a3418, rimPow: 3, spec: 0.02, side: THREE.DoubleSide });

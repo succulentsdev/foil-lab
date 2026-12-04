@@ -204,6 +204,14 @@ export default {
     reflectivity: 0.95, fresnelPower: 5, r0: 0.03, clarity: 0.25, chop: 0.12, mirror: 0.85, specPower: 1400,
     waveHeight: 0.25, foamAmount: 0.1,
   },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.7, bloom: { strength: 0.42, radius: 0.55 },
+    fog: { density: 0.0009, falloff: 0.035, sunPower: 6 },
+    shafts: { color: 0xffc8a0, gain: 0.35 },
+    water: { micro: 1.1, distortion: 0.07, absorb: [0.5, 0.12, 0.08], foamWidth: 1.4, foam: 0.85 },   // cold wind ripples on the mirror; foam round bergs and brash
+    particles: 1.6, bounce: 0x2a5a7a,
+  },
   particles: { count: 700, color: 0xffffff, color2: 0xdde8ff, size: 0.11, shape: 'flake', box: [70, 20, 70], y: [0.2, 30], rise: -0.6, brightness: 0.7 },
   trail: { mode: 'foam', width: 1.1, life: 16, brightness: 0.9 },
 
@@ -241,16 +249,17 @@ export default {
   buildScene(group, kit) {
     const r = rng(16), hi = kit.hi;
     // berg cliffs aqua at the waterline to snow above; pinnacles, waves and arches as translucent glacial ice
-    const bergMat = kit.fx({ name: 'ice.berg', features: ['GRAD', 'DETAIL', 'WET'], color: 0x1e7ad8, color2: 0xeef6ff, params: [1, 1, -2, 16], params2: [0, 1, 1.6, 0], detail: [0.12, 0.35, 0.4, 0.45], rim: 0x7ab8ff, rimPow: 2.5, spec: 0.55 });
-    const glacialMat = kit.fx({ name: 'ice.glacial', features: ['ICE', 'DETAIL'], color: 0x1462d8, color2: 0xb8f0ff, detail: [0.2, 0.25, 0.3, 0.2], rim: 0x9ad8ff, rimPow: 2 });
-    const floeMat = kit.fx({ name: 'ice.floes', features: ['GRAD', 'DETAIL'], color: 0x9ac4dc, color2: 0xf4f8ff, params: [1, 1, -0.1, 0.25], detail: [1.5, 0.03, 0.4, 0.6], rim: 0x8ab8f0, rimPow: 3, spec: 0.3 });
+    // ultra: fake SSS + snow caps
+    const bergMat = kit.fx({ name: 'ice.berg', ultra: { sss: 0.8, snow: 1, wet: 0.8 }, features: kit.ultra ? ['ICE', 'DETAIL', 'WET'] : ['GRAD', 'DETAIL', 'WET'], color: 0x1e7ad8, color2: 0xeef6ff, params: [1, 1, -2, 16], params2: [0, 1, 1.6, 0], detail: [0.12, 0.35, 0.4, 0.45], rim: 0x7ab8ff, rimPow: 2.5, spec: 0.55 });
+    const glacialMat = kit.fx({ name: 'ice.glacial', ultra: { sss: 1, snow: 0.8 }, features: ['ICE', 'DETAIL'], color: 0x1462d8, color2: 0xb8f0ff, detail: [0.2, 0.25, 0.3, 0.2], rim: 0x9ad8ff, rimPow: 2 });
+    const floeMat = kit.fx({ name: 'ice.floes', ultra: { wet: 0 }, features: ['GRAD', 'DETAIL'], color: 0x9ac4dc, color2: 0xf4f8ff, params: [1, 1, -0.1, 0.25], detail: [1.5, 0.03, 0.4, 0.6], rim: 0x8ab8f0, rimPow: 3, spec: 0.3 });
     const farMat = kit.fx({ name: 'ice.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x2c3444, color2: 0xe8eef8, params: [1, 1, 90, 260], detail: [0.025, 2, 0.1, 0.9], rim: 0x9ab0d8, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const shelfMat = kit.fx({ name: 'ice.far.shelf', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x4a8ab8, color2: 0xf0f6ff, params: [1, 1, -10, 25], detail: [0.03, 1.5, 0.3, 0.6], rim: 0x9ad0ff, rimPow: 2.5, spec: 0.3, side: THREE.DoubleSide });
 
     for (const b of BERGS) { const m = kit.mesh(bergGeometry(b, hi), bergMat, 'ice.berg'); m.position.set(b.x, 0, b.z); group.add(m); }
     for (const b of BERGS) if (b.R > 44) { const m = kit.mesh(spireCluster(b, hi), glacialMat, 'ice.cathedral'); m.position.set(b.x, 0, b.z); group.add(m); }
     // the glacier wall, in stretches that each wrap on their own; a blue-white face with seracs on the lip
-    const wallMat = kit.fx({ name: 'ice.glacier', features: ['ICE', 'DETAIL'], color: 0x1856c0, color2: 0xd8f6ff, detail: [0.05, 1.2, 0.3, 0.3], rim: 0xa8e0ff, rimPow: 2 });
+    const wallMat = kit.fx({ name: 'ice.glacier', ultra: { sss: 1, snow: 1 }, features: ['ICE', 'DETAIL'], color: 0x1856c0, color2: 0xd8f6ff, detail: [0.05, 1.2, 0.3, 0.3], rim: 0xa8e0ff, rimPow: 2 });
     for (let x0 = -T / 2 + WALL_SEG / 2; x0 < T / 2; x0 += WALL_SEG) { const m = kit.mesh(wallGeometry(x0, hi), wallMat, 'ice.glacier'); m.position.set(x0, 0, ZW); group.add(m); }
     // ice bridges between berg tops
     for (const o of BRIDGES) { const m = kit.mesh(bridgeGeometry(o, hi), glacialMat, 'ice.bridge'); m.position.set(o.x, o.h, o.z); m.rotation.y = o.ry; group.add(m); }

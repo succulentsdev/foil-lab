@@ -78,7 +78,7 @@ void main(){
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vW); float ndv = clamp(dot(N, V), 0.0, 1.0);
   vec3 base = uColor * vIC; vec3 emi = uEmissive; float alpha = uAlpha; float spec = uSpec; float rough = uDetail.w;
-  vec3 hdrAdd = vec3(0.0);
+  vec3 hdrAdd = vec3(0.0), glint = vec3(0.0);
 #ifdef GRAD
   base = mix(uColor, uColor2, smoothstep(uParams.z, uParams.w, vL.y)) * vIC;   // z..w: local height range
 #endif
@@ -132,7 +132,15 @@ void main(){
     band *= 0.75 + 0.45 * fh2(vec2(id, 9.1)) + 0.12 * smoothstep(0.0, 1.0, f);
     float seam = 1.0 - smoothstep(0.0, 0.07, min(f, 1.0 - f));
     vec3 opal = hue3(fract(id * 0.13 + dot(vW.xz, vec2(0.0005)) + uTime * 0.01)) * 0.9;
-    base = mix(band, opal, seam * uParams.y) * (0.85 + 0.25 * vn2(vW.xz * 0.2 + vW.y * 0.6)); }
+    base = mix(band, opal, seam * uParams.y) * (0.85 + 0.25 * vn2(vW.xz * 0.2 + vW.y * 0.6));
+#ifdef ULTRA
+    // sedimentary grain and vertical erosion streaks (stretched noise down the faces)
+    float hz = dot(vW.xz, vec2(0.37, 0.93)) + dot(vW.xz, vec2(-0.93, 0.37)) * 0.35;
+    float streak = vn2(vec2(hz * 0.85, vW.y * 0.035)) * 0.65 + vn2(vec2(hz * 3.1, vW.y * 0.09 + 4.0)) * 0.35;
+    base *= 1.0 - 0.28 * smoothstep(0.45, 0.85, streak) * (1.0 - smoothstep(0.6, 0.95, abs(normalize(vN).y)));
+    base *= 0.9 + 0.2 * vn3(vW * 3.7);
+#endif
+  }
 #endif
 #ifdef SPECKLE
   base *= 0.85 + 0.3 * vn2(vW.xz * 1.7 + vW.y);
@@ -210,6 +218,9 @@ void main(){
   vec3 H = normalize(L + V);
   { float sp = mix(420.0, 14.0, rough);                                  // roughness sets the highlight's size, (sp + 8) / 56 keeps its energy
     col += uSunCol * spec * pow(max(dot(N, H), 0.0), sp) * (sp + 8.0) / 56.0;
+#ifdef ULTRA
+    glint = uSunCol * spec * pow(max(dot(N, H), 0.0), 1400.0) * (1.0 - smoothstep(0.15, 0.55, rough)) * 2.5;   // sharp HDR sun glints on glossy facets
+#endif
     vec3 Rv = reflect(-V, N); float fr = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
 #ifdef ULTRA
     vec3 envR = Rv.y > 0.0 ? mix(uHorizon, uZenith, smoothstep(0.0, 0.8, Rv.y)) : mix(uHorizon, uAmbGround, smoothstep(0.0, 0.3, -Rv.y));
@@ -224,6 +235,7 @@ void main(){
     vec2 f = cell2(vW.xz * 0.08 + vW.y * 0.05); col += uRim * pow(f.y, 0.3) * 0.08;
     col += uSunCol * pow(max(dot(N, H), 0.0), 220.0) * 2.0;
 #ifdef ULTRA
+    glint += uSunCol * pow(max(dot(N, H), 0.0), 1800.0) * 2.0;
     // fake subsurface scattering: cyan light leaking through thin edges and back-lit faces, then matte snow on top
     col += uColor2 * (pow(1.0 - ndv, 3.0) * 0.5 + back * 0.8) * (amb + uSunCol * 0.5) * uUltraR.z;
     { vec3 G = normalize(vN); float snow = smoothstep(0.55, 0.8, G.y) * uUltraR.w;
@@ -239,7 +251,11 @@ void main(){
 #ifdef IRID
   { vec3 tf = thinFilm(uParams.x * (0.6 + 0.4 * fbm2g(vW.xz * 0.05 + vW.y * 0.03)) + uTime * 0.03, ndv);
     col = mix(col, tf * (amb * 1.5 + uSunCol * (0.4 + dif)), uParams.y * mix(1.0, pow(1.0 - ndv, 2.5), uParams.w));   // .w = 1: film only at grazing angles
-    col += tf * pow(1.0 - ndv, 3.0) * uParams.z + uSunCol * pow(max(dot(N, H), 0.0), 90.0) * 1.5; }
+    col += tf * pow(1.0 - ndv, 3.0) * uParams.z + uSunCol * pow(max(dot(N, H), 0.0), 90.0) * 1.5;
+#ifdef ULTRA
+    glint += tf * uSunCol * pow(max(dot(N, H), 0.0), 900.0) * 1.5;   // rainbow-edged glints off the film
+#endif
+  }
 #endif
 #if defined(VEINS) && defined(SOFTBANDS)
   // painterly glow: broad soft bands of light along the noise's mid contour (no thin lines), the hue sliding across
@@ -260,6 +276,11 @@ void main(){
     float v = 1.0 - smoothstep(th * 0.4, th + pw * 0.7, dm) + exp(-dm / (th * 3.0)) * 0.3;
     float wl = exp(-max(vW.y, 0.0) / max(uParams.z, 0.1));
     float pulse = 0.6 + 0.4 * sin(uTime * uParams.w - vW.y * 0.15 + vSeed * 6.0);
+#ifdef ULTRA
+    // recessed: the rock darkens into a groove round each vein, the glow sits only in its narrow core
+    col *= 1.0 - 0.55 * exp(-dm / (th * 4.0)) * wl;
+    v = pow(1.0 - smoothstep(th * 0.25, th * 0.8 + pw * 0.5, dm), 1.5) * 1.3 + exp(-dm / (th * 2.0)) * 0.12;
+#endif
     emi += mix(uEmissive, uEmissive2, n) * v * wl * pulse * 3.0; emi -= uEmissive; }
 #endif
 #ifdef WINDOWS
@@ -269,7 +290,26 @@ void main(){
     float side = 1.0 - smoothstep(0.6, 0.9, abs(N.y));
     float lit = step(uParams.z, fh2(id + vSeed * 17.0)) * (0.7 + 0.3 * sin(uTime * 0.7 + fh2(id) * 40.0));
     col = mix(col, col * 0.6 + uAmbSky * 0.2, win * side);
+#ifdef ULTRA
+    { // fake interior depth: look through the pane into a room (back wall shifted by the view, side walls and
+      // ceiling darker), warm tungsten or cool cyan rooms, blinds and a floor slab occluding part of each pane
+      vec3 Gn = normalize(vN); vec3 Tn = normalize(cross(vec3(0.0, 1.0, 0.0), Gn) + vec3(1e-4, 0.0, 0.0)), Bn = vec3(0.0, 1.0, 0.0);
+      vec3 vd = -V; float into = max(-dot(vd, Gn), 0.25);
+      vec2 pane = (f - vec2(0.5, 0.515)) / vec2(0.64, 0.53);
+      vec2 back = pane + vec2(dot(vd, Tn), dot(vd, Bn)) / into * 0.45;
+      float walls = 1.0 - smoothstep(0.3, 0.75, max(abs(back.x), abs(back.y)));
+      float h1 = fh2(id + 5.1), h2 = fh2(id + 8.7);
+      vec3 tone = h1 < 0.55 ? vec3(1.0, 0.66, 0.36) : vec3(0.42, 0.85, 1.0);
+      tone = mix(tone, mix(uEmissive, uEmissive2, fh2(id + 3.0)) * 1.6, 0.35);
+      float blind = step(pane.y, 0.5) * step(0.5 - h2 * 0.55, pane.y) * (0.6 + 0.4 * step(0.5, fract(pane.y * 22.0)));
+      float slab = smoothstep(-0.42, -0.5, back.y);
+      float room = (0.35 + 0.65 * walls) * (1.0 - 0.75 * blind) * (1.0 - 0.8 * slab) * (0.8 + 0.4 * fh2(floor(back * 3.0) + id));
+      emi += tone * room * win * side * lit * 1.15;
+      col += tone * 0.04 * win * side * (1.0 - lit);
+    }
+#else
     emi += mix(uEmissive, uEmissive2, fh2(id + 3.0)) * win * side * lit;
+#endif
     emi *= 1.0 - smoothstep(-0.5, 0.5, -vW.y) * 0.9; }
 #endif
 #ifdef CORAL
@@ -315,7 +355,7 @@ void main(){
 #endif
   float ff = fogFactor(vW, cameraPosition);
 #ifdef ULTRA
-  hdrAdd = emi * uUltra.x;   // true emitters only
+  hdrAdd = emi * uUltra.x + glint * min(uUltra.x * 1.4, 1.5);   // true emitters and sun glints only
 #endif
 #ifndef FAR
   if (uWrapT > 0.0) { vec2 e = abs(vW.xz - uWrapC); ff = max(ff, smoothstep(0.36 * uWrapT, 0.49 * uWrapT, max(e.x, e.y))); }   // hide the wrap seam
@@ -488,6 +528,13 @@ void main(){
   F = uLook.x * (uR0 + (1.0 - uR0) * pow(1.0 - ndv, 5.0));   // Schlick (F0 = uR0, 0.02 for water)
 #endif
   vec3 R = reflect(-V, N); R.y = abs(R.y);
+#ifdef ULTRA
+  float shimmer = 0.0;
+  if (uFx.y > 0.0) {   // heat shimmer over lava water: the reflected horizon wavers vertically
+    shimmer = sin(xz.x * 0.9 + uTime * 7.0) * sin(xz.y * 0.7 - uTime * 5.3) * uFx.y * (1.0 - ndv);
+    R = normalize(R + vec3(0.0, shimmer * 0.012, 0.0));
+  }
+#endif
   vec3 refl = skyColor(R, 0.0);
   if (uMirror > 0.0) {
     // guard the mirror: behind-camera texels, edge smear and NaN / Inf from the half-float target would
@@ -497,7 +544,11 @@ void main(){
 #ifdef ULTRA
       rdist = uUltraW.y * (0.35 + 0.65 * df);   // the micro-normals break the mirror up, far ones shimmer
 #endif
-      vec2 uv = clamp(vRefl.xy / vRefl.w + N.xz * rdist, vec2(0.001), vec2(0.999));
+      vec2 uv = vRefl.xy / vRefl.w + N.xz * rdist;
+#ifdef ULTRA
+      uv.y += shimmer * 0.006;
+#endif
+      uv = clamp(uv, vec2(0.001), vec2(0.999));
       vec3 pl = texture2D(uReflTex, uv).rgb;
       if (!(any(isnan(pl)) || any(isinf(pl)))) refl = mix(refl, clamp(pl, 0.0, 16.0), uMirror);
     }
