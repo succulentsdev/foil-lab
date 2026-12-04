@@ -216,7 +216,9 @@ export function createFantasyHost(o) {
     }
     if (env.moonDir && env.moonDir.isVector3) env.moonDir.copy(sd);
     if (L.hemi) { L.hemi.color.set((A.hemi && A.hemi.sky) ?? 0x445566); L.hemi.groundColor.set((A.hemi && A.hemi.ground) ?? 0x221a14); L.hemi.intensity = ((A.hemi && A.hemi.intensity) ?? 1) * 1.4; }
-    scene.fog = fog; scene.background = fog.color;
+    // no scene.background: a Color background makes three.js clear the colour buffer at the start of every render,
+    // so the app's near pass would wipe the far pass (sky, horizon, everything past ~300 m). The sky dome covers it.
+    scene.fog = fog; scene.background = null;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = A.exposure ?? 1;
 
