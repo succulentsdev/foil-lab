@@ -220,7 +220,17 @@ void main(){
     col = mix(col, tf * (amb * 1.5 + uSunCol * (0.4 + dif)), uParams.y * mix(1.0, pow(1.0 - ndv, 2.5), uParams.w));   // .w = 1: film only at grazing angles
     col += tf * pow(1.0 - ndv, 3.0) * uParams.z + uSunCol * pow(max(dot(N, H), 0.0), 90.0) * 1.5; }
 #endif
-#ifdef VEINS
+#if defined(VEINS) && defined(SOFTBANDS)
+  // painterly glow: broad soft bands of light along the noise's mid contour (no thin lines), the hue sliding across
+  // each band; params.x noise scale /m, .y band width, .z waterline falloff (m), .w pulse speed
+  { vec3 q = vW * uParams.x * 0.5 + vec3(0.0, uTime * 0.03, 0.0);
+    float n = fbm3g(q), n2 = fbm3g(q * 0.37 + 7.3), w = 0.03 + uParams.y * 0.8;
+    float band = smoothstep(0.5 - w, 0.5, n) * (1.0 - smoothstep(0.5, 0.5 + w * 1.8, n));
+    band = pow(band, 1.6) * (0.55 + 0.45 * smoothstep(0.3, 0.7, n2));
+    float wl = exp(-max(vW.y, 0.0) / max(uParams.z, 0.1));
+    float pulse = 0.75 + 0.25 * sin(uTime * uParams.w - vW.y * 0.1 + vSeed * 6.0);
+    emi += mix(uEmissive, uEmissive2, smoothstep(0.25, 0.75, n2)) * band * wl * pulse * 1.25; emi -= uEmissive; }
+#elif defined(VEINS)
   { float n = fbm3g(vW * uParams.x + vec3(0.0, uTime * 0.05, 0.0));
     // thin crack lines of steady world width: distance to the n=0.5 contour in metres, not in noise units,
     // so flat stretches of noise don't fill in as glowing blobs
@@ -361,7 +371,7 @@ const WATER_FS = /* glsl */`
 uniform vec4 uWaveA[${NWAVES}]; uniform vec4 uWaveB[${NWAVES}]; uniform float uWaveT; uniform float uTime;
 uniform vec3 uSunCol; uniform vec3 uBoat; uniform vec3 uBoatVel;
 uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uFoam; uniform vec3 uGlowA; uniform vec3 uGlowB; uniform vec3 uGlowC;
-uniform vec4 uLook;      // x reflectivity, y fresnel power, z clarity (0 opaque .. 1 glass), w chop (detail normal)
+uniform vec4 uLook;      // x reflectivity, y fresnel power, z clarity (0 opaque .. 1 glass .. 2 clearer), w chop (detail normal)
 uniform vec4 uFx;        // x bio glow, y magma cracks, z caustics/moss, w rings
 uniform vec4 uFx2;       // x cloud sea, y wind lanes, z dapple (leaf shadow), w iridescence
 uniform vec4 uLanes;     // x dir (rad), y spacing, z width, w drift speed
@@ -452,7 +462,7 @@ void main(){
   }
   if (uFx.z > 0.0) {   // underwater moss / caustic light
     vec2 q = xz * 0.11; float k = 0.0;
-    k += smoothstep(0.75, 1.0, 1.0 - abs(vn2(q + uTime * 0.12) - vn2(q * 1.3 - uTime * 0.1)) * 2.0);
+    k += smoothstep(0.45, 1.0, 1.0 - abs(vn2(q + uTime * 0.12) - vn2(q * 1.3 - uTime * 0.1)) * 2.0) * 0.6;   // broad soft caustic bands, not thin lines
     float moss = smoothstep(0.5, 0.8, fbm2g(xz * 0.02));
     glow += (uGlowA * k * 0.5 + uGlowB * moss * 0.6) * uFx.z * (1.0 - F);
   }
@@ -468,16 +478,19 @@ void main(){
   if (uFx2.x > 0.0) {   // cloud sea: soft lit billows instead of water
     vec2 q = xz * 0.012 + vec2(uTime * 0.01, 0.0);
     float n = fbm2g(q), n2 = fbm2g(q * 3.1 + n);
-    float lit = clamp(0.45 + 1.6 * (n - fbm2g(q - L.xz * 0.06)) + 0.4 * max(dot(N, L), 0.0), 0.0, 1.0);
+    vec2 q0 = xz * 0.0028 + vec2(0.0, uTime * 0.004);
+    float n0 = fbm2g(q0), sw = n0 - fbm2g(q0 - L.xz * 0.05);   // broad swells, lit on the sun side
+    float lit = clamp(0.4 + 1.9 * (n - fbm2g(q - L.xz * 0.06)) + 2.2 * sw + 0.4 * max(dot(N, L), 0.0), 0.0, 1.0);
     float puff = smoothstep(0.3, 0.72, n2 * 0.6 + n * 0.6);   // cauliflower tops, shaded valleys between them
-    vec3 cl = mix(uDeep, uShallow, lit * (0.55 + 0.45 * puff)) + uFoam * pow(n2, 3.0) * 0.6;
-    cl *= 0.78 + 0.3 * puff;
+    vec3 cl = mix(uDeep, uShallow, lit * (0.5 + 0.5 * puff)) + uFoam * pow(n2, 3.0) * 0.6;
+    cl *= (0.66 + 0.42 * puff) * (0.72 + 0.4 * smoothstep(0.3, 0.7, n0));
     cl += uSunCol * 0.25 * pow(max(dot(V, -L) * 0.5 + 0.5, 0.0), 6.0);
     c = mix(c, cl, uFx2.x);
   }
   c += glow;
   c = applyFog(c, vW, cameraPosition, uSunDir);
-  float a = mix(1.0, mix(1.0, 0.25 + 0.75 * F, uLook.z), smoothstep(0.0, 1.0, df));
+  float amin = 0.25 * clamp(2.0 - uLook.z, 0.0, 1.0);   // clarity above 1 thins the water further (glass-clear shallows)
+  float a = mix(1.0, mix(1.0, amin + (1.0 - amin) * F, min(uLook.z, 1.0)), smoothstep(0.0, 1.0, df));
   a = max(a, length(glow) * 0.5);
   gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
   ${TAIL}

@@ -326,7 +326,7 @@ export function start(opts = {}) {
       points,
       obstacles: landmarks && landmarks.obstacles ? landmarks.obstacles : undefined,
       // pass 2: Manual heading into the shore → Auto takes the helm there (no reset) and turns back to the route
-      canTakeOver: () => !demoActive && helm === 'manual',
+      canTakeOver: () => !demoActive && helm === 'manual' && !fantasyOn(),   // the lake route's shore hand-back: never over a fantasy map (its walls are not the lake shore)
       onTakeover: (info) => takeOverAtShore(info),
     }));
     if (!c) return null;
@@ -351,7 +351,7 @@ export function start(opts = {}) {
     pendingAuto = false;
     // the owner should see the loop straight away: start it unless someone already took the helm;
     // also start it if Auto loop was pressed while course.js was still loading
-    if (!demoActive && (asked || (c && autoOnLoad && mode === 'day'))) setHelm('auto', { quiet: !asked });
+    if (!demoActive && (asked || (c && autoOnLoad && mode === 'day' && !fantasyOn() && !fantasyFromURL(win)))) setHelm('auto', { quiet: !asked });   // the lake's Auto loop: not over a fantasy map (the course can finish loading after one is up)
     else ui.setHelm(helm);
     if (helm !== 'auto' && terrain && isFn(terrain, 'setSlide')) safe('terrain.setSlide', () => terrain.setSlide(true, manualSlide()));
     return c;

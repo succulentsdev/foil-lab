@@ -7,13 +7,13 @@
 //                    and the astrolabe itself, 140-260 m up;
 //   far (600 m+):    misty karst peaks all round, rose-gold in the haze.
 import * as THREE from 'three';
-import { TAU, rng, wrapD, organicTube, rockGeometry, jaggedColumn, facetedPrism, bevelBox, setInst, ridgeRing, M4, mergeFree, scatter } from './core.js';
+import { TAU, rng, wrapD, organicTube, rockGeometry, jaggedColumn, facetedPrism, bevelBox, setInst, ridgeRing, butteGeometry, M4, mergeFree, scatter } from './core.js';
 
 const T = 2400;
 const K1 = TAU / T;
 const CENTRE = { x: 0, z: 0 };
 const SPAWN = { x: -700, z: 320 };   // out past the great torii, west of the centre: the default starboard reach (bow toward +x) frames the astrolabe dead ahead
-const ASTRO_Y = 150;   // the astrolabe's centre: low enough to fill the sky over the bow from the start line
+const ASTRO_Y = 240, ASTRO_S = 1.3;   // the astrolabe's centre and scale: high in the sky over the centre, big enough to dominate it from the start line
 const RING_WL = 46;   // metres between the pulse rings on the water (and in the wind)
 const dist = (ax, az, bx, bz) => Math.hypot(wrapD(ax - bx, T), wrapD(az - bz, T));
 
@@ -171,15 +171,15 @@ export default {
     const petalMat = kit.fx({ name: 'lotus.petals', features: ['CORAL'], color: 0xffd8e8, color2: 0xff7ab8, emissive: 0xffc070, emissive2: 0xff5aa8, params: [1, 1, 0.05, 1.1], rim: 0xffe8f0, rimPow: 2.2, spec: 0.4, side: THREE.DoubleSide });
     const podMat = kit.fx({ name: 'lotus.pod', features: ['GLOW', 'PULSE'], color: 0xffd070, emissive: 0xffb040, params2: [0, 1, 0.9, 0] });
     const padMat = kit.fx({ name: 'lotus.pad', features: ['GRAD', 'DETAIL'], color: 0x1a5a3a, color2: 0x6ab86a, params: [1, 1, 0, 0.06], detail: [3, 0.04, 0.4, 0.55], rim: 0xc8e8a0, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
-    const stoneMat = kit.fx({ name: 'lotus.torii', features: ['GRAD', 'DETAIL', 'WET'], color: 0x6a2a22, color2: 0xb04a32, params: [1, 1, 0, 40], params2: [0, 1, 1.2, 0], detail: [0.5, 0.08, 0.5, 0.7], rim: 0xffb090, rimPow: 3, spec: 0.2 });
-    const greatMat = kit.fx({ name: 'lotus.great', features: ['GRAD', 'DETAIL', 'WET'], color: 0x5a3a36, color2: 0xa87a62, params: [1, 1, 0, 110], params2: [0, 1, 1.5, 0], detail: [0.25, 0.15, 0.5, 0.7], rim: 0xffc8a0, rimPow: 3, spec: 0.2 });
+    const stoneMat = kit.fx({ name: 'lotus.torii', features: ['GRAD', 'DETAIL', 'WET'], color: 0x6a2a22, color2: 0xb04a32, params: [1, 1, 0, 40], params2: [0, 1, 1.2, 0], detail: [0.5, 0.08, 0.1, 0.88], rim: 0xffb090, rimPow: 3, spec: 0.1 });
+    const greatMat = kit.fx({ name: 'lotus.great', features: ['GRAD', 'DETAIL', 'WET'], color: 0x5a3a36, color2: 0xa87a62, params: [1, 1, 0, 110], params2: [0, 1, 1.5, 0], detail: [0.25, 0.15, 0.1, 0.88], rim: 0xffc8a0, rimPow: 3, spec: 0.1 });
     const goldMat = kit.fx({ name: 'lotus.gold', features: ['METAL', 'DETAIL'], color: 0xd8a040, detail: [0.6, 0.004, 0.4, 0.25], rim: 0xffe0a0, rimPow: 3, spec: 0.9 });
     const glyphMat = kit.fx({ name: 'lotus.glyph', features: ['GLOW', 'PULSE'], color: 0x2a1a08, emissive: 0xffc860, params2: [0, 1, 0.5, 0.02] });
-    const obelMat = kit.fx({ name: 'lotus.obelisk', features: ['GRAD', 'DETAIL'], color: 0x4a4250, color2: 0x8a7a80, params: [1, 1, 0, 48], detail: [0.4, 0.06, 0.5, 0.65], rim: 0xffc8b0, rimPow: 3, spec: 0.3 });
+    const obelMat = kit.fx({ name: 'lotus.obelisk', features: ['GRAD', 'DETAIL'], color: 0x4a4250, color2: 0x8a7a80, params: [1, 1, 0, 48], detail: [0.4, 0.06, 0.1, 0.88], rim: 0xffc8b0, rimPow: 3, spec: 0.1 });
     const beamMat = kit.fx({ name: 'lotus.beam', features: ['BEAM'], color: 0xffd890, params: [0.5, 0, 0, 150], alpha: 0.5, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const koiMat = kit.fx({ name: 'lotus.koi', features: ['GLOW'], color: 0xffffff, emissive: 0x3a1a00, alpha: 0.7, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const lanternMat = kit.fx({ name: 'lotus.lantern', features: ['GLOW', 'PULSE'], color: 0xffa860, emissive: 0xff8a30, params2: [0, 1, 1.2, 0] });
-    const farMat = kit.fx({ name: 'lotus.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x4a4a6a, color2: 0xc8a0a8, params: [1, 1, -10, 320], detail: [0.03, 1.5, 0.3, 0.8], rim: 0xffc8a8, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'lotus.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x4a4a6a, color2: 0xc8a0a8, params: [1, 1, -10, 320], detail: [0.03, 1.5, 0.1, 0.93], rim: 0xffc8a8, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
 
     // blossoms on their pads (3 blossom variants, instanced; each pad scaled to its blossom)
     const lot = [0, 1, 2].map((v) => lotusGeometry(70 + v * 11, hi));
@@ -231,10 +231,10 @@ export default {
 
     // the astrolabe over the centre: rings turning on different axes, a glowing core and a shaft of light to the water
     const astro = new THREE.Group(); astro.name = 'lotus.astrolabe'; astro.position.set(CENTRE.x, 0, CENTRE.z);
-    const rings = astrolabeParts(hi).map((g, k) => { const m = kit.mesh(g, goldMat, `lotus.astrolabe.ring${k}`); m.position.y = ASTRO_Y; astro.add(m); return m; });
+    const rings = astrolabeParts(hi).map((g, k) => { const m = kit.mesh(g, goldMat, `lotus.astrolabe.ring${k}`); m.position.y = ASTRO_Y; m.scale.setScalar(ASTRO_S); astro.add(m); return m; });
     const glyphs = (() => { const parts = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, b = bevelBox(5, 9, 0.6, 0.4, 1); b.translate(0, -4.5, 0); b.rotateZ(-Math.PI / 2 + a); b.translate(Math.cos(a) * 118, Math.sin(a) * 118, 0); parts.push(b); } return mergeFree(parts); })();
     const gm = kit.mesh(glyphs, glyphMat, 'lotus.astrolabe.glyphs'); rings[0].add(gm);
-    const core = kit.mesh(new THREE.IcosahedronGeometry(14, hi ? 4 : 2), podMat, 'lotus.astrolabe.core'); core.position.y = ASTRO_Y; astro.add(core);
+    const core = kit.mesh(new THREE.IcosahedronGeometry(14, hi ? 4 : 2), podMat, 'lotus.astrolabe.core'); core.position.y = ASTRO_Y; core.scale.setScalar(ASTRO_S); astro.add(core);
     const shaft = kit.mesh(new THREE.CylinderGeometry(10, 26, ASTRO_Y - 14, hi ? 32 : 18, 1, true).translate(0, (ASTRO_Y - 14) / 2, 0), beamMat, 'lotus.astrolabe.beam'); shaft.rotation.z = Math.PI; shaft.position.y = ASTRO_Y - 14; astro.add(shaft);
     const plinth = kit.mesh(mergeFree([rockGeometry({ radius: 26, detail: hi ? 4 : 3, rough: 0.2, seed: 9, squashY: 0.35, flatBottom: true }), new THREE.CylinderGeometry(18, 22, 3, hi ? 48 : 24).translate(0, 7, 0)]), greatMat, 'lotus.plinth');
     plinth.position.y = -2; astro.add(plinth);
@@ -258,11 +258,12 @@ export default {
 
     // far: misty karst peaks all round
     const horizon = new THREE.Group(); horizon.name = 'lotus.horizon'; horizon.userData.noWrap = true;
-    const far = kit.mesh(ridgeRing({ R: 1650, hMin: 60, hMax: 160, seed: 41, rows: 2, spires: (q) => {
+    const far = kit.mesh(ridgeRing({ R: 1650, hMin: 50, hMax: 150, seed: 41, rows: 3, profile: 'smooth', spires: (q) => {
       const out = [];
-      for (let i = 0; i < 46; i++) {
-        const a = q() * TAU, hh = q.range(180, 420), c = jaggedColumn({ height: hh, radius: hh * q.range(0.12, 0.2), top: q.range(0.45, 0.7), sides: 12, rings: 16, jag: 0.06, seed: 60 + i, lean: q.range(-0.05, 0.05) });
-        c.applyMatrix4(M4(Math.cos(a) * 1900 * q.range(0.95, 1.12), -20, Math.sin(a) * 1900 * q.range(0.95, 1.12), 0, q() * TAU, 0)); out.push(c);
+      for (let i = 0; i < 34; i++) {   // rounded karst towers rising out of the haze, in loose groups
+        const a = (Math.floor(i / 3) / 12) * TAU + q.range(-0.12, 0.12), hh = q.range(160, 380);
+        const c = butteGeometry({ height: hh, radius: hh * q.range(0.16, 0.26), seed: 60 + i, cap: 'round', sides: 18 });
+        const d = 1900 * q.range(0.95, 1.12); c.applyMatrix4(M4(Math.cos(a) * d, -20, Math.sin(a) * d, 0, q() * TAU, 0)); out.push(c);
       }
       return out;
     } }), farMat, 'lotus.far'); far.frustumCulled = false;

@@ -5,7 +5,7 @@
 //   mid (150-600 m): clusters of pinnacle bergs 60-120 m, translucent blue where the sun comes through them;
 //   far (600 m+):    the cliff of an ice shelf all round and dark snow-streaked mountains behind it (rides with you).
 import * as THREE from 'three';
-import { TAU, rng, wrapD, fbm2, jaggedColumn, archGeometry, rockGeometry, facetedPrism, setInst, ridgeRing, M4, mergeFree } from './core.js';
+import { TAU, rng, wrapD, fbm2, jaggedColumn, archGeometry, rockGeometry, facetedPrism, setInst, ridgeRing, butteGeometry, M4, mergeFree } from './core.js';
 
 const C = 240;              // maze cell
 const N = 12;
@@ -244,7 +244,7 @@ export default {
     const bergMat = kit.fx({ name: 'ice.berg', features: ['GRAD', 'DETAIL', 'WET'], color: 0x1e7ad8, color2: 0xeef6ff, params: [1, 1, -2, 16], params2: [0, 1, 1.6, 0], detail: [0.12, 0.35, 0.4, 0.45], rim: 0x7ab8ff, rimPow: 2.5, spec: 0.55 });
     const glacialMat = kit.fx({ name: 'ice.glacial', features: ['ICE', 'DETAIL'], color: 0x1462d8, color2: 0xb8f0ff, detail: [0.2, 0.25, 0.3, 0.2], rim: 0x9ad8ff, rimPow: 2 });
     const floeMat = kit.fx({ name: 'ice.floes', features: ['GRAD', 'DETAIL'], color: 0x9ac4dc, color2: 0xf4f8ff, params: [1, 1, -0.1, 0.25], detail: [1.5, 0.03, 0.4, 0.6], rim: 0x8ab8f0, rimPow: 3, spec: 0.3 });
-    const farMat = kit.fx({ name: 'ice.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x2c3444, color2: 0xe8eef8, params: [1, 1, 90, 260], detail: [0.025, 2, 0.3, 0.8], rim: 0x9ab0d8, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'ice.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x2c3444, color2: 0xe8eef8, params: [1, 1, 90, 260], detail: [0.025, 2, 0.1, 0.9], rim: 0x9ab0d8, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const shelfMat = kit.fx({ name: 'ice.far.shelf', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x4a8ab8, color2: 0xf0f6ff, params: [1, 1, -10, 25], detail: [0.03, 1.5, 0.3, 0.6], rim: 0x9ad0ff, rimPow: 2.5, spec: 0.3, side: THREE.DoubleSide });
 
     for (const b of BERGS) { const m = kit.mesh(bergGeometry(b, hi), bergMat, 'ice.berg'); m.position.set(b.x, 0, b.z); group.add(m); }
@@ -285,16 +285,16 @@ export default {
 
     // far layer: the ice shelf cliff and the mountains behind it
     const horizon = new THREE.Group(); horizon.name = 'ice.horizon'; horizon.userData.noWrap = true;
-    const shelf = kit.mesh(ridgeRing({ R: 1700, seg: 420, rows: 2, hMin: 40, hMax: 58, seed: 13 }), shelfMat, 'ice.far.shelf'); shelf.frustumCulled = false;
-    const peaks = kit.mesh(ridgeRing({ R: 2500, hMin: 160, hMax: 520, seed: 3, spires: (q) => {
+    const shelf = kit.mesh(ridgeRing({ R: 1700, rows: 2, hMin: 40, hMax: 62, seed: 13, profile: 'tabular', spires: (q) => {
       const out = [];
-      for (let i = 0; i < 26; i++) {   // horns, broad snow domes and long flat-topped massifs, not one row of fangs
-        const kind = i % 3, a = q() * TAU, hh = kind === 0 ? q.range(500, 820) : kind === 1 ? q.range(260, 420) : q.range(180, 300);
-        const c = jaggedColumn({ height: hh, radius: hh * (kind === 0 ? q.range(0.22, 0.32) : kind === 1 ? q.range(0.7, 1.0) : q.range(1.1, 1.6)), top: kind === 0 ? 0.03 : kind === 1 ? 0.25 : 0.7, sides: 10, rings: 14, jag: kind === 2 ? 0.05 : 0.1, seed: 30 + i });
-        c.applyMatrix4(M4(Math.cos(a) * 2550 * q.range(1.0, 1.1), -40, Math.sin(a) * 2550 * q.range(1.0, 1.1), 0, q() * TAU, 0)); out.push(c);
+      for (let i = 0; i < 18; i++) {   // tabular bergs calved off the shelf, standing in front of it
+        const a = q() * TAU, d = 1700 * q.range(0.82, 0.95), hh = q.range(28, 56);
+        const c = butteGeometry({ height: hh + 6, radius: q.range(40, 110), seed: 90 + i, cap: 'table', sides: 9, stretch: q.range(1.2, 2.4) });
+        c.applyMatrix4(M4(Math.cos(a) * d, -6, Math.sin(a) * d, 0, q() * TAU, 0)); out.push(c);
       }
       return out;
-    } }), farMat, 'ice.far.peaks'); peaks.frustumCulled = false;
+    } }), shelfMat, 'ice.far.shelf'); shelf.frustumCulled = false;
+    const peaks = kit.mesh(ridgeRing({ R: 2500, hMin: 140, hMax: 420, seed: 3, rows: 2, profile: 'smooth' }), farMat, 'ice.far.peaks'); peaks.frustumCulled = false;
     horizon.add(shelf, peaks);
     group.add(horizon);
 
