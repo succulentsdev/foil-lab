@@ -90,8 +90,10 @@ class Lines:
 
 
 def recess_depth(x, z, deck_y, recesses):
-    """How far the deck at (x, z) drops into cockpits / trenches (smooth walls)."""
-    drop = 0.0
+    """How far the deck at (x, z) drops into cockpits / trenches (smooth walls); a recess with "lip" (m) also gets a
+    raised coaming that wide ("lipWidth", m) round its rim, returned as a negative drop. "dark": true gives the
+    recess interior the carbon material."""
+    drop = rise = 0.0
     for r in recesses:
         zs = [(r["z0"], r["z1"])] + ([(-r["z1"], -r["z0"])] if r.get("mirror") else [])
         e = r.get("edge", 0.05)
@@ -100,7 +102,12 @@ def recess_depth(x, z, deck_y, recesses):
                 * smoothstep(z0, z0 + e, z) * (1 - smoothstep(z1 - e, z1, z))
             if w > 0:
                 drop = max(drop, w * max(0.0, deck_y - r["floor"]))
-    return drop
+            if r.get("lip", 0) > 0:
+                lw = r.get("lipWidth", 0.06)
+                w2 = smoothstep(r["x0"] - lw, r["x0"], x) * (1 - smoothstep(r["x1"], r["x1"] + lw, x)) \
+                    * smoothstep(z0 - lw, z0, z) * (1 - smoothstep(z1, z1 + lw, z))
+                rise = max(rise, r["lip"] * w2 * (1 - w))
+    return drop - rise
 
 
 def chine_section(hb, k, s, d, fl, out, NB, r=0.05):
@@ -143,7 +150,7 @@ def fuselage_section(hb, k, s, t, a, bw, NB):
     return pts, he
 
 
-def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
+def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=None):
     ln = Lines(L, table)
     verts, faces = [], []
     stations = [-math.cos(math.pi * i / NS) for i in range(NS + 1)]   # clustered at transom and stem
@@ -169,7 +176,10 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
             y = s + sh * math.sqrt(max(0.0, 1 - (z / hb) ** 6)) + crown * (1 - (z / hb) ** 2)
             if p["spine"] > 0 and p["spineWidth"] > 0:                    # raised centre spine with rounded sides
                 y += p["spine"] * (1 - smoothstep(0.55 * p["spineWidth"], p["spineWidth"], abs(z)))
-            pts.append((x, y - recess_depth(x, z, y, recesses), z))
+            drop = recess_depth(x, z, y, recesses)
+            if dark is not None and drop > 0.03:                          # recess interior: dark material
+                dark.add(len(verts) + len(pts))
+            pts.append((x, y - drop, z))
         base = len(verts)
         verts += [(a, b, c + zc) for a, b, c in pts]
         if ring is None:
@@ -297,7 +307,7 @@ def material(name, rgb, rough, alpha=1.0):
     return m
 
 
-def add_mesh(name, verts, faces, mat, wl):
+def add_mesh(name, verts, faces, mat, wl, dark=None):
     me = bpy.data.meshes.new(name)
     me.from_pydata([(x, -z, y - wl) for x, y, z in verts], [], faces)
     me.validate()
@@ -305,8 +315,12 @@ def add_mesh(name, verts, faces, mat, wl):
     ob = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(ob)
     me.materials.append(mat)
+    if dark:                                                              # (material, vertex ids): faces touching them
+        me.materials.append(dark[0])
     for poly in me.polygons:
         poly.use_smooth = True
+        if dark and any(v in dark[1] for v in poly.vertices):
+            poly.material_index = 1
     return ob
 
 
@@ -324,10 +338,11 @@ def main():
     ln = None
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
-            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=20 if cat else 44, zc=s * zc)
+            dk = set()
+            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=32 if cat else 44, zc=s * zc, dark=dk)
         else:
             v, f = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc)
-        add_mesh(nm, v, f, gel, wl)
+        add_mesh(nm, v, f, gel, wl, dark=(carbon, dk) if spec.get("lines") and any(r.get("dark") for r in rec) else None)
     if spec.get("bustle") and ln:
         v, f = bustle_mesh(ln, spec["bustle"])
         add_mesh("Bustle", v, f, carbon, wl)

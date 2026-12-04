@@ -16,18 +16,16 @@
   "rudderCount": 2,
   "sailType": "rigid_wingsail",
   "hasJib": true,
-  "_lines": "AC50 (Aotearoa) to Grant's spec: 15.0 m hulls, 8.47 m overall beam, each hull a 0.8 m wide, 1.38 m tall slab-sided blade with nearly vertical topsides and a sharp V bottom with a crisp chine, a reverse-raked wave-piercing bow whose keel reaches furthest forward and whose stem rakes back up to a narrow foredeck sloping down to it, and one narrow crew trench along the top of each hull from just behind the front beam to the aft beam.",
+  "_lines": "AC50 (Aotearoa) to Grant's spec: 15.0 m hulls, 8.47 m overall beam, each hull about 0.8 m wide and 1.38 m tall, symmetrical about its own centreline: a rounded U/V bottom, topsides with a little tumblehome and a smoothly crowned deck; a reverse-raked wave-piercing bow whose keel reaches furthest forward, the crowned foredeck and sides closing to a knife stem; the upper hull narrowing toward a softer transom; and one long, deep, narrow crew trench per hull, dark inside with a smooth coaming, from just behind the front beam to just ahead of the aft beam.",
   "lines": {
     "u": [-1, -0.8, -0.5, -0.2, 0.1, 0.3, 0.5, 0.7, 0.85, 0.9, 0.93, 0.96, 0.99, 1],
-    "halfBreadth": [0.36, 0.39, 0.4, 0.4, 0.4, 0.39, 0.37, 0.32, 0.24, 0.2, 0.16, 0.11, 0.04, 0.01],
+    "halfBreadth": [0.31, 0.355, 0.375, 0.375, 0.375, 0.37, 0.355, 0.31, 0.235, 0.19, 0.15, 0.1, 0.035, 0.008],
     "keel": [0.28, 0.14, 0.04, 0, 0, 0.02, 0.05, 0.09, 0.13, 0.145, 0.155, 0.165, 0.175, 0.18],
     "sheer": [1.36, 1.37, 1.38, 1.38, 1.38, 1.37, 1.35, 1.31, 1.27, 1.25, 0.94, 0.63, 0.32, 0.22],
-    "deadrise": [20, 22, 24, 26, 28, 30, 32, 35, 40, 43, 46, 50, 55, 55],
-    "flare": [2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 4, 5, 5, 5],
-    "fullness": [0.8, 0.8, 0.8, 0.8, 0.8, 0.78, 0.75, 0.7, 0.65, 0.62, 0.6, 0.6, 0.6, 0.6],
-    "crown": [0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.03, 0.025, 0.02, 0.01, 0, 0],
-    "shoulder": [0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.015, 0.01, 0, 0, 0],
-    "chine": [0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.9, 0.85, 0.75, 0.65, 0.5, 0.35, 0.1, 0]
+    "deadrise": [28, 28, 30, 30, 30, 32, 34, 38, 44, 48, 52, 56, 60, 60],
+    "flare": [-9, -7, -5, -5, -5, -5, -4, -3, -2, -1, 0, 2, 4, 4],
+    "fullness": [0.72, 0.72, 0.72, 0.72, 0.72, 0.7, 0.68, 0.64, 0.58, 0.55, 0.52, 0.5, 0.5, 0.5],
+    "crown": [0.09, 0.1, 0.1, 0.1, 0.1, 0.1, 0.09, 0.08, 0.06, 0.05, 0.04, 0.02, 0.0, 0.0]
   },
   "crossbeams": [
     {
@@ -63,13 +61,16 @@
   ],
   "deckRecess": [
     {
-      "_what": "narrow crew trench along the hull top, just behind the front beam to the aft beam",
+      "_what": "long deep crew trench, dark inside, with a smooth coaming, front beam to aft beam",
       "x0": -5.95,
       "x1": 1.35,
-      "z0": -0.24,
-      "z1": 0.24,
-      "floor": 0.93,
-      "edge": 0.14
+      "z0": -0.2,
+      "z1": 0.2,
+      "floor": 0.77,
+      "edge": 0.08,
+      "lip": 0.04,
+      "lipWidth": 0.06,
+      "dark": true
     }
   ],
   "pod": {

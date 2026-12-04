@@ -258,7 +258,7 @@ function buildAc50(M) {
   const ap = appendages(p, M, group), hz = 3.835;   // hz: drawn hull centres
   for (const r of ap.rudders) r.position.z = Math.sign(r.position.z) * hz;
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, H.depth - 0.35, hz); crew.add(s); }
+  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, 0.79, hz); crew.add(s); }   // on the trench floor
   const st = { up: [1, 0], side: 1, init: false };
   function update(S) {
     const a = S.sail.mainAngle, sg = Math.sign(a) || 1;
