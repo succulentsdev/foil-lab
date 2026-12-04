@@ -472,3 +472,55 @@ export async function loadLUTPass(url) {
     return new LUTPass({ lut: r.texture3D, intensity: 1 });
   } catch (e) { console.warn('post: LUT unavailable', url, e); return null; }
 }
+
+// ---- stylized visual mode (fantasy maps): the "art filter", inserted before OutputPass by src/maps/fantasy/stylized.js ----
+// Works on the linear, display-referred composer buffer: split-toning (shadows toward the map's shadow hue, highlights
+// toward its key-light tint), a soft saturation ceiling so no stray pixel breaks the palette, an optional faint Sobel
+// edge on the depth pre-pass (tinted with the shadow hue, never black, foreground / mid-ground only), ~2–3 % animated
+// monochrome grain, and triangular dither in display space against banding in the sky and fog gradients.
+export function createArtPass() {
+  const pass = new ShaderPass({
+    uniforms: {
+      tDiffuse: { value: null }, tDepth: { value: null },
+      uDepthP: { value: new THREE.Vector4(0, 0.3, 3000, 0) },   // x depth on, y near, z far
+      uTexel: { value: new THREE.Vector2(1 / 512, 1 / 512) },
+      uShadow: { value: new THREE.Color(0x1c1438) }, uKey: { value: new THREE.Color(0xfff0dc) },
+      uSplit: { value: new THREE.Vector4(0.35, 0.2, 0.85, 0) },   // x shadow push, y highlight push, z saturation ceiling
+      uGrain: { value: new THREE.Vector2(0.025, 0) },              // amount, frame seed
+      uEdge: { value: new THREE.Vector2(0.12, 1) },                // opacity, on
+    },
+    vertexShader: /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform vec4 uDepthP; uniform vec2 uTexel;
+uniform vec3 uShadow; uniform vec3 uKey; uniform vec4 uSplit; uniform vec2 uGrain; uniform vec2 uEdge;
+varying vec2 vUv;
+const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+float h12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float linZ(vec2 uv){ float d = texture2D(tDepth, clamp(uv, vec2(0.0), vec2(1.0))).x;
+  return -(uDepthP.y * uDepthP.z) / ((uDepthP.z - uDepthP.y) * d - uDepthP.z); }
+void main(){
+  vec4 src = texture2D(tDiffuse, vUv); vec3 c = max(src.rgb, 0.0);
+  float l = dot(c, LW);
+  vec3 tS = uShadow / max(dot(uShadow, LW), 1e-3), tK = uKey / max(dot(uKey, LW), 1e-3);
+  c = mix(c, c * tS, uSplit.x * (1.0 - smoothstep(0.0, 0.45, l)));
+  c = mix(c, c * tK, uSplit.y * smoothstep(0.45, 1.0, l));
+  { float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), sat = (mx - mn) / max(mx, 1e-4);
+    if (sat > uSplit.z) c = mix(vec3(dot(c, LW)), c, mix(1.0, uSplit.z / sat, 0.7)); }
+  if (uEdge.y > 0.5 && uEdge.x > 0.0 && uDepthP.x > 0.5) {
+    vec2 e = uTexel;
+    float tl = linZ(vUv + vec2(-e.x, e.y)), t = linZ(vUv + vec2(0.0, e.y)), tr = linZ(vUv + e);
+    float ml = linZ(vUv - vec2(e.x, 0.0)), m = linZ(vUv), mr = linZ(vUv + vec2(e.x, 0.0));
+    float bl = linZ(vUv - e), b = linZ(vUv - vec2(0.0, e.y)), br = linZ(vUv + vec2(e.x, -e.y));
+    float gx = (tr + 2.0 * mr + br) - (tl + 2.0 * ml + bl), gy = (tl + 2.0 * t + tr) - (bl + 2.0 * b + br);
+    float edge = smoothstep(0.05, 0.16, length(vec2(gx, gy)) / max(m, 1.0)) * (1.0 - smoothstep(500.0, 2200.0, m));
+    c = mix(c, c * 0.35 + uShadow * 0.8, edge * uEdge.x);
+  }
+  float n = h12(gl_FragCoord.xy + uGrain.y * 61.7) + h12(gl_FragCoord.xy * 1.37 + uGrain.y * 17.3) - 1.0;   // triangular, -1..1
+  c *= 1.0 + n * uGrain.x * (1.0 - 0.5 * clamp(l, 0.0, 1.0));
+  vec3 s = pow(c, vec3(1.0 / 2.2)) + n / 255.0;
+  gl_FragColor = vec4(pow(max(s, 0.0), vec3(2.2)), src.a);
+}`,
+  });
+  pass.name = 'StylizedArtPass';
+  return pass;
+}

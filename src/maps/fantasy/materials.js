@@ -67,6 +67,9 @@ uniform vec4 uUltra; uniform vec4 uCaus; uniform vec3 uZenith; uniform vec3 uHor
 uniform vec4 uUltraD;   // surface detail: x scale /m, y bump depth (m), z..w dry roughness range
 uniform vec4 uUltraR;   // x roughness override (0 keep the material's, 1 use the dry range), y wet-band height (m), z fake SSS, w snow caps
 #endif
+#ifdef STYLIZED
+uniform vec3 uShadowTint; uniform vec4 uStyl;   // x rim strength, y shadow-tint strength
+#endif
 ${FOG_GLSL}
 ${NOISE_GLSL}
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
@@ -191,14 +194,21 @@ void main(){
   // ultra surface pass: crisp world-space micro grain (solid 3D noise: seamless on any face, no triplanar blend needed),
   // dry roughness broken up by world noise, and a dark glossy wet band at the waterline
   { vec3 q = vW * uUltraD.x;
-#if !defined(DETAIL) && !defined(LEAF) && !defined(FROND) && !defined(STRAND)
+#if !defined(DETAIL) && !defined(LEAF) && !defined(FROND) && !defined(STRAND) && !defined(STYLIZED)
     float h = vn3(q) * 0.5 + vn3(q * 2.71 + 1.3) * 0.3 + vn3(q * 7.93 + 4.1) * 0.2;
     N = bumpN(N, vW, h * uUltraD.y * (1.0 - smoothstep(25.0, 140.0, length(cameraPosition - vW))));   // fades before it can alias
     base *= 0.92 + 0.16 * h;
 #endif
     rough = clamp(mix(rough, mix(uUltraD.z, uUltraD.w, vn3(vW * 0.23 + 9.0)), uUltraR.x), 0.03, 1.0);
     float wet = (1.0 - smoothstep(0.0, uUltraR.y, vW.y - 0.25 * (vn2(vW.xz * 0.45) - 0.5) * uUltraR.y)) * step(0.01, uUltraR.y) * smoothstep(-2.0, -0.3, vW.y);   // below that the water itself shades it
+#ifdef STYLIZED
+    base *= mix(1.0, 0.7, wet);   // stylized: a darker waterline band only, never glossy
+#if !defined(METAL) && !defined(IRID) && !defined(ICE)
+    rough = max(rough, 0.85 + 0.15 * vn3(vW * 0.11)); spec *= 0.6;   // matte everything but crystal, glass and metal
+#endif
+#else
     base *= mix(1.0, 0.6, wet); rough = mix(rough, 0.22, wet); spec = mix(spec, max(spec, 0.45), wet);
+#endif
     ndv = clamp(dot(N, V), 0.0, 1.0); }
 #endif
   vec3 L = normalize(uSunDir);
@@ -214,7 +224,20 @@ void main(){
     float la = dot(amb, vec3(0.3333)), ls = max(dot(sk, vec3(0.3333)), 1e-3);
     amb = mix(amb, sk * (la / ls), 0.4); }
 #endif
+#ifdef STYLIZED
+  // painterly key light: N·L through a tight soft step (clean lit / shadow planes, not cel bands, not mud), and the
+  // shadow side tinted toward the map's shadow hue at the fill's brightness, so shadows stay coloured, never grey
+  float ndlS = dot(N, L);
+#if defined(LEAF) || defined(FROND) || defined(STRAND)
+  ndlS = max(ndlS, -ndlS * 0.8);
+#endif
+  float litS = smoothstep(-0.08, 0.22, ndlS);
+  float la = dot(amb, vec3(0.3333)), lt = max(dot(uShadowTint, vec3(0.3333)), 1e-3);
+  vec3 shadowAmb = mix(amb, uShadowTint * (la / lt) * 1.1, uStyl.y);
+  vec3 col = base * (shadowAmb + (uSunCol * 0.95 + amb * 0.12) * litS);
+#else
   vec3 col = base * (amb + uSunCol * (dif * 0.85 + 0.15 * smoothstep(-0.3, 0.6, dot(N, L))));
+#endif
   vec3 H = normalize(L + V);
   { float sp = mix(420.0, 14.0, rough);                                  // roughness sets the highlight's size, (sp + 8) / 56 keeps its energy
     col += uSunCol * spec * pow(max(dot(N, H), 0.0), sp) * (sp + 8.0) / 56.0;
@@ -326,6 +349,9 @@ void main(){
     col += uSunCol * base * k * uCaus.x * 1.6; }
 #endif
   col += uRim * pow(1.0 - ndv, uRimPow);
+#ifdef STYLIZED
+  col += uFogHor * pow(1.0 - ndv, 3.2) * uStyl.x * smoothstep(-0.2, 0.6, dot(N, L)) * 0.6;   // sky-tinted silhouette rim
+#endif
 #ifdef GLOW
   col = base * (0.35 + 0.65 * pow(1.0 - ndv, 1.2)) + emi;
   alpha *= 0.35 + 0.65 * pow(1.0 - ndv, 0.8);
@@ -376,7 +402,8 @@ void main(){
 export function fxMaterial(U, o = {}) {
   const c = (v, d) => new THREE.Color(v ?? d);
   const defines = {}; for (const f of o.features || []) defines[f] = ''; if (o.additive) defines.ADDITIVE = '';
-  if (o.ultraOn) defines.ULTRA = '';
+  if (o.ultraOn || U.stylized) defines.ULTRA = '';
+  if (U.stylized) defines.STYLIZED = '';   // stylized visual mode rides on the enhanced (ULTRA) shading path
   const X = o.ultra || {};   // per-material ultra look: { scale, bump, rough: [dry min, max], roughMix, wet, sss, snow }
   const ice = (o.features || []).includes('ICE');
   const m = new THREE.ShaderMaterial({
@@ -393,6 +420,7 @@ export function fxMaterial(U, o = {}) {
       uDetail: { value: new THREE.Vector4(...(o.detail || [0.5, 0, 0, 0.9167])) },   // DETAIL: scale /m, bump m, rough variation, rough (0.9167 = the old fixed highlight)
       uAlpha: { value: o.alpha ?? 1 }, uSpec: { value: o.spec ?? 0.15 }, uSway: { value: new THREE.Vector3(...(o.sway || [0, 1, 1])) },
       uUltra: U.uUltra, uCaus: U.uCaus, uHFog: U.uHFog, uZenith: U.uZenith, uHorizon: U.uHorizon,
+      uFogNear: U.uFogNear, uFogMid: U.uFogMid, uFogFar: U.uFogFar, uFogHor: U.uFogHor, uFogRange: U.uFogRange, uShadowTint: U.uShadowTint, uStyl: U.uStyl,
       uUltraD: { value: new THREE.Vector4(X.scale ?? 0.9, X.bump ?? 0.025, (X.rough || [0.78, 0.92])[0], (X.rough || [0.78, 0.92])[1]) },
       uUltraR: { value: new THREE.Vector4(X.roughMix ?? 0, X.wet ?? 1.5, X.sss ?? (ice ? 1 : 0), X.snow ?? (ice ? 1 : 0)) },
     },
@@ -459,6 +487,9 @@ uniform vec3 uBed;         // lit colour of the shallow bed / submerged geometry
 uniform sampler2D uDepthTex; uniform vec4 uDepthP;   // opaque-scene depth pre-pass: x on, y near, z far
 uniform vec2 uRes; uniform vec3 uCamFwd;
 #endif
+#ifdef STYLIZED
+uniform vec3 uWShallow; uniform vec3 uWMid; uniform vec3 uWDeep; uniform vec4 uStylW;   // 3 bands; x / y band depths (m), z ripple strength
+#endif
 ${FOG_GLSL}
 ${NOISE_GLSL}
 ${SKY_GLSL}
@@ -487,6 +518,16 @@ void main(){
       wd = max(-zs - dot(vW - cameraPosition, uCamFwd), 0.0);
     }
   }
+#ifdef STYLIZED
+  { // stylized: gentle, low-frequency ripples (two broad octaves), not realistic micro-chop
+    float dfm = 1.0 - smoothstep(40.0, 1600.0, vR), t = uTime, e = 0.15, h;
+    vec2 g = vec2(0.0);
+    vec2 q1 = xz * 0.14 + vec2(t * 0.12, t * 0.08), q2 = mat2(0.8, -0.6, 0.6, 0.8) * xz * 0.33 + vec2(-t * 0.18, t * 0.11);
+    h = vn2(q1); g += vec2(vn2(q1 + vec2(e, 0.0)) - h, vn2(q1 + vec2(0.0, e)) - h) * 0.7;
+    h = vn2(q2); g += vec2(vn2(q2 + vec2(e, 0.0)) - h, vn2(q2 + vec2(0.0, e)) - h) * 0.3;
+    N = normalize(N - vec3(g.x, 0.0, g.y) / e * 0.05 * uStylW.z * dfm);
+  }
+#else
   { // multi-octave micro-normals: three rotated, scrolling octaves at different scales and speeds
     float dfm = 1.0 - smoothstep(40.0, 2200.0, vR), e = 0.08, t = uTime, h;
     vec2 g = vec2(0.0);
@@ -498,6 +539,7 @@ void main(){
     h = vn2(q3); g += vec2(vn2(q3 + vec2(e, 0.0)) - h, vn2(q3 + vec2(0.0, e)) - h) * 0.15;
     N = normalize(N - vec3(g.x, 0.0, g.y) / e * 0.12 * uUltraW.x * dfm);
   }
+#endif
   if (uFx.w > 0.0) {   // ripple rings as surface relief (normal only), not painted light
     vec2 dv = xz - uRing.xy; float rd = length(dv) + 1e-3;
     float ph = rd / uRing.z * 6.2831 - uTime * uRing.w;
@@ -572,7 +614,16 @@ void main(){
     dap = mix(1.0, smoothstep(0.38, 0.62, fbm2g(q) + 0.25 * vn2(q * 4.0 + uTime * 0.3)), uFx2.z);
     col *= mix(0.5, 1.15, dap);
   }
-#ifdef ULTRA
+#if defined(STYLIZED)
+  { // stylized: a clean 3-band depth gradient (shallow / mid / deep) from the depth pre-pass; open water runs mid
+    // (looking down) to deep (grazing); thin Voronoi caustic lines in the shallow and mid bands only
+    vec3 open = mix(uWMid, uWDeep, smoothstep(0.25, 0.85, 1.0 - ndv));
+    float sh = 1.0 - smoothstep(uStylW.x * 0.6, uStylW.x, wd), md = 1.0 - smoothstep(uStylW.y * 0.7, uStylW.y, wd);
+    vec3 band = mix(mix(open, uWMid, md), uWShallow, sh);
+    if (uCaus.x > 0.0) band += uSunCol * uWShallow * causLayer(xz * uCaus.y * 1.4, uTime * uCaus.z) * uCaus.x * md * 0.7;
+    col = band * (0.78 + 0.22 * max(dot(N, L), 0.0)) * dap;
+  }
+#elif defined(ULTRA)
   { // Beer-Lambert: shallow water over submerged geometry shows the bed (with caustics), deep water keeps its body colour
     vec3 tr = clamp(exp(-wd * uAbsorb), 0.0, 1.0);
     vec3 bed = uBed * (0.55 + 0.45 * max(dot(N, L), 0.0)) * dap;
@@ -585,7 +636,14 @@ void main(){
   // foam on steep crests
   float foam = smoothstep(0.55, 1.0, crest * uFoamAmt) * (0.6 + 0.4 * vn2(xz * 1.3 + uTime));
   c = mix(c, uFoam, foam * 0.8);
-#ifdef ULTRA
+#if defined(STYLIZED)
+  { // stylized contact foam: a crisp, softly thresholded edge, broken by a scrolling Voronoi mask
+    float near = clamp(1.0 - wd / max(uUltraW.z, 0.05), 0.0, 1.0);
+    float vor = cell2(xz * 1.1 + vec2(uTime * 0.25, -uTime * 0.18)).x;
+    contact = smoothstep(0.47, 0.53, near + (0.5 - vor) * 0.55 - 0.05) * uUltraW.w;
+    c = mix(c, uFoam, contact);
+  }
+#elif defined(ULTRA)
   { // contact foam where the water meets anything solid (hulls, pillars, roots, ice): from the depth pre-pass
     float near = 1.0 - smoothstep(0.0, uUltraW.z, wd);
     float n = fbm2g(xz * 1.3 + vec2(uTime * 0.21, -uTime * 0.17)) * 0.65 + vn2(xz * 4.7 - uTime * 0.6) * 0.35;
@@ -722,7 +780,9 @@ export function waterMaterial(U, reflTex, ultra = false) {
   for (const k of ['uUltra', 'uCaus', 'uHFog']) u[k] = U[k];
   for (const k of ['uWaveT', 'uTime', 'uSunCol', 'uBoat', 'uBoatVel', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight',
     'uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDir', 'uSunDisc', 'uSun', 'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars', 'uSkyTime']) u[k] = U[k];
-  return new THREE.ShaderMaterial({ name: 'fantasy.water', uniforms: u, defines: ultra ? { ULTRA: '' } : {}, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: true });
+  if (U.stylized) for (const k of ['uWShallow', 'uWMid', 'uWDeep', 'uStylW', 'uFogNear', 'uFogMid', 'uFogFar', 'uFogHor', 'uFogRange']) u[k] = U[k];
+  const defines = ultra || U.stylized ? { ULTRA: '' } : {}; if (U.stylized) defines.STYLIZED = '';
+  return new THREE.ShaderMaterial({ name: 'fantasy.water', uniforms: u, defines, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: true });
 }
 
 // ultra: fills the water's ultra uniforms from ultraOf(def).water (bed colour defaults to a lit version of the shallows)
@@ -766,6 +826,11 @@ export function polarGrid(rMin = 0.6, rMax = 30000, rings = 150, segs = 192) {
   return g;
 }
 
+// stylized mode: the fog ramp uniforms and the STYLIZED define for the unlit effect shaders, so they sit in the same fog
+const STYLE_FOG = ['uFogNear', 'uFogMid', 'uFogFar', 'uFogHor', 'uFogRange'];
+function styleFog(U) { const o = {}; if (U.stylized) for (const k of STYLE_FOG) o[k] = U[k]; return o; }
+function styleDefs(U, d) { if (U.stylized) d.STYLIZED = ''; return d; }
+
 // ---------------------------------------------------------------------------------------------------------------
 // wind particles (Points): shapes 0 dot, 1 spark (flicker), 2 flake, 3 petal, 4 streak
 const PT_VS = /* glsl */`
@@ -806,8 +871,8 @@ export function particleMaterial(U, P = {}) {
     name: 'fantasy.particles',
     uniforms: { uSize: { value: P.size ?? 1 }, uTime: U.uTime, uPixel: { value: 600 }, uColA: { value: new THREE.Color(P.color ?? 0xffffff) }, uColB: { value: new THREE.Color(P.color2 ?? P.color ?? 0xffffff) },
       uShape: { value: ({ dot: 0, spark: 1, flake: 2, petal: 3, streak: 4 })[P.shape || 'dot'] ?? 0 }, uBright: { value: P.brightness ?? 1 },
-      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir },
-    defines: P.additive === false ? {} : { ADDITIVE: '' },
+      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir, ...styleFog(U) },
+    defines: styleDefs(U, P.additive === false ? {} : { ADDITIVE: '' }),
     vertexShader: PT_VS, fragmentShader: PT_FS, transparent: true, depthWrite: false,
     blending: P.additive === false ? THREE.NormalBlending : THREE.AdditiveBlending,
   });
@@ -853,8 +918,8 @@ export function trailMaterial(U, T = {}) {
   return new THREE.ShaderMaterial({
     name: 'fantasy.trail',
     uniforms: { uColA: { value: new THREE.Color(T.color ?? 0xffffff) }, uColB: { value: new THREE.Color(T.color2 ?? T.color ?? 0xffffff) }, uMode: { value: mode }, uTime: U.uTime, uBright: { value: T.brightness ?? 1 },
-      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir },
-    defines: mode === 0 ? {} : { ADDITIVE: '' },
+      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir, ...styleFog(U) },
+    defines: styleDefs(U, mode === 0 ? {} : { ADDITIVE: '' }),
     vertexShader: TR_VS, fragmentShader: TR_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: mode === 0 ? THREE.NormalBlending : THREE.AdditiveBlending,
   });
@@ -903,8 +968,8 @@ export function hullFoamMaterial(U, o = {}) {
   return new THREE.ShaderMaterial({
     name: 'fantasy.hullFoam',
     uniforms: { uCol: { value: new THREE.Color(o.color ?? 0xf2f6f4) }, uTime: U.uTime, uMode: { value: mode }, uSeed: { value: o.seed ?? 0 }, uGain: { value: o.gain ?? 1 },
-      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir },
-    defines: mode === 1 ? { ADDITIVE: '' } : {},
+      uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uSunDir: U.uSunDir, ...styleFog(U) },
+    defines: styleDefs(U, mode === 1 ? { ADDITIVE: '' } : {}),
     vertexShader: HF_VS, fragmentShader: HF_FS, transparent: true, depthWrite: false, side: THREE.DoubleSide,
     blending: mode === 1 ? THREE.AdditiveBlending : THREE.NormalBlending,
   });

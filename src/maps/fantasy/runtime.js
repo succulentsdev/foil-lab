@@ -7,7 +7,7 @@
 // prepass(camera) before drawing, windBegin(sim, dt) round sim.advance, and distanceToShore(x, z) for the shore keeper.
 import * as THREE from 'three';
 import { fantasyEntry, FANTASY_IDS } from './index.js';
-import { createSharedUniforms, applyAtmosphere, createKit, wrapD, clamp, ultraOf, applyUltra } from './core.js';
+import { createSharedUniforms, applyAtmosphere, createKit, wrapD, clamp, ultraOf, applyUltra, stylizedOf, applyStylized } from './core.js';
 import { fxMaterial, skyMaterial, waterMaterial, applyWater, applyWaterUltra, polarGrid, particleMaterial, trailMaterial } from './materials.js';
 
 const KT = 0.514444;
@@ -18,8 +18,11 @@ export function createFantasyHost(o) {
   const { renderer, scene, env, waves, boat, FAR_LAYER = 1 } = o;
   const quality = o.quality || 'high';
   const ultra = quality === 'ultra';   // desktop ultra tier (ultra.js, loaded on demand)
+  const stylized = o.style === 'stylized' && quality !== 'low';   // stylized visual mode (stylized.js; never on mobile)
+  const enhanced = ultra || stylized;   // both use ultra.js: depth pre-pass, sky lighting, hull foam
   const doc = o.document || (typeof document !== 'undefined' ? document : null);
   const U = createSharedUniforms();
+  if (stylized) U.stylized = true;   // material builders add the STYLIZED (and enhanced ULTRA) shader path
   const root = new THREE.Group(); root.name = 'fantasy.root'; root.visible = false;
   scene.add(root);
 
@@ -78,9 +81,11 @@ export function createFantasyHost(o) {
   const _v = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Vector4(), _rot = new THREE.Matrix4(), _plane = new THREE.Plane(), _clip = new THREE.Vector4();
 
   // ---- ultra tier (null on high / mobile) ----
-  let ux = null, X = null, pdef = null;
-  const uxReady = ultra ? import('./ultra.js').then((m) => { ux = m.createUltra({ renderer, scene, root, boat, U, waterMat, FAR_LAYER, skyGeo }); return ux; })
-    .catch((e) => { console.warn('[fantasy] ultra tier unavailable', e); return null; }) : Promise.resolve(null);
+  let ux = null, X = null, pdef = null, sty = null, SX = null;
+  const uxReady = enhanced ? import('./ultra.js').then((m) => { ux = m.createUltra({ renderer, scene, root, boat, U, waterMat, FAR_LAYER, skyGeo }); return ux; })
+    .then((u) => (stylized ? Promise.all([import('./stylized.js'), import('../../../post.js')]).then(([m, pm]) => {
+      sty = m.createStylized({ renderer, U, ux: u, root, waterMat, FAR_LAYER, createArtPass: pm.createArtPass }); return u; }) : u))
+    .catch((e) => { console.warn('[fantasy] ultra / stylized unavailable', e); return null; }) : Promise.resolve(null);
 
   // ---- state ----
   let def = null, entry = null, kit = null, tile = null, built = null, time = 0, loading = 0;
@@ -108,7 +113,7 @@ export function createFantasyHost(o) {
     if (entry && entry.id === id && def) return true;
     const ticket = ++loading;
     const mod = await e.load();
-    if (ultra) await uxReady;
+    if (enhanced) await uxReady;
     if (ticket !== loading) return false;    // a newer pick won
     const d = mod && (mod.default || mod.map);
     if (!d || typeof d.buildScene !== 'function') throw new Error(`fantasy map ${id}: no MapDefinition`);
@@ -122,11 +127,12 @@ export function createFantasyHost(o) {
     const UW = ultra && d.ultra && d.ultra.waterUniforms, W0 = d.waterUniforms || {};
     applyWater(waterMat, UW ? { ...W0, ...UW, glow: { ...(W0.glow || {}), ...(UW.glow || {}) } } : W0);
     trailMat.dispose(); trailMat = trailMaterial(U, d.trail || {}); trail.material = trailMat; trailPts.length = 0; trailGeo.setDrawRange(0, 0);
-    X = ultra ? ultraOf(d) : null;
+    X = enhanced ? ultraOf(d) : null; SX = stylized ? stylizedOf(d) : null;
     pdef = X && d.ultra && d.ultra.particlesDef ? { ...(d.particles || {}), ...d.ultra.particlesDef } : (d.particles || {});
     ptMat.dispose(); ptMat = particleMaterial(U, pdef); points.material = ptMat;
-    ptCount = Math.min(PT_MAX, Math.round((pdef.count || 900) * (quality === 'low' ? 0.5 : X ? X.particles : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
+    ptCount = Math.min(PT_MAX, Math.round((pdef.count || 900) * (quality === 'low' ? 0.5 : ultra ? X.particles : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
     if (X) { applyUltra(U, X); applyWaterUltra(waterMat, X, d.waterUniforms || {}); }
+    if (SX) { applyStylized(U, SX); waterMat.uniforms.uUltraW.value.z = SX.water.foamWidth; }
     built = d.buildScene(tile, kit) || {};
     tile.traverse((ob) => { ob.layers.enable(FAR_LAYER); if (ob.isMesh || ob.isPoints) { ob.castShadow = false; ob.receiveShadow = false; } });
     for (const ob of [water, trail, points]) ob.layers.enable(FAR_LAYER);
@@ -134,6 +140,7 @@ export function createFantasyHost(o) {
     fog.color.set((A.fog && A.fog.color) ?? (A.sky && A.sky.horizon) ?? 0x888888); fog.density = (A.fog && A.fog.density) ?? 0.0006;
     if (!root.visible) enterWorld();
     if (ux && X) ux.setMap(d, X);
+    if (sty && SX) sty.setPalette(d, SX);
     if (waves && typeof waves.setAmpScale === 'function') waves.setAmpScale((d.waterUniforms && d.waterUniforms.waveHeight) ?? 1);
     wind.init = false;
     if (hud) hud.hidden = false;
@@ -172,6 +179,7 @@ export function createFantasyHost(o) {
     if (saved.planar && typeof env.setPlanar === 'function') env.setPlanar(true);
     if (saved.passes) for (const [p, en] of saved.passes) p.enabled = en;
     if (saved.post && saved.post.godrays && saved.godraysOn != null) saved.post.setGodraysEnabled(saved.godraysOn);
+    if (sty) sty.clear();   // before ux: each gives back what it found (bloom), so the order unwinds them
     if (ux) ux.clear();
     if (waves && typeof waves.setAmpScale === 'function') waves.setAmpScale(typeof o.getWaterAmp === 'function' ? o.getWaterAmp() : 1);
     if (hud) hud.hidden = true;
@@ -260,6 +268,7 @@ export function createFantasyHost(o) {
       }
     }
     if (ux && X) ux.update(S, camera, dt, { post, env, time, waterHeightAt: env.waterHeightAt });   // after the lights: IBL, bloom, exposure, boat, hull froth
+    if (sty && SX) sty.update(S, camera, dt, { post, time, waterHeightAt: env.waterHeightAt });   // stylized: art pass, bloom, tuned values, bow spray
     if (hud) {
       const s = wind;
       hud.textContent = `${def.name} · wind ×${s.mult.toFixed(2)} · shift ${s.shiftDeg >= 0 ? '+' : ''}${(s.shiftDeg || 0).toFixed(0)}°${s.turb > 0.25 ? ' · gusty' : ''}${s.up > 0.5 ? ' · updraft' : ''}${s.drag > 0.2 ? ' · slush' : ''}`;
@@ -416,6 +425,7 @@ export function createFantasyHost(o) {
     scene.remove(root);
     for (const x of [skyGeo, skyMat, waterGeo, waterMat, trailGeo, trailMat, ptGeo, ptMat]) x.dispose();
     if (reflRT) reflRT.dispose();
+    if (sty) sty.dispose();
     if (ux) ux.dispose();
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
   }
@@ -425,6 +435,6 @@ export function createFantasyHost(o) {
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     get active() { return !!(root.visible && def); }, get id() { return entry ? entry.id : null; }, get map() { return def; },
     get wind() { return wind; }, get counts() { return kit ? kit.counts : null; }, get sunDir() { return U.uSunDir.value; },
-    root, uniforms: U, get ultra() { return ux; },
+    root, uniforms: U, get ultra() { return ux; }, get stylized() { return sty; },
   };
 }

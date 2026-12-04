@@ -132,6 +132,26 @@ vec3 skyColor(vec3 d, float detail){
 // z sun in-scatter power, w amount (0 off).
 export const FOG_GLSL = /* glsl */`
 uniform vec3 uFogCol; uniform vec3 uFogSun; uniform float uFogDen; uniform float uFogHeight;
+#ifdef STYLIZED
+// stylized (Firewatch) fog: a 4-stop colour ramp over normalised view distance (near → mid → far → horizon at
+// 0 / 0.35 / 0.7 / 1), thinning with height so the mist hugs the water and silhouettes stack in bands, plus a warm
+// in-scatter toward the sun. uFogRange: x start (m), y end (m), z height falloff (/m), w amount.
+uniform vec3 uFogNear; uniform vec3 uFogMid; uniform vec3 uFogFar; uniform vec3 uFogHor; uniform vec4 uFogRange;
+float fogT(vec3 w, vec3 cam){ return clamp((length(w - cam) - uFogRange.x) / max(uFogRange.y - uFogRange.x, 1.0), 0.0, 1.0); }
+float fogFactor(vec3 w, vec3 cam){
+  float t = fogT(w, cam), hf = exp(-max(w.y, 0.0) * uFogRange.z);
+  float a = smoothstep(0.0, 1.0, t) * mix(0.3, 1.0, hf);
+  a = max(a, smoothstep(0.82, 1.0, t));   // the horizon always melts into the sky
+  return clamp(a * uFogRange.w, 0.0, 1.0);
+}
+vec3 fogTint(vec3 w, vec3 cam, vec3 sunDir){
+  float t = fogT(w, cam);
+  vec3 c = t < 0.35 ? mix(uFogNear, uFogMid, smoothstep(0.0, 0.35, t))
+         : t < 0.7 ? mix(uFogMid, uFogFar, smoothstep(0.35, 0.7, t)) : mix(uFogFar, uFogHor, smoothstep(0.7, 1.0, t));
+  vec3 v = normalize(w - cam + vec3(0.0, 1e-4, 0.0));
+  return c + uFogSun * pow(max(dot(v, sunDir), 0.0), 5.0) * 0.8;
+}
+#else
 #ifdef ULTRA
 uniform vec4 uHFog;
 float heightFog(vec3 w, vec3 cam){
@@ -159,6 +179,7 @@ vec3 fogTint(vec3 w, vec3 cam, vec3 sunDir){
   return uFogCol + uFogSun * pow(max(dot(v, sunDir), 0.0), 8.0);
 #endif
 }
+#endif
 vec3 applyFog(vec3 c, vec3 w, vec3 cam, vec3 sunDir){ return mix(c, fogTint(w, cam, sunDir), fogFactor(w, cam)); }
 `;
 
@@ -181,6 +202,10 @@ export function createSharedUniforms() {
     // ultra tier (see ULTRA_DEFAULTS / applyUltra): height mist, seabed caustics, emissive HDR overdrive
     uHFog: { value: new THREE.Vector4(0.0009, 0.04, 6, 0) }, uCaus: { value: new THREE.Vector4(0, 0.16, 0.6, 0.12) },   // caustics: amount, scale /m, speed, depth falloff /m
     uUltra: { value: new THREE.Vector4(0.7, 0, 0, 0) },   // x HDR emissive boost (lifts true emitters past the bloom threshold)
+    // stylized visual mode (see STYLIZED_DEFAULTS / applyStylized)
+    uFogNear: c3(), uFogMid: c3(), uFogFar: c3(), uFogHor: c3(), uFogRange: { value: new THREE.Vector4(30, 6000, 0.012, 1) },
+    uShadowTint: c3(0x1c1438), uStyl: { value: new THREE.Vector4(0.35, 0.65, 0, 0) },   // x rim strength, y shadow-tint strength
+    uWShallow: c3(), uWMid: c3(), uWDeep: c3(), uStylW: { value: new THREE.Vector4(1.2, 6, 1, 0) },   // water: x shallow band (m), y mid band (m), z ripple strength
   };
 }
 
@@ -225,6 +250,34 @@ export function applyUltra(U, X) {
   U.uHFog.value.set(X.fog.density, X.fog.falloff, X.fog.sunPower, X.fog.amount);
   U.uCaus.value.set(X.caustics.amount, X.caustics.scale, X.caustics.speed, X.caustics.falloff);
   U.uUltra.value.x = X.hdr;
+}
+
+// stylized visual mode (Firewatch + Risk of Rain 2): per-map palette in a map's optional `stylized` block.
+// fogNear / fogFar / water.mid default from the others when a map leaves them out.
+export const STYLIZED_DEFAULTS = Object.freeze({
+  shadow: 0x1c1438, fogMid: 0x6b3fa0, fogHorizon: 0xd9b8ff, fogNear: null, fogFar: null, key: null,
+  fogStart: 40, fogEnd: 5200, fogHeightFalloff: 0.012, fogAmount: 1, skyHorizonMix: 0.5,
+  rim: 0.35, shadowStrength: 0.65, exposure: 1.04, bloom: { threshold: 1.05, strength: 0.42, radius: 0.55 },
+  grain: 0.025, split: 0.35, edge: 0.12, edgeOn: true,
+  water: { shallow: null, mid: null, deep: null, bands: [1.2, 6], foamWidth: 1.3, ripple: 1 },
+});
+export function stylizedOf(def) {
+  const u = (def && def.stylized) || {}, D = STYLIZED_DEFAULTS, W = (def && def.waterUniforms) || {}, A = (def && def.atmosphere) || {};
+  const S = { ...D, ...u, bloom: { ...D.bloom, ...(u.bloom || {}) }, water: { ...D.water, ...(u.water || {}) } };
+  const c = (x) => new THREE.Color(x), lerpC = (a, b, t) => c(a).lerp(c(b), t);
+  S.fogNear = S.fogNear ?? lerpC(S.shadow, S.fogMid, 0.55); S.fogFar = S.fogFar ?? lerpC(S.fogMid, S.fogHorizon, 0.55);
+  S.key = S.key ?? (A.sun && A.sun.color) ?? 0xfff0dc;
+  S.water.shallow = S.water.shallow ?? W.shallow ?? 0x2a6a70; S.water.deep = S.water.deep ?? W.deep ?? 0x0a2030;
+  S.water.mid = S.water.mid ?? lerpC(S.water.shallow, S.water.deep, 0.5);
+  return S;
+}
+export function applyStylized(U, S) {
+  U.uFogNear.value.set(S.fogNear); U.uFogMid.value.set(S.fogMid); U.uFogFar.value.set(S.fogFar); U.uFogHor.value.set(S.fogHorizon);
+  U.uFogRange.value.set(S.fogStart, S.fogEnd, S.fogHeightFalloff, S.fogAmount);
+  U.uShadowTint.value.set(S.shadow); U.uStyl.value.set(S.rim, S.shadowStrength, 0, 0);
+  U.uWShallow.value.set(S.water.shallow); U.uWMid.value.set(S.water.mid); U.uWDeep.value.set(S.water.deep);
+  U.uStylW.value.set(S.water.bands[0], S.water.bands[1], S.water.ripple, 0);
+  if (S.skyHorizonMix > 0) U.uHorizon.value.lerp(new THREE.Color(S.fogHorizon), S.skyHorizonMix);   // the sky's horizon meets the fog
 }
 
 // ---------------------------------------------------------------------------------------------------------------

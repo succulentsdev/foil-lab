@@ -222,5 +222,8 @@ export function createUltra({ renderer, scene, root, boat, U, waterMat, FAR_LAYE
     depthRT.dispose(); depthTex.dispose(); envSkyMat.dispose(); pmrem.dispose();
   }
 
-  return { setMap, update, prepass, clear, dispose, tune, get envTexture() { return envRT ? envRT.texture : null; }, depthTexture: depthTex };
+  return { setMap, update, prepass, clear, dispose, tune, bake: bakeEnv,
+    get depthSize() { return { w: depthRT.width, h: depthRT.height }; },
+    get hulls() { return ribbons.map((r) => ({ hull: r.hull, center: r.center })); },
+    get envTexture() { return envRT ? envRT.texture : null; }, depthTexture: depthTex };
 }
