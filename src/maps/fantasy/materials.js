@@ -398,7 +398,7 @@ void main(){
   }
   if (uFx2.y > 0.0) {   // wind lanes (glowing boost corridors)
     vec2 dir = vec2(cos(uLanes.x), sin(uLanes.x)); vec2 per = vec2(-dir.y, dir.x);
-    float u = dot(xz, per) / uLanes.y + 0.12 * sin(dot(xz, dir) * 0.004);
+    float u = dot(xz, per) / uLanes.y + 0.12 * sin(dot(xz, dir) * 6.2831853 / (uLanes.y * 15.0));   // wiggle repeats every 15 lane spacings (= the map tile)
     float lane = 1.0 - smoothstep(0.0, uLanes.z, abs(fract(u) - 0.5));
     float flow = 0.6 + 0.4 * sin(dot(xz, dir) * 0.08 - uTime * uLanes.w);
     glow += mix(uGlowA, uGlowB, flow) * lane * flow * uFx2.y * (0.5 + 0.5 * vn2(xz * 0.5 + uTime));
@@ -427,8 +427,10 @@ void main(){
   if (uFx2.x > 0.0) {   // cloud sea: soft lit billows instead of water
     vec2 q = xz * 0.012 + vec2(uTime * 0.01, 0.0);
     float n = fbm2g(q), n2 = fbm2g(q * 3.1 + n);
-    float lit = clamp(0.45 + 0.8 * (n - fbm2g(q - L.xz * 0.05)) + 0.4 * max(dot(N, L), 0.0), 0.0, 1.0);
-    vec3 cl = mix(uDeep, uShallow, lit) + uFoam * pow(n2, 3.0) * 0.6;
+    float lit = clamp(0.45 + 1.6 * (n - fbm2g(q - L.xz * 0.06)) + 0.4 * max(dot(N, L), 0.0), 0.0, 1.0);
+    float puff = smoothstep(0.3, 0.72, n2 * 0.6 + n * 0.6);   // cauliflower tops, shaded valleys between them
+    vec3 cl = mix(uDeep, uShallow, lit * (0.55 + 0.45 * puff)) + uFoam * pow(n2, 3.0) * 0.6;
+    cl *= 0.78 + 0.3 * puff;
     cl += uSunCol * 0.25 * pow(max(dot(V, -L) * 0.5 + 0.5, 0.0), 6.0);
     c = mix(c, cl, uFx2.x);
   }

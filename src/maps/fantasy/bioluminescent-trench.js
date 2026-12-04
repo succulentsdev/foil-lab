@@ -49,8 +49,17 @@ const clearOfBones = (x, z, pad) => BONES.every((b) => dist(x, z, b.x, b.z) > b.
 // lone sea stacks beyond the walls (mid layer)
 const STACKS = place([], 46, 120, (x, z) => Math.abs(off(x, z)) > W0 + 190 && COLS.every((c) => dist(x, z, c.x, c.z) > c.r + 50),
   (x, z) => ({ x, z, r: L.range(10, 20), h: L.range(45, 115), seed: 1 + Math.floor(L() * 1e6), lean: L.range(-0.08, 0.08) }));
+// near layer: obsidian sea stacks standing in the channel itself, to weave between (veins glow at their waterline)
+const CHSTACKS = place([], 12, 150, (x, z) => { const o = Math.abs(off(x, z)); return o > 38 && o < W0 - 18 && clearOfBones(x, z, 35) && dist(x, z, SPAWN.x, SPAWN.z) > 110; },
+  (x, z) => ({ x, z, r: L.range(7, 12), h: L.range(32, 68), seed: 1 + Math.floor(L() * 1e6), lean: L.range(-0.1, 0.1) }));
+// submerged trench ridges: long spines of rock just under the surface along the channel, their veins glowing up through the water
+const RIDGES = [];
+for (let i = 0; i < 10; i++) { const x = -T / 2 + (i + 0.5) * T / 10 + L.range(-60, 60); RIDGES.push({ x, z: zc(x) + L.range(-60, 60), ry: -Math.atan(zcd(x)) + L.range(-0.3, 0.3), len: L.range(90, 170), seed: 1 + Math.floor(L() * 1e6) }); }
+// lane boost: glowing corridors on the water every 160 m across the trench (the same pattern the water shader draws)
+const LANE_S = 160, LANE_W = 0.07;
+const laneAt = (x, z) => { const u = z / LANE_S + 0.12 * Math.sin(x * TAU / (LANE_S * 15)); return 1 - Math.min(1, Math.max(0, Math.abs(u - Math.floor(u) - 0.5) / LANE_W)); };
 // kelp groves: along the channel edges under the walls, and round the stacks
-const GROVES = place([], 70, 60, (x, z) => { const o = Math.abs(off(x, z)); return ((o > W0 - 35 && o < W0 + 40) || o > W0 + 170) && clearOfBones(x, z, 30) && COLS.every((c) => dist(x, z, c.x, c.z) > c.r + 14) && STACKS.every((s) => dist(x, z, s.x, s.z) > s.r + 10) && dist(x, z, SPAWN.x, SPAWN.z) > 90; },
+const GROVES = place([], 70, 60, (x, z) => { const o = Math.abs(off(x, z)); return ((o > W0 - 35 && o < W0 + 40) || o > W0 + 170) && clearOfBones(x, z, 30) && COLS.every((c) => dist(x, z, c.x, c.z) > c.r + 14) && STACKS.every((s) => dist(x, z, s.x, s.z) > s.r + 10) && CHSTACKS.every((s) => dist(x, z, s.x, s.z) > s.r + 8) && dist(x, z, SPAWN.x, SPAWN.z) > 90; },
   (x, z) => ({ x, z, n: 3 + Math.floor(L() * 5) }));
 
 // ---- geometry ----
@@ -59,7 +68,7 @@ function wallGeometry(w, hi) {
   const r = rng(w.seed), parts = [];
   for (const c of w.cols) {
     const g = jaggedColumn({ height: c.h + 6, radius: c.r, top: r.range(0.18, 0.4), sides: hi ? 14 : 9, rings: hi ? 26 : 14, jag: 0.12, seed: 1 + Math.floor(r() * 1e5), lean: Math.abs(c.lean) * 0.5 });
-    g.applyMatrix4(M4(wrapD(c.x - w.cx, T), -6, wrapD(c.z - w.cz, T), 0, -w.side * Math.PI / 2 + r.range(-0.4, 0.4), 0));   // leaning away from the channel parts.push(g);
+    g.applyMatrix4(M4(wrapD(c.x - w.cx, T), -6, wrapD(c.z - w.cz, T), 0, -w.side * Math.PI / 2 + r.range(-0.4, 0.4), 0)); parts.push(g);   // leaning away from the channel
     if (r() < 0.35) {   // a lower shoulder at the foot
       const s = jaggedColumn({ height: c.h * r.range(0.2, 0.45), radius: c.r * r.range(0.7, 1.1), top: 0.5, sides: hi ? 11 : 8, rings: hi ? 10 : 6, jag: 0.16, seed: 1 + Math.floor(r() * 1e5) });
       s.applyMatrix4(M4(wrapD(c.x - w.cx, T) + r.range(-8, 8), -4, wrapD(c.z - w.cz, T) - w.side * c.r * 0.9, 0, r() * TAU, 0)); parts.push(s);
@@ -178,7 +187,8 @@ export default {
     deep: 0x010409, shallow: 0x02121a, foam: 0x8affee,
     reflectivity: 0.8, fresnelPower: 5, r0: 0.04, clarity: 0.15, chop: 0.25, mirror: 0.55, specPower: 900,
     waveHeight: 0.6, foamAmount: 0.15,
-    glow: { a: 0x00ffd0, b: 0x2a7aff, c: 0xff3ad0, bio: 1.0 },
+    glow: { a: 0x00ffd0, b: 0x2a7aff, c: 0xff3ad0, bio: 1.0, lanes: 0.55 },
+    lanes: { dir: 0, spacing: LANE_S, width: LANE_W, speed: 1.4 },   // boost corridors (windField adds the speed)
   },
   particles: { count: 900, color: 0x40ffd0, color2: 0xff60e0, size: 0.16, shape: 'dot', box: [90, 12, 90], y: [0.2, 14], rise: 0.04, brightness: 1.0, additive: true },
   trail: { mode: 'glow', color: 0x40ffe0, color2: 0xff40e0, width: 1.3, life: 18, brightness: 1.2 },
@@ -188,7 +198,7 @@ export default {
     const o = Math.abs(off(x, z));
     const dir = -Math.PI / 2 + 0.28 * Math.sin(K1 * x * 2 + 0.03 * t) + 0.12 * Math.sin(t * TAU / 70);
     const lee = Math.max(0, Math.min(1, (o - W0 - 40) / 80));
-    const speed = 1.08 - 0.22 * lee + 0.08 * Math.sin(K1 * 3 * x - 0.05 * t);
+    const speed = 1.08 - 0.22 * lee + 0.08 * Math.sin(K1 * 3 * x - 0.05 * t) + 0.3 * laneAt(x, z) * (1 - lee);   // a glowing lane is a boost corridor
     return { speed, direction: dir + lee * 0.25 * Math.sin(t * 0.3 + x * 0.01), turbulence: 0.04 + 0.12 * lee, updraft: 0, drag: 0 };
   },
 
@@ -197,6 +207,7 @@ export default {
     let d = Infinity;
     for (const c of COLS) d = Math.min(d, dist(x, z, c.x, c.z) - c.r * 1.05);
     for (const s of STACKS) d = Math.min(d, dist(x, z, s.x, s.z) - s.r * 1.1);
+    for (const s of CHSTACKS) d = Math.min(d, dist(x, z, s.x, s.z) - s.r * 1.1);
     for (const b of BONES) {
       const dx = wrapD(x - b.x, T), dz = wrapD(z - b.z, T), c = Math.cos(b.ry), s = Math.sin(b.ry);
       const lx = dx * c - dz * s, lz = dx * s + dz * c, half = b.w * 0.5 + 6;   // the feet run in two lines along the sides
@@ -222,6 +233,15 @@ export default {
     // mid layer: the trench walls and the lone stacks
     for (const w of WALLS) { const m = kit.mesh(wallGeometry(w, hi), rockMat, 'trench.wall'); m.position.set(w.cx, 0, w.cz); group.add(m); }
     for (const s of STACKS) { const m = kit.mesh(stackGeometry(s, hi), rockMat, 'trench.stack'); m.position.set(s.x, -4, s.z); m.rotation.y = r() * TAU; group.add(m); }
+    for (const s of CHSTACKS) { const m = kit.mesh(stackGeometry(s, hi), rockMat, 'trench.stack.near'); m.position.set(s.x, -4, s.z); m.rotation.y = r() * TAU; group.add(m); }
+    for (const g of RIDGES) {   // submerged ridges: tops 2-5 m under the surface
+      const q = rng(g.seed), parts = [];
+      for (let k = 0, n = Math.round(g.len / 14); k < n; k++) {
+        const u = k / (n - 1), c = jaggedColumn({ height: q.range(14, 22) * (0.5 + 0.5 * Math.sin(Math.PI * u)), radius: q.range(6, 10), top: 0.35, sides: hi ? 10 : 7, rings: hi ? 8 : 5, jag: 0.18, seed: 1 + Math.floor(q() * 1e5) });
+        c.applyMatrix4(M4((u - 0.5) * g.len, -24, q.range(-5, 5), q.range(-0.2, 0.2), q() * TAU, q.range(-0.2, 0.2))); parts.push(c);
+      }
+      const m = kit.mesh(mergeFree(parts), rockMat, 'trench.ridge.submerged'); m.position.set(g.x, 0, g.z); m.rotation.y = g.ry; group.add(m);
+    }
     // near layer: leviathan ribcages
     for (const b of BONES) { const m = kit.mesh(ribcageGeometry(b, hi), boneMat, 'trench.ribcage'); m.position.set(b.x, -3, b.z); m.rotation.y = b.ry; group.add(m); }
 
@@ -241,7 +261,7 @@ export default {
     const anemones = [0, 1].map((v) => anemoneGeometry(5 + v * 11, hi));
     const AN = [];
     for (const c of COLS) if (r() < 0.55) for (let k = 0; k < 3; k++) { const a = r() * TAU, d = c.r * r.range(0.95, 1.25); AN.push([c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, r.range(1.5, 4)]); }
-    for (const s of STACKS) for (let k = 0; k < 6; k++) { const a = r() * TAU, d = s.r * r.range(0.95, 1.3); AN.push([s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, r.range(1.5, 4.5)]); }
+    for (const s of [...STACKS, ...CHSTACKS]) for (let k = 0; k < 6; k++) { const a = r() * TAU, d = s.r * r.range(0.95, 1.3); AN.push([s.x + Math.cos(a) * d, s.z + Math.sin(a) * d, r.range(1.5, 4.5)]); }
     for (const b of BONES) for (let k = 0; k < 40; k++) {
       const lx = r.range(-0.42, 0.45) * b.len, lz = r.sign() * (b.w * 0.5 + r.range(2, 9)), c = Math.cos(b.ry), s = Math.sin(b.ry);
       AN.push([b.x + lx * c + lz * s, b.z - lx * s + lz * c, r.range(1.2, 3.5)]);
@@ -286,6 +306,13 @@ export default {
         for (let i = 0; i < 40; i++) {
           const a = q() * TAU, hh = hMax * q.range(1.05, 1.8), c = jaggedColumn({ height: hh, radius: hh * q.range(0.06, 0.1), top: q.range(0.1, 0.3), sides: 9, rings: 16, jag: 0.14, seed: 3 + i });
           c.applyMatrix4(M4(Math.cos(a) * R * q.range(1.0, 1.08), -15, Math.sin(a) * R * q.range(1.0, 1.08), q.range(-0.08, 0.08), q() * TAU, q.range(-0.08, 0.08))); out.push(c);
+        }
+        if (R > 2000) for (let i = 0; i < 6; i++) {   // a few colossal broken pinnacles break the rim's even line
+          const a = (i / 6) * TAU + q.range(-0.3, 0.3), hh = q.range(700, 1050), rr = hh * q.range(0.1, 0.15);
+          const c = jaggedColumn({ height: hh, radius: rr, top: q.range(0.25, 0.5), sides: 12, rings: 22, jag: 0.16, seed: 40 + i, lean: q.range(-0.1, 0.1) });
+          c.applyMatrix4(M4(Math.cos(a) * R * 1.12, -20, Math.sin(a) * R * 1.12, 0, q() * TAU, 0)); out.push(c);
+          const t = jaggedColumn({ height: hh * q.range(0.45, 0.7), radius: rr * 0.7, top: 0.2, sides: 10, rings: 16, jag: 0.16, seed: 60 + i });
+          t.applyMatrix4(M4(Math.cos(a + 0.03) * R * 1.13, -20, Math.sin(a + 0.03) * R * 1.13, 0.08, q() * TAU, 0)); out.push(t);
         }
         return out;
       } });

@@ -144,7 +144,7 @@ export default {
 
   buildScene(group, kit) {
     const r = rng(46), hi = kit.hi;
-    const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'DETAIL', 'WET'], color: 0xb0502a, color2: 0x6a3a7a, params: [0.3, 0.7, 0, 0], params2: [0, 1, 1.6, 0], detail: [0.12, 0.2, 0.45, 0.6], rim: 0x8a4a3a, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
+    const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'DETAIL', 'WET'], color: 0x9a4624, color2: 0x5a3070, params: [0.3, 0.4, 0, 0], params2: [0, 1, 1.6, 0], detail: [0.12, 0.45, 0.5, 0.65], rim: 0x8a4a3a, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
     const hoodooMat = kit.fx({ name: 'mirage.hoodoo', features: ['STRATA', 'DETAIL', 'WET'], color: 0xc0602a, color2: 0x7a3a5a, params: [0.35, 0.6, 0, 0], params2: [0, 1, 1.4, 0], detail: [0.2, 0.15, 0.45, 0.6], rim: 0xffb070, rimPow: 3, spec: 0.3 });
     const archMat = kit.fx({ name: 'mirage.arch', features: ['STRATA', 'DETAIL'], color: 0xa04a3a, color2: 0x3a6a8a, params: [0.3, 0.6, 0, 0], detail: [0.15, 0.15, 0.45, 0.6], rim: 0x6af0ff, rimPow: 3, spec: 0.3 });
     const crystalMat = kit.fx({ name: 'mirage.crystal', features: ['ICE', 'IRID'], color: 0x2a5ad0, color2: 0xc8f8ff, params: [0.8, 0.8, 1.6, 0], rim: 0x8affff, rimPow: 2, spec: 0.9 });
