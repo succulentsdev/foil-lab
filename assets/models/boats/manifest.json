@@ -8,13 +8,6 @@
       "modelPath": "models/boats/laser-dinghy/model.glb",
       "blendPath": "models/boats/laser-dinghy/master.blend",
       "meshSource": "parametric",
-      "reference": {
-        "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laser_Standard_160588_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
-        "title": "wikipedia lead image Laser Dinghy",
-        "source": "wikipedia",
-        "bg": "border-flood",
-        "input": "ref_input.png"
-      },
       "lookup": {
         "wikiTitle": "Laser (dinghy)",
         "wikiUrl": "https://en.wikipedia.org/wiki/Laser_(dinghy)",
@@ -60,7 +53,7 @@
       },
       "bytes": 22824,
       "tris": 15539,
-      "updated": "2026-12-04T12:28:16Z"
+      "updated": "2026-12-04T13:33:13Z"
     },
     "ac75": {
       "slug": "ac75",
