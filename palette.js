@@ -132,7 +132,33 @@ function buildRamp() {
   ramp.needsUpdate = true;
 }
 
+// ---- perf audit: mobile has no composer, so no grade pass. setCpuGrade(true) runs the grade pass's colour maths
+// (post.js createGradePass: lift/gain, gamma, saturation, split-tone) on the palette colours themselves, so every
+// palette-driven surface (fog ramp, sky, water, lights, shadow tint) carries the grade at no GPU cost. Vignette is a
+// CSS overlay (firewatchAtmosphere.js); grain is skipped on phones.
+const GRADE_KEYS = new Set(['gradeLift', 'gradeGain', 'gradeShadow', 'gradeHighlight']);
+let _cpuGrade = false, _lastApply = null;
+const _gs = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function gradeColour(c) {
+  const G = P.c.gradeGain, Lf = P.c.gradeLift, Sh = P.c.gradeShadow, Hi = P.c.gradeHighlight, n = P.n;
+  const ig = 1 / Math.max(n.gamma || 1, 0.01), amt = n.gradeAmount || 0, sat = n.saturation ?? 1;
+  let r = c.r * G.r + Lf.r * (1 - c.r), g = c.g * G.g + Lf.g * (1 - c.g), b = c.b * G.b + Lf.b * (1 - c.b);
+  r = Math.pow(Math.max(r, 0), ig); g = Math.pow(Math.max(g, 0), ig); b = Math.pow(Math.max(b, 0), ig);
+  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat;
+  const ks = (1 - _gs(0, 0.25, l)) * amt, kh = _gs(0.3, 0.9, l) * amt;
+  r += (r * Sh.r * 3 - r) * ks; g += (g * Sh.g * 3 - g) * ks; b += (b * Sh.b * 3 - b) * ks;
+  r += (r * Hi.r * 1.1 - r) * kh; g += (g * Hi.g * 1.1 - g) * kh; b += (b * Hi.b * 1.1 - b) * kh;
+  c.setRGB(Math.max(r, 0), Math.max(g, 0), Math.max(b, 0));
+}
+function cpuGrade() { if (_cpuGrade) for (const k of C_KEYS) if (!GRADE_KEYS.has(k)) gradeColour(P.c[k]); }
+export function setCpuGrade(on) {
+  _cpuGrade = !!on;
+  if (_lastApply) _lastApply();
+}
+
 export function setTimeOfDay(t) {
+  _lastApply = () => setTimeOfDay(t);
   t = THREE.MathUtils.clamp(+t || 0, 0, PRESET_ORDER.length - 1);
   P.timeOfDay = t;
   const i = Math.min(Math.floor(t), PRESET_ORDER.length - 2), f = t - i;
@@ -142,6 +168,7 @@ export function setTimeOfDay(t) {
   P.lut = (f < 0.5 ? A : B).lut || '';
   const e = P.n.sunElevation * Math.PI / 180, az = P.n.sunAzimuth * Math.PI / 180, ce = Math.cos(e);
   P.sunDir.set(Math.sin(az) * ce, Math.sin(e), Math.cos(az) * ce).normalize();
+  cpuGrade();
   buildRamp();
   return P;
 }
@@ -163,6 +190,7 @@ export const SKY_PRESETS = [...PRESET_ORDER, ...Object.keys(LOOKS_X)];
 // copy one named look into P / PU (no lerp). Water presets may then override waterNear/Far/Flat via setWaterLook().
 const _waterOv = { c: {}, n: {} };
 export function applyPreset(name) {
+  _lastApply = () => applyPreset(name);
   const X = LOOKS_X[name], A = PRESETS[X ? X.base : name];
   if (!A) return P;
   const ci = PRESET_ORDER.indexOf(name); P.timeOfDay = ci >= 0 ? ci : PRESET_ORDER.indexOf(X.base);
@@ -173,6 +201,7 @@ export function applyPreset(name) {
   for (const k in _waterOv.n) { P.n[k] = _waterOv.n[k]; PU['uP_' + k].value = P.n[k]; }
   const e = P.n.sunElevation * Math.PI / 180, az = P.n.sunAzimuth * Math.PI / 180, ce = Math.cos(e);
   P.sunDir.set(Math.sin(az) * ce, Math.sin(e), Math.cos(az) * ce).normalize();
+  cpuGrade();
   buildRamp();
   P.preset = name;
   return P;

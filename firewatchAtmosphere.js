@@ -8,13 +8,15 @@
 // ?fw=0 disables the pass. ?tod=0..3 picks the start time of day. ?gui=0 hides the lil-gui panel.
 
 import * as THREE from 'three';
-import { P, PU, PALETTE_GLSL, PRESETS, PRESET_ORDER, setTimeOfDay } from './palette.js';
+import { P, PU, PALETTE_GLSL, PRESETS, PRESET_ORDER, setTimeOfDay, setCpuGrade } from './palette.js';
 import { FOG_GLSL, installFogChunks, attachFog } from './fog.js';
 import { makeSky } from './sky.js';
 import { makeClouds } from './clouds.js';
 
+const GRADE_SUN = typeof location !== 'undefined' && /[?&]gradesun=1\b/.test(location.search);   // perf audit: grade sun halo (untuned) opt-in
 const SHAFTS_ON = typeof location !== 'undefined' && /[?&]shafts=1\b/.test(location.search);   // ShaftsPass off until restyled (?shafts=1 to test)
 const ON = typeof location === 'undefined' || !/[?&]fw=0\b/.test(location.search);
+export const FW_ON = ON;   // perf audit: app.js picks the Firewatch-lite water on phones only when the pass is on
 if (ON) installFogChunks();
 
 // ---- water toggle: 'firewatch' (palette-flattened water) or 'classic' (the DW Beer-Lambert body).
@@ -165,13 +167,29 @@ async function makeGUI() {
   return gui;
 }
 
-export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null } = {}) {
+// mobile (perf audit): no composer on phones, so the grade runs on the palette colours (palette.js setCpuGrade),
+// the vignette is a CSS overlay, and by day the PMREM sky map is left off scene.environment (the matte Firewatch
+// materials barely show it, and Standard samples it per pixel even at envMapIntensity 0); the hemisphere fill is
+// raised by MOBILE_HEMI_BOOST to make up the lost sky fill.
+const MOBILE_HEMI_BOOST = 1.35;
+export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null, mobile = false } = {}) {
   if (!ON) return { update() {}, enabled: false };
+  if (mobile) setCpuGrade(true);
+  let vignetteEl = null;
+  if (mobile && typeof document !== 'undefined' && renderer && renderer.domElement && renderer.domElement.parentNode) {
+    vignetteEl = document.createElement('div');
+    vignetteEl.className = 'fw-vignette';
+    vignetteEl.setAttribute('aria-hidden', 'true');
+    // fixed over the viewport (the sim fills it), above the canvas and below #ui (z-index 10) and the panels
+    vignetteEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;'
+      + 'background:radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,1) 100%);opacity:0';
+    renderer.domElement.insertAdjacentElement('afterend', vignetteEl);
+  }
   // toggle stays visible so lab mode can be switched off
   const sky = makeSky();
   sky.layers.set(FAR_LAYER);
   scene.add(sky);
-  const clouds = makeClouds();
+  const clouds = makeClouds({ lite: mobile });
   clouds.group.traverse((o) => o.layers.set(FAR_LAYER));
   scene.add(clouds.group);
   makeGUI().catch((e) => console.warn('fw: gui unavailable', e));
@@ -214,7 +232,9 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     const day = mode === 'day';
     sky.visible = day;
     clouds.update(performance.now() * 0.001, day);
+    if (vignetteEl) vignetteEl.style.opacity = day ? String(Math.min(1, (P.n.vignette || 0) * 1.6)) : '0';
     if (!day) return;
+    if (mobile && scene.environment) scene.environment = null;   // see MOBILE_HEMI_BOOST (env.js re-bakes into it)
     if (renderer.toneMapping !== THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = P.n.exposure;
     if (atm) {
@@ -234,7 +254,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
       if (sun.target) sun.position.copy(sun.target.position).addScaledVector(P.sunDir, 40);
       if (env.moonDir && env.moonDir.isVector3) env.moonDir.copy(P.sunDir);
     }
-    if (L && L.hemi) { L.hemi.color.copy(P.c.skyMid); L.hemi.groundColor.copy(P.c.bounce); L.hemi.intensity = P.n.hemiIntensity; }
+    if (L && L.hemi) { L.hemi.color.copy(P.c.skyMid); L.hemi.groundColor.copy(P.c.bounce); L.hemi.intensity = P.n.hemiIntensity * (mobile ? MOBILE_HEMI_BOOST : 1); }
 
     // terrain runs its own haze (fog:false) under ours: hand it the far colour, nearly off
     if (terrain && typeof terrain.setFog === 'function' && !terrain.__fwFog) {
@@ -272,7 +292,10 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     syncLUT();
     if (lutPass) lutPass.intensity = P.n.lutAmount;
     if (gradePass) {
-      tmpV.copy(camera.position).addScaledVector(P.sunDir, 1000).project(camera);   // NOTE: 1000 m is past the near cam's 320 m far → z > 1 → uSunOn always 0 (grade halo/shafts never run); 100 m fixes it but changes the look
+      // perf audit fix: 1000 m lies past the near camera's 320 m far plane, so z > 1 and uSunOn was always 0 (the grade's
+      // halo + legacy shafts never ran). 100 m projects correctly, but the effect was never tuned, so it stays off
+      // unless ?gradesun=1 (the look is unchanged by default; the 40-tap shaft loop is now skipped while it is off).
+      tmpV.copy(camera.position).addScaledVector(P.sunDir, GRADE_SUN ? 100 : 1000).project(camera);
       const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.6 && Math.abs(tmpV.y) < 1.6;
       gradePass.uniforms.uSunUV.value.set(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5);
       gradePass.uniforms.uSunOn.value = vis ? 1 : 0;
