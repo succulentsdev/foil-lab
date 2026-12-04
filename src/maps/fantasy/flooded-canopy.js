@@ -41,6 +41,20 @@ const SHAFT_GROUPS = [], BEAMS = [];
 const ROOF_Y = 140;
 const GAPS = BEAMS.map((b) => ({ x: b.x + SUN.x / SUN.y * ROOF_Y, z: b.z + SUN.z / SUN.y * ROOF_Y, r: b.r * 2.2 + 16 }));
 const inGap = (x, z, pad = 0) => GAPS.some((g) => Math.hypot(wrapD(x - g.x, T), wrapD(z - g.z, T)) < g.r + pad);
+// the vault: an interlocking ceiling of crowns, low where it springs from the trunks and high between them (a nave)
+const vaultY = (x, z) => {
+  const d = nearestTrunk(x, z);
+  return 112 + 46 * smooth(10, 150, d) + 16 * (tileNoise(x, z, T, 1 / 160) - 0.5) + 7 * (tileNoise(x + 300, z, T, 1 / 45) - 0.5);
+};
+// the opening a shaft passes through, at the height of the ceiling there
+const inVaultGap = (x, z, y, pad = 0) => BEAMS.some((b) => Math.hypot(wrapD(x - b.x - SUN.x / SUN.y * y, T), wrapD(z - b.z - SUN.z / SUN.y * y, T)) < b.r * 2.0 + 13 + pad)
+  || tileNoise(x, z, T, 1 / 70) > 0.83 - pad * 0.01;                                                   // a few small skylights
+// vault ribs: a limb from each tree to each near neighbour, meeting under the ceiling (built with the nearer tree)
+const RIBS = [];
+for (let i = 0; i < TREES.length; i++) for (let j = i + 1; j < TREES.length; j++) {
+  const a = TREES[i], b = TREES[j], dx = wrapD(b.x - a.x, T), dz = wrapD(b.z - a.z, T), d = Math.hypot(dx, dz);
+  if (d < 360) RIBS.push({ i, j, dx, dz, d });
+}
 // free-standing aerial-root arches across the channels
 const ARCHES = [];
 for (let tries = 0; ARCHES.length < 7 && tries < 8000; tries++) {
@@ -73,7 +87,7 @@ const nearestLog = (x, z) => {
 // ---- one tree: three fluted strands wound round a core, gnarled buttress roots, branches → in local metres:
 // { parts, tips (leaf clusters), hangs (moss strand anchors: x, y, z, len), feet (where wood meets water: x, z, r),
 //   low (frond clusters on the low limbs and fern tufts on the roots: x, y, z, s, droop) }
-function buildTree(t, hi = true) {
+function buildTree(t, hi = true, ribs = []) {
   const r = rng(t.seed), parts = [], tips = [], hangs = [], feet = [], low = [];
   const { R, H } = t, turns = r.range(0.5, 1.0) * t.spin;
   const lean = [r.range(-0.08, 0.08) * H, r.range(-0.08, 0.08) * H];
@@ -85,7 +99,7 @@ function buildTree(t, hi = true) {
       const rad = R * (0.5 * (1 - 0.45 * s) + 0.9 * Math.exp(-s * 9));
       pts.push(new THREE.Vector3(cx + Math.cos(a) * rad, cy, cz + Math.sin(a) * rad));
     }
-    parts.push(organicTube(pts, { segments: hi ? 56 : 36, radial: hi ? 22 : 14, radius: (s) => R * (0.52 - 0.32 * s) * (1 + 0.6 * Math.exp(-s * 10)), bulge: 0.18, seed: t.seed + k,
+    parts.push(organicTube(pts, { segments: hi ? 40 : 28, radial: hi ? 16 : 12, radius: (s) => R * (0.52 - 0.32 * s) * (1 + 0.6 * Math.exp(-s * 10)), bulge: 0.18, seed: t.seed + k,
       flutes: 7, flute: 0.3, fluteTwist: turns * 0.8, gnarl: 0.12 }));
   }
   {
@@ -105,7 +119,7 @@ function buildTree(t, hi = true) {
     }
     const last = pts[pts.length - 1]; pts.push(new THREE.Vector3(last.x * 1.06, -12, last.z * 1.06));
     const rootR = (s) => (R / 9) * (3.6 - 2.0 * s);
-    parts.push(organicTube(pts, { segments: hi ? 76 : 40, radial: hi ? 16 : 11, radius: rootR, bulge: 0.18, seed: t.seed + 20 + j,
+    parts.push(organicTube(pts, { segments: hi ? 52 : 34, radial: hi ? 12 : 9, radius: rootR, bulge: 0.18, seed: t.seed + 20 + j,
       flutes: 5, flute: 0.34, fluteTwist: r.range(-0.6, 0.6), gnarl: 0.16 }));
     // moss strands from the underside of the root's arch, and the point where it enters the water
     const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
@@ -161,6 +175,23 @@ function buildTree(t, hi = true) {
       const p = c.getPointAt(0.42 + 0.58 * (k / 3));
       low.push({ x: p.x + r.range(-2, 2), y: p.y + r.range(-1, 1.5), z: p.z + r.range(-2, 2), s: r.range(0.8, 1.35), droop: r.range(0.2, 0.42) });
       if (r() < 0.7) hangs.push({ x: p.x, y: p.y - rad0 * 0.4, z: p.z, len: Math.min(r.range(8, 24), p.y - 6) });
+    }
+  }
+  // vault ribs: spring from the trunk at 55% height, sweep up to meet the neighbour's rib under the ceiling
+  for (const rb of ribs) {
+    const [sx, sy, sz] = axis(0.55), o = TREES[rb.j], ey = -6 + 0.55 * (o.H * 0.92 + 6);
+    const my = vaultY(t.x + rb.dx / 2, t.z + rb.dz / 2) - 6, pts = [];
+    for (let i = 0; i <= 12; i++) {
+      const s = i / 12, arch = 1 - Math.pow(Math.abs(2 * s - 1), 1.7);          // a pointed (gothic) arch
+      pts.push(new THREE.Vector3(sx + (rb.dx - sx) * s, sy + (ey - sy) * s + (my - (sy + ey) / 2) * arch, sz + (rb.dz - sz) * s));
+    }
+    parts.push(organicTube(pts, { segments: hi ? 44 : 28, radial: hi ? 9 : 7, radius: (s) => R * (0.36 - 0.22 * Math.sin(s * Math.PI)), bulge: 0.14,
+      seed: t.seed + 300 + rb.j, flutes: 3, flute: 0.2, gnarl: 0.1 }));
+    const c = new THREE.CatmullRomCurve3(pts);
+    for (let k = 0; k < 7; k++) {
+      const p = c.getPointAt(0.12 + 0.76 * (k / 6));
+      hangs.push({ x: p.x, y: p.y - R * 0.15, z: p.z, len: Math.min(r.range(10, 36), p.y - 10) });
+      if (k % 2 === 1) low.push({ x: p.x, y: p.y, z: p.z, s: r.range(0.9, 1.4), droop: r.range(0.2, 0.4) });
     }
   }
   tips.push({ x: lean[0], y: H * 0.95, z: lean[1], s: 1.4 });
@@ -302,20 +333,20 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x3d6e58, mid: 0x7fa56a, horizon: 0xc9c27a, sunColor: 0xffd38a, sunSize: 1.2, glow: 0.6, glowPower: 18, halo: 0.25,
-      clouds: { lit: 0xf4e6b0, dark: 0x6d8a5c, amount: 0.35, scale: 0.7, speed: 0.004, top: 0.45 } },
-    fog: { color: 0x7aa88a, density: 0.0021, height: 80, sunGlow: 0x6a5a24 },
+    sky: { zenith: 0x14261c, mid: 0x22382a, horizon: 0x34503a, sunColor: 0xffd38a, sunSize: 1.2, glow: 0.6, glowPower: 18, halo: 0.25,
+      clouds: { lit: 0xf4e6b0, dark: 0x6d8a5c, amount: 0.0, scale: 0.7, speed: 0.004, top: 0.45 } },
+    fog: { color: 0x2e4a36, density: 0.0024, height: 80, sunGlow: 0x7a6a28 },
     sun: { dir: SUN.toArray(), color: 0xffd38a, intensity: 1.15 },
-    hemi: { sky: 0x7fb38a, ground: 0x2a3a1a, intensity: 0.9 },
+    hemi: { sky: 0x6a9a6a, ground: 0x1e2a14, intensity: 0.75 },
     exposure: 1.05,
     bloom: { strength: 0.4, threshold: 0.78, radius: 0.6 },
-    shafts: { color: 0xffd890, gain: 0.8 },
+    shafts: { color: 0xffd890, gain: 1.3 },
   },
   waterUniforms: {
-    deep: 0x0f3a2e, shallow: 0x2d8a72, foam: 0xd8f0c8,
+    deep: 0x10240e, shallow: 0x4a6224, foam: 0xd8f0c8,
     reflectivity: 1, fresnelPower: 4, r0: 0.04, clarity: 0.35, chop: 0.12, mirror: 0.55, specPower: 600,
     waveHeight: 0.15, foamAmount: 0.2, dapple: 0.8,
-    glow: { a: 0x9dffb0, b: 0x3affc8, caustics: 0.5 },
+    glow: { a: 0x9dffb0, b: 0x3affc8, caustics: 0.07 },
   },
   particles: { count: 1400, color: 0xffe08a, color2: 0xd8f0a0, size: 0.12, shape: 'dot', box: [110, 26, 110], y: [0.5, 28], rise: 0.05, brightness: 1.5 },
   trail: { mode: 'gold', color: 0x8fd8a8, color2: 0xffe6a0, width: 1.1, life: 10, brightness: 0.9 },
@@ -347,26 +378,26 @@ export default {
   buildScene(group, kit) {
     const r = rng(7), U = kit.U;
     // wood: fluted bark plates with a bump, painterly moss on the up-facing wood, dark wet rim at the waterline
-    const bark = kit.fx({ name: 'canopy.bark', features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x0a2410,
+    const bark = kit.fx({ name: 'canopy.bark', features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x30c878,
       params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0.7], detail: [0.5, 0, 0, 0.62], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     // fallen logs and knees: the same wood, moss right down to the water, a lower wet rim
     const logMat = kit.fx({ name: 'canopy.logs', features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
       params: [16, 0.12, 0, 1], params2: [-1, 3.5, 0.5, 0.05], detail: [0.5, 0, 0, 0.6], rim: 0x16241a, rimPow: 4, spec: 0.1 });
-    const strandMat = kit.fx({ name: 'canopy.strands', features: ['STRAND', 'SWAY'], color: 0x4b5a2a, color2: 0xa3a777, emissive: 0x120e04,
+    const strandMat = kit.fx({ name: 'canopy.strands', features: ['STRAND', 'SWAY'], color: 0x4b5a2a, color2: 0xa3a777, emissive: 0x0c3a20,
       params: [7, 1, 0, 1], sway: [1.1, 0.5, -1], rim: 0x2a3418, rimPow: 3, spec: 0.02, side: THREE.DoubleSide });
     const frondMat = kit.fx({ name: 'canopy.fronds', features: ['FROND', 'SWAY'], color: 0x1f4a26, color2: 0xc4c058, params: [16, 1, 0, 1],
       sway: [0.6, 0.35, 10], rim: 0x2a4a10, rimPow: 2.5, spec: 0.04, side: THREE.DoubleSide });
     const leafMat = kit.fx({ name: 'canopy.leaves', features: ['LEAF', 'SWAY'], color: 0xffffff, color2: 0xd8c460, emissive: 0x000000, params: [5, 1, 0, 1], sway: [0.7, 0.45, 12], rim: 0x3a5a10, rimPow: 2, spec: 0.05, side: THREE.DoubleSide });
     const padMat = kit.fx({ name: 'canopy.pads', features: ['GRAD', 'RADIAL', 'SPECKLE'], color: 0x1f5a22, color2: 0x9cb83a, params: [1, 1, 0.0, 0.14], params2: [14, 0, 0, 0], detail: [0.5, 0, 0, 0.3], rim: 0x6a8a20, rimPow: 3, spec: 0.45, side: THREE.DoubleSide });
     const bloomMat = kit.fx({ name: 'canopy.blooms', features: ['GRAD', 'PULSE'], color: 0xfff4f8, color2: 0xff9ac4, emissive: 0xc8508a, params: [1, 1, 0.2, 1.3], params2: [0, 1, 1.4, 0.6], rim: 0xffd0e8, rimPow: 2, side: THREE.DoubleSide });
-    const beamMat = kit.fx({ name: 'canopy.shafts', features: ['BEAM'], color: 0xffe2a0, params: [0.2, 1, 0, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
-    const poolMat = kit.fx({ name: 'canopy.sunpools', features: ['POOL'], color: 0xffe0a0, params: [0.35, 1, 0, 1], additive: true, transparent: true, depthWrite: false });
-    const rippleMat = kit.fx({ name: 'canopy.ripples', features: ['RIPPLE'], color: 0xd6ecd0, params: [0.25, 5, 0.3, 0.32], additive: true, transparent: true, depthWrite: false });
+    const beamMat = kit.fx({ name: 'canopy.shafts', features: ['BEAM'], color: 0xffe2a0, params: [0.5, 1, 0, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const poolMat = kit.fx({ name: 'canopy.sunpools', features: ['POOL'], color: 0xffe0a0, params: [0.55, 1, 0, 1], additive: true, transparent: true, depthWrite: false });
+    const rippleMat = kit.fx({ name: 'canopy.ripples', features: ['RIPPLE'], color: 0xd6ecd0, params: [0.25, 4, 0.22, 0.15], additive: true, transparent: true, depthWrite: false });
 
     // trees: one merged mesh each (CPU-wrapped round the boat as a unit)
     const hi = kit.hi, tips = [], hangs = [], feet = [], low = [];
     for (const t of TREES) {
-      const tr = buildTree(t, hi);
+      const tr = buildTree(t, hi, RIBS.filter((rb) => TREES[rb.i] === t));
       const geo = mergeGeoms(tr.parts); for (const g of tr.parts) g.dispose();   // one draw call per tree
       const m = kit.mesh(geo, bark, 'canopy.tree'); m.position.set(t.x, 0, t.z); group.add(m);
       for (const p of tr.tips) tips.push({ ...p, x: p.x + t.x, z: p.z + t.z });
@@ -396,7 +427,7 @@ export default {
       let x, z;
       if (r() < 0.7) { const t = r.pick(TREES), a = r() * TAU, d = Math.sqrt(r()) * 230; x = t.x + Math.cos(a) * d; z = t.z + Math.sin(a) * d; }
       else { x = r.range(-T / 2, T / 2); z = r.range(-T / 2, T / 2); }
-      if (inGap(x, z)) continue;
+      if (inGap(x, z) || inVaultGap(x, z, vaultY(x, z), 6)) continue;
       roofSpots.push([x, z]);
     }
     const roofCols = [0xffffff, 0xd8f0d0, 0xf2e8bc, 0xc8e4e0, 0xe6ffcc, 0xb8d0a8].map((c) => new THREE.Color(c));
@@ -404,12 +435,37 @@ export default {
       const spots = roofSpots.filter((_, i) => i % 2 === gi);
       const roof = kit.instanced(geo, frondMat, kit.n(spots.length), `canopy.roof.${gi}`);
       for (let i = 0; i < roof.count; i++) {
-        const [x, z] = spots[i], y = 95 + 85 * Math.pow(r(), 0.8);
+        const [x, z] = spots[i], y = vaultY(x, z) - r.range(3, 16);   // a fringe of fronds hanging under the vault
         setInst(roof, i, x, y, z, r() * TAU, r.range(1.0, 1.9), r.range(-0.16, 0.16), r.range(-0.16, 0.16), r.range(0.8, 1.3));
         roof.setColorAt(i, r.pick(roofCols));
       }
       group.add(roof);
     });
+
+    // the vault itself: a lumpy leaf ceiling in 200 m pieces (each wraps round the boat on its own), with holes where
+    // the shafts come through; dark underneath, gold-green where the sun reaches over the top
+    {
+      const vaultMat = kit.fx({ name: 'canopy.vault', features: ['GRAD', 'DETAIL', 'SPECKLE'], color: 0x14301a, color2: 0x4a6a24, emissive: 0x050c04,
+        params: [1, 1, 112, 175], detail: [0.09, 3.2, 0.3, 0.85], rim: 0x6a7a20, rimPow: 3.5, spec: 0.02, side: THREE.DoubleSide });
+      const CH = 8, W = T / CH, SEG = hi ? 24 : 16;
+      for (let cx = 0; cx < CH; cx++) for (let cz = 0; cz < CH; cz++) {
+        const ox = -T / 2 + (cx + 0.5) * W, oz = -T / 2 + (cz + 0.5) * W;
+        const g = new THREE.PlaneGeometry(W, W, SEG, SEG); g.rotateX(-Math.PI / 2);
+        const pos = g.attributes.position;
+        for (let k = 0; k < pos.count; k++) {
+          const x = pos.getX(k) + ox, z = pos.getZ(k) + oz;
+          pos.setXYZ(k, pos.getX(k) + (tileNoise(x, z, T, 1 / 23) - 0.5) * 4, vaultY(x, z), pos.getZ(k) + (tileNoise(x + 70, z, T, 1 / 23) - 0.5) * 4);
+        }
+        const idx = g.index.array, keep = [];
+        for (let k = 0; k < idx.length; k += 3) {
+          let x = 0, y = 0, z = 0;
+          for (let q = 0; q < 3; q++) { x += pos.getX(idx[k + q]) / 3; y += pos.getY(idx[k + q]) / 3; z += pos.getZ(idx[k + q]) / 3; }
+          if (!inVaultGap(x + ox, z + oz, y)) keep.push(idx[k], idx[k + 1], idx[k + 2]);
+        }
+        g.setIndex(keep); g.deleteAttribute('uv'); g.computeVertexNormals();
+        const m = kit.mesh(g, vaultMat, 'canopy.vault'); m.position.set(ox, 0, oz); group.add(m);
+      }
+    }
 
     // lower layer: frond clusters drooping from the low limbs into the upper frame, fern tufts on the roots
     const lowGeos = [frondRosette(41, 9), frondRosette(42, 7)];
