@@ -190,7 +190,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
   const sky = makeSky();
   sky.layers.set(FAR_LAYER);
   scene.add(sky);
-  const clouds = makeClouds();
+  const clouds = makeClouds({ lite: mobile });
   clouds.group.traverse((o) => o.layers.set(FAR_LAYER));
   scene.add(clouds.group);
   makeGUI().catch((e) => console.warn('fw: gui unavailable', e));
