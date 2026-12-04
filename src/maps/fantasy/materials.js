@@ -12,7 +12,8 @@ const TAIL = /* glsl */`
 // fxMaterial: stylised lit props. features (defines): BARK, MOSS, VEINS, PULSE, IRID, ICE, WINDOWS, LEAF, GRAD, GLOW,
 // BEAM (light shaft), RADIAL (ribs), METAL, SWAY, STRATA, CORAL, SPECKLE, WET (dark wet rim at the waterline),
 // FROND (palm/fern frond cards), STRAND (hanging moss fibres), RIPPLE (rings on the water round a root), POOL (sun spot
-// on the water). params / params2: per-feature numbers (see each block). SWAY leans with the shared wind (uWind).
+// on the water), SALT (salt crust with hex cracks on up-facing faces), FAR (horizon backdrop: no wrap-seam fade).
+// params / params2: per-feature numbers (see each block). SWAY leans with the shared wind (uWind).
 const FX_VS = /* glsl */`
 uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway; uniform vec3 uWind;
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
@@ -104,6 +105,15 @@ void main(){
 #endif
 #ifdef SPECKLE
   base *= 0.85 + 0.3 * vn2(vW.xz * 1.7 + vW.y);
+#endif
+#ifdef SALT
+  // salt crust: color2 on up-facing faces, broken by hex-ish cracks (params2.x cells per metre) and a crusty grain
+  { float top = smoothstep(0.25, 0.85, N.y);
+    vec2 c = cell2(vW.xz * uParams2.x + 7.0); float crack = 1.0 - smoothstep(0.0, 0.07, c.y);
+    float grain = vn2(vW.xz * 2.7 + vW.y * 3.1) * 0.6 + vn2(vW.xz * 9.0) * 0.4;
+    base = mix(base, uColor2 * (0.8 + 0.3 * grain), top * smoothstep(0.25, 0.55, grain + 0.3 * top));
+    base *= 1.0 - 0.5 * crack * top;
+    spec += top * 0.25 * grain; }
 #endif
 #ifdef RADIAL
   { float a = atan(vL.z, vL.x); float rr = length(vL.xz);   // ribs from the centre (lily pads, flowers): params2.x rib count
@@ -216,7 +226,9 @@ void main(){
   col += emi;
 #endif
   float ff = fogFactor(vW, cameraPosition);
+#ifndef FAR
   if (uWrapT > 0.0) { vec2 e = abs(vW.xz - uWrapC); ff = max(ff, smoothstep(0.36 * uWrapT, 0.49 * uWrapT, max(e.x, e.y))); }   // hide the wrap seam
+#endif
 #ifdef ADDITIVE
   col *= 1.0 - ff; alpha *= 1.0 - ff;
 #else
