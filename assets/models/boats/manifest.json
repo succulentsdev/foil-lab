@@ -221,7 +221,7 @@
       "classId": null,
       "modelPath": "models/boats/hobie-16/model.glb",
       "blendPath": "models/boats/hobie-16/master.blend",
-      "meshSource": "parametric",
+      "meshSource": "ai",
       "reference": {
         "url": "https://upload.wikimedia.org/wikipedia/commons/2/24/St-Vaast_Catamaran_Wikimedia_Commons.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
         "title": "wikipedia lead image Hobie 16",
@@ -270,9 +270,9 @@
           1.0291
         ]
       },
-      "bytes": 151044,
-      "tris": 8286,
-      "updated": "2026-12-04T13:15:58Z"
+      "bytes": 1049112,
+      "tris": 17447,
+      "updated": "2026-12-04T13:17:58Z"
     }
   }
 }
