@@ -2809,13 +2809,13 @@ export function createEnvironment(renderer, scene, opts = {}) {
     renderer.shadowMap.needsUpdate = true;     // shadows update once a frame, in the next full (layer 0) pass
     if (!canRefr || st.under || !camera) return;
     // [water] only the refraction layer (boat hulls, foils, rudders, the deep backdrop, anything passed to
-    // markRefractive) and, on 'low', at half resolution; the shadow map is not touched here.
+    // markRefractive), at half resolution; the shadow map is not touched here.
     renderer.shadowMap.needsUpdate = false;
     const mask = camera.layers.mask;
     try {
       renderer.getDrawingBufferSize(buf2);
       const bw = Math.max(1, Math.floor(buf2.x)), bh = Math.max(1, Math.floor(buf2.y));
-      const div = LOW ? 2 : 1;
+      const div = 2;   // perf audit: half res on 'high' too (was full): the bed is blurred and tinted under the water anyway
       const w = Math.max(1, Math.floor(bw / div)), h = Math.max(1, Math.floor(bh / div));
       const rt = ensurePreRT(w, h);
       const vis = hideInPre.map((o) => o.visible);

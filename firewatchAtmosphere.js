@@ -13,6 +13,7 @@ import { FOG_GLSL, installFogChunks, attachFog } from './fog.js';
 import { makeSky } from './sky.js';
 import { makeClouds } from './clouds.js';
 
+const GRADE_SUN = typeof location !== 'undefined' && /[?&]gradesun=1\b/.test(location.search);   // perf audit: grade sun halo (untuned) opt-in
 const SHAFTS_ON = typeof location !== 'undefined' && /[?&]shafts=1\b/.test(location.search);   // ShaftsPass off until restyled (?shafts=1 to test)
 const ON = typeof location === 'undefined' || !/[?&]fw=0\b/.test(location.search);
 if (ON) installFogChunks();
@@ -272,7 +273,10 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     syncLUT();
     if (lutPass) lutPass.intensity = P.n.lutAmount;
     if (gradePass) {
-      tmpV.copy(camera.position).addScaledVector(P.sunDir, 1000).project(camera);   // NOTE: 1000 m is past the near cam's 320 m far → z > 1 → uSunOn always 0 (grade halo/shafts never run); 100 m fixes it but changes the look
+      // perf audit fix: 1000 m lies past the near camera's 320 m far plane, so z > 1 and uSunOn was always 0 (the grade's
+      // halo + legacy shafts never ran). 100 m projects correctly, but the effect was never tuned, so it stays off
+      // unless ?gradesun=1 (the look is unchanged by default; the 40-tap shaft loop is now skipped while it is off).
+      tmpV.copy(camera.position).addScaledVector(P.sunDir, GRADE_SUN ? 100 : 1000).project(camera);
       const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.6 && Math.abs(tmpV.y) < 1.6;
       gradePass.uniforms.uSunUV.value.set(tmpV.x * 0.5 + 0.5, tmpV.y * 0.5 + 0.5);
       gradePass.uniforms.uSunOn.value = vis ? 1 : 0;
