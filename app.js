@@ -775,6 +775,15 @@ export function start(opts = {}) {
       if (m !== 'auto' || courseSettled) autoOnLoad = false;   // a pending Auto press keeps the on-load start
       setHelm(m === 'auto' ? 'auto' : 'manual', { tookOver: m !== 'auto' });
     },
+    // Style: Default | Stylized (fantasy maps). Shaders bake it in, so a change reloads the page.
+    onStyle(v) {
+      const style = v === 'stylized' ? 'stylized' : 'default';
+      if (style === 'stylized' && tier === 'mobile') { ui.setStyle('default'); ui.toast('Stylized needs Ultra or High quality.'); return; }
+      try { if (style === 'default') win.localStorage.removeItem('foillab.style'); else win.localStorage.setItem('foillab.style', style); } catch (e) { /* storage blocked */ }
+      ui.toast(`Switching to the ${style === 'stylized' ? 'Stylized' : 'Default'} look…`);
+      try { const u = new URL(win.location.href); if (style === 'default') u.searchParams.delete('style'); else u.searchParams.set('style', style); win.location.href = u.toString(); }
+      catch (e) { win.location.reload(); }
+    },
     // Quality: Auto | High | Mobile. The tier is built into the modules, so a change of tier reloads the page.
     onQuality(c) {
       const saved = saveChoice(win, c);
@@ -878,6 +887,7 @@ export function start(opts = {}) {
   }
   ui.setFoil(sim.ctl.foil);
   if (isFn(ui, 'setQuality')) ui.setQuality(Q.choice, tier);
+  if (isFn(ui, 'setStyle')) ui.setStyle(Q.style);
   ui.setControls(pickControls(sim.ctl));
   ui.setCamera('follow');
   if (onLocalhost && doc && isFn(doc, 'createElement')) {
