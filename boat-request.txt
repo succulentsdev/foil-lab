@@ -1,3 +1,5 @@
-# Boat Studio cloud request: put a boat name on the first non-# line and push (see .github/workflows/boat-studio.yml).
-# Extra add_boat flags go after the name, e.g.:  Nacra 17 --type foiling_catamaran
-Laser Dinghy
+# Boat Studio cloud request: one boat per line (name, then any add_boat flags), push to run (see .github/workflows/boat-studio.yml).
+# Example flags:  Nacra 17 --type foiling_catamaran --loa 5.25 --beam 2.59
+Hobie 16
+AC50
+AC75
