@@ -462,7 +462,7 @@ export function start(opts = {}) {
   // ---- fantasy maps: loaded on first use (Scene ▸ Lake picker, [ / ] keys, ?map=<id>), switched without a reload ----
   function loadFantasy() {
     return fantasyP || (fantasyP = import('./src/maps/fantasy/runtime.js')
-      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality: Q.ultra ? 'ultra' : quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws, toast: (m) => ui.toast(m) })))
+      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality: Q.ultra ? 'ultra' : quality, style: Q.style, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws, toast: (m) => ui.toast(m) })))
       .catch((e) => { warn('fantasy maps unavailable', e); fantasyP = null; return null; }));
   }
   function setMapParam(id) {

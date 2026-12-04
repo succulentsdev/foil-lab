@@ -169,6 +169,12 @@ export default {
     waveHeight: 0.5, foamAmount: 0.1,
     glow: { a: 0xff5a10, b: 0xffc040, magma: 0.85 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x1f0c12, fogMid: 0x8f250c, fogHorizon: 0xf4a261, fogStart: 30, fogEnd: 3500, fogHeightFalloff: 0.012, rim: 0.3, exposure: 1.02,   // the HDR magma cracks come from the ultra block's hdr overdrive
+    bloom: { strength: 0.5 },
+    water: { shallow: 0x3a2420, mid: 0x1a1214, deep: 0x07060a, bands: [1, 4], foamWidth: 1.0 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 1.1, bloom: { strength: 0.55, radius: 0.65 },   // the fissures are the only thing past 1.0: they bloom, the crust stays dark

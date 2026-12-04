@@ -185,6 +185,11 @@ export default {
     reflectivity: 0.1, fresnelPower: 4, r0: 0.02, clarity: 0, chop: 0.1, mirror: 0, specPower: 200,
     waveHeight: 0.35, foamAmount: 0, cloud: 1.0,
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x4b4a7a, fogMid: 0xa992d6, fogHorizon: 0xfff2e6, fogStart: 40, fogEnd: 8000, fogHeightFalloff: 0.03, rim: 0.4, edge: 0.08, exposure: 1.02,   // the layered cloud planes come from the ultra water path
+    water: { shallow: 0xffe0c8, mid: 0xc8a0d0, deep: 0x54488e, bands: [1, 5], foamWidth: 1.4 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.7, bloom: { strength: 0.35, radius: 0.5 },

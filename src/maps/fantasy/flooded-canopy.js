@@ -348,6 +348,11 @@ export default {
     waveHeight: 0.15, foamAmount: 0, dapple: 0.8,
     glow: { a: 0x9dffb0, b: 0x3affc8, caustics: 0.07 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x0f291e, fogMid: 0x2d6a4f, fogHorizon: 0xb7e4c7, fogStart: 15, fogEnd: 900, fogHeightFalloff: 0.02, rim: 0.3, exposure: 1.06, skyHorizonMix: 0.3,
+    water: { shallow: 0x7a9a3a, mid: 0x2a5a2e, deep: 0x10240e, bands: [1, 5], foamWidth: 1.2, ripple: 0.7 },   // calm banded emerald
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.8, bloom: { strength: 0.45, radius: 0.6 },

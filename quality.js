@@ -29,6 +29,16 @@ export function readChoice(win = globalThis) {
   return 'auto';
 }
 
+// visual style for the fantasy maps: 'default' | 'stylized' (Firewatch + Risk of Rain 2 look, src/maps/fantasy/stylized.js).
+// ?style= / #style= first, then localStorage 'foillab.style'. Independent of the tier, but never on 'mobile'.
+export function readStyle(win = globalThis) {
+  const w = win || {}, loc = w.location || {};
+  const m = /[?&#]style=([a-z]+)/i.exec(`${loc.search || ''}${loc.hash || ''}`);
+  if (m) return m[1].toLowerCase() === 'stylized' ? 'stylized' : 'default';
+  try { if (w.localStorage && w.localStorage.getItem('foillab.style') === 'stylized') return 'stylized'; } catch (e) { /* storage blocked */ }
+  return 'default';
+}
+
 export function saveChoice(win, choice) {
   const c = norm(choice) || 'auto';
   try { if (win && win.localStorage) { if (c === 'auto') win.localStorage.removeItem(QUALITY_KEY); else win.localStorage.setItem(QUALITY_KEY, c); return true; } } catch (e) { /* fall through */ }
@@ -45,6 +55,6 @@ export function resolveQuality(win = globalThis, override) {
   const mobile = tier === 'mobile';
   const maxPixelRatio = 1.5, floor = mobile ? 0.85 : 1, startPixelRatio = mobile ? 1.25 : maxPixelRatio;
   const dpr = (win && win.devicePixelRatio) || 1;
-  return { choice, tier, quality: mobile ? 'low' : 'high', ultra: tier === 'ultra', maxPixelRatio, startPixelRatio, floor,
+  return { choice, tier, quality: mobile ? 'low' : 'high', ultra: tier === 'ultra', style: mobile ? 'default' : readStyle(win), maxPixelRatio, startPixelRatio, floor,
     pixelRatio: Math.min(dpr, startPixelRatio), auto: detectTier(win) };
 }

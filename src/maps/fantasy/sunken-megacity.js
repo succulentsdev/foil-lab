@@ -319,6 +319,11 @@ export default {
     waveHeight: 0.5, foamAmount: 0.2,
     glow: { a: 0x3ae0d0, b: 0x7a2a6a, caustics: 0.15 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x1a1b36, fogMid: 0x8a2e6b, fogHorizon: 0xf28482, fogStart: 30, fogEnd: 3800, fogHeightFalloff: 0.014, rim: 0.35, edge: 0.15, exposure: 1.04,
+    water: { shallow: 0x4aa8a0, mid: 0x23605a, deep: 0x0a2c30, bands: [1.5, 8], foamWidth: 1.6 },   // crisp waterline foam on the ruins
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.85, bloom: { strength: 0.5, radius: 0.6 },   // lit rooms (tungsten / cyan) carry the glow

@@ -205,6 +205,11 @@ export default {
     reflectivity: 1, fresnelPower: 4, r0: 0.3, clarity: 0, chop: 0.02, mirror: 0.8, specPower: 2400,
     waveHeight: 0, foamAmount: 0, iridescence: 0.06, salt: 0.09,
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x1c1438, fogMid: 0x6b3fa0, fogHorizon: 0xd9b8ff, fogStart: 40, fogEnd: 7000, fogHeightFalloff: 0.012, rim: 0.45, exposure: 1.04,
+    water: { shallow: 0x8a6ac8, mid: 0x4a2a7a, deep: 0x120c3a, bands: [0.8, 4], foamWidth: 0.9 },
+  },
   // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
   ultra: {
     hdr: 0.85, bloom: { strength: 0.5, radius: 0.6 },
