@@ -124,7 +124,7 @@ def lookup_spec(name: str) -> dict:
 
 
 # ---- reference image ------------------------------------------------------------------------------------------------
-_BAD = re.compile(r"logo|flag|map|diagram|plan|drawing|sketch|svg|icon|chart|crest|emblem|sail_?number|trophy|portrait|print|art\b|poster|painting|model|kit|toy|half.?hull|render|cad|blueprint", re.I)
+_BAD = re.compile(r"logo|flag|map|diagram|plan|drawing|sketch|svg|icon|chart|crest|emblem|sail_?number|trophy|portrait|print|art\b|poster|painting|model|kit|toy|half.?hull|render|\bcad\b|blueprint", re.I)
 _GOOD = re.compile(r"side|profile|sailing|underway|racing|regatta|foiling", re.I)
 # Hull-only references: the sim draws mast and sail in three.js, so image-to-3D only needs the hull.
 _HULL = re.compile(r"hull|trailer|dolly|trolley|beach|ashore|launch|boatyard|cradle|capsiz", re.I)
@@ -209,18 +209,29 @@ def _remove_bg(img):
 def _hull_band(bb, img_size, spec, alpha=None):
     """Bottom band of the subject's box that holds the hull (side view), or None if the photo can't show a whole hull.
     The sail and mast above it are cropped away; the sim draws them in three.js."""
-    x0, y0, x1, y1 = bb
-    w, h = x1 - x0, y1 - y0
+    import numpy as np
     W, H = img_size
-    if y1 >= H - 2 or w < 0.25 * W:          # hull cut off by the bottom edge, or the boat is a speck / a sail close-up
-        return None
+    x0, y0, x1, y1 = bb
+    if alpha is not None:   # the cut-out often keeps water / shore: drop bottom rows that span (almost) the whole photo
+        m = np.asarray(alpha) > 24
+        while y1 - 1 > y0 and m[y1 - 1].mean() > 0.8:
+            y1 -= 1
+        cols = np.nonzero(m[y0:y1].any(0))[0]
+        if cols.size:
+            x0, x1 = int(cols[0]), int(cols[-1]) + 1
+    w, h = x1 - x0, y1 - y0
+    if y1 >= H - 2:
+        return None, "boat cut off by the bottom edge"
+    if w > 0.97 * W:
+        return None, f"boat runs off both sides ({w}/{W} px)"
+    if w < 0.25 * W:
+        return None, f"boat too small or a close-up ({w}/{W} px wide)"
     loa = float(spec.get("loa") or 4)
     ratio = min(0.4, max(0.14, 2.0 * float(spec.get("hullDepth") or loa * 0.1) / loa))
     if spec.get("mastHeight") and w / max(h, 1) < 0.35 * loa / float(spec["mastHeight"]):
-        return None                           # far taller than a whole rigged boat: a sail or mast close-up
+        return None, f"far taller than a whole boat ({w}x{h} px): a sail or mast close-up"
     top = max(y0, int(y1 - w * ratio))
     if alpha is not None:   # tighten to the hull's top edge: going up, the first row much narrower than the hull
-        import numpy as np
         rows = (np.asarray(alpha.crop((x0, top, x1, y1))) > 24).sum(1)
         if rows.size and rows.max() > 0:
             full = rows.max()
@@ -228,7 +239,7 @@ def _hull_band(bb, img_size, spec, alpha=None):
                 if rows.size - i > 0.35 * rows.size and rows[i] < 0.6 * full:
                     top += i + 1
                     break
-    return (x0, top, x1, y1)
+    return (x0, top, x1, y1), ""
 
 
 def fetch_reference(name: str, work: Path, lead: str | None = None, spec: dict | None = None):
@@ -267,9 +278,9 @@ def fetch_reference(name: str, work: Path, lead: str | None = None, spec: dict |
         if not bb or (bb[2] - bb[0]) * (bb[3] - bb[1]) < 0.02 * cut.size[0] * cut.size[1]:
             log(f"reference: skip '{c['title'][:60]}' (couldn't cut the boat out)")
             continue
-        hb = _hull_band(bb, cut.size, spec, cut.getchannel("A"))
+        hb, why = _hull_band(bb, cut.size, spec, cut.getchannel("A"))
         if not hb:
-            log(f"reference: skip '{c['title'][:60]}' (no whole hull in view)")
+            log(f"reference: skip '{c['title'][:60]}' (no whole hull in view: {why})")
             continue
         log(f"reference: hull band {int(hb[2] - hb[0])}x{int(hb[3] - hb[1])} px of a {int(bb[2] - bb[0])}x{int(bb[3] - bb[1])} px boat (sail cropped)")
         bb = tuple(int(v) for v in hb)
