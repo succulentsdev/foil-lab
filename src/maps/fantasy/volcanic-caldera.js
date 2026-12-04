@@ -7,7 +7,7 @@
 //   far (600 m+):    the caldera rim all round, lava rivers in its gullies, and the volcano itself to the north with a
 //                    glowing crater and a column of smoke (rides with you).
 import * as THREE from 'three';
-import { TAU, rng, wrapD, jaggedColumn, rockGeometry, facetedPrism, basaltCluster, setInst, scatter, ridgeRing, M4, mergeFree } from './core.js';
+import { TAU, rng, wrapD, jaggedColumn, rockGeometry, facetedPrism, basaltCluster, organicTube, setInst, scatter, ridgeRing, M4, mergeFree } from './core.js';
 
 const T = 2600;
 const K1 = TAU / T;
@@ -18,7 +18,16 @@ const dist = (ax, az, bx, bz) => Math.hypot(wrapD(ax - bx, T), wrapD(az - bz, T)
 const L = rng(4409);
 const place = scatter(L, T);
 const clearOf = (lists, pad) => (x, z) => lists.every((list) => list.every((o) => dist(x, z, o.x, o.z) > (o.rad || 0) + pad));
-const start = [{ x: SPAWN.x, z: SPAWN.z, rad: 130 }];
+// the caldera's own cone, smoking, 650 m from the start (in the tile, so you can sail round its foot)
+const PEAK = { x: SPAWN.x + 380, z: SPAWN.z - 530, R: 230, H: 250 };
+// basalt sea arches to thread through, near the start
+const ARCHES = [
+  { x: SPAWN.x - 70, z: SPAWN.z - 150, ry: 0.35, S: 46, H: 40, th: 7.5, seed: 3 },
+  { x: SPAWN.x + 175, z: SPAWN.z + 60, ry: 1.9, S: 56, H: 52, th: 9, seed: 7 },
+  { x: SPAWN.x - 120, z: SPAWN.z + 200, ry: -0.6, S: 40, H: 34, th: 6.5, seed: 11 },
+];
+ARCHES.forEach((a) => { a.feet = [-1, 1].map((s) => ({ x: a.x + Math.cos(a.ry) * s * a.S / 2, z: a.z - Math.sin(a.ry) * s * a.S / 2, r: a.th * 1.7 })); a.rad = a.S / 2 + a.th * 2; });
+const start = [{ x: SPAWN.x, z: SPAWN.z, rad: 130 }, { x: PEAK.x, z: PEAK.z, rad: PEAK.R + 20 }, ...ARCHES];
 // horseshoe amphitheatres: an arc of cliff opening toward ry (sail in through the mouth)
 const AMPHI = place([], 5, 760, clearOf([start], 150), (x, z) => {
   const R = L.range(95, 135), arc = L.range(3.4, 3.9), ry = L() * TAU, cols = [];
@@ -88,6 +97,50 @@ function lavaFallGeometry(hi) {
   return g;
 }
 
+// a sea arch: a thick, knobbly basalt bow over the water (span along local x), thicker at its feet
+function archGeometry(a, hi) {
+  const pts = [];
+  for (let k = 0; k <= 16; k++) { const u = k / 16, th = Math.PI * u; pts.push(new THREE.Vector3(-Math.cos(th) * a.S / 2, Math.sin(th) * (a.H + 8) - 8, Math.sin(th * 2) * 2)); }
+  const g = organicTube(pts, { segments: hi ? 48 : 26, radial: hi ? 14 : 9, radius: (u) => a.th * (1 + 0.8 * Math.pow(Math.abs(u - 0.5) * 2, 3)), bulge: 0.28, seed: a.seed });
+  const parts = [g];
+  for (const s of [-1, 1]) {   // a skirt of fallen columns round each foot
+    const c = basaltCluster({ radius: a.th * 1.9, col: hi ? 2.2 : 3, hMin: 2, hMax: a.th * 1.6, seed: a.seed + (s > 0 ? 5 : 9) });
+    c.translate(s * a.S / 2, -1, 0); parts.push(c);
+  }
+  return mergeFree(parts);
+}
+// the caldera cone: a broad jagged cone with a broken crater rim and ash ribs down its flanks
+function peakGeometry(hi) {
+  // a concave cone (lathe), then carved: radial gullies down the flanks, a broken lip, flat-shaded so the ridges read
+  const prof = [];
+  for (let k = 0; k <= 20; k++) { const u = k / 20; prof.push(new THREE.Vector2(PEAK.R * (0.22 + 0.78 * Math.pow(1 - u, 1.6)), -30 + u * (PEAK.H + 30))); }
+  prof.push(new THREE.Vector2(PEAK.R * 0.17, PEAK.H - 6), new THREE.Vector2(PEAK.R * 0.12, PEAK.H - 30));
+  let g = new THREE.LatheGeometry(prof, hi ? 72 : 40);
+  const p = g.attributes.position, r = rng(4411), ph = [r() * TAU, r() * TAU, r() * TAU];
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k), y = p.getY(k), z = p.getZ(k), a = Math.atan2(z, x), rr = Math.hypot(x, z), h = Math.max(0, y) / PEAK.H;
+    const gully = 0.07 * Math.pow(Math.abs(Math.sin(a * 9 + ph[0] + 2 * h)), 0.6) + 0.05 * Math.sin(a * 23 + ph[1] + 5 * h) + 0.04 * Math.sin(a * 4 + ph[2]);
+    const lip = y > PEAK.H * 0.9 ? 0.12 * Math.sin(a * 5 + ph[1]) : 0;
+    const f = 1 - gully * (0.4 + 0.6 * (1 - h)) + lip * 0.3;
+    p.setX(k, x * f); p.setZ(k, z * f); if (y > PEAK.H * 0.9) p.setY(k, y + lip * 40);
+    void rr;
+  }
+  g = g.toNonIndexed(); g.computeVertexNormals();
+  const rim = new THREE.TorusGeometry(PEAK.R * 0.24, PEAK.R * 0.045, hi ? 8 : 5, hi ? 40 : 22); rim.rotateX(Math.PI / 2); rim.translate(0, PEAK.H - 4, 0);
+  rim.deleteAttribute('uv'); g.deleteAttribute('uv');
+  return mergeFree([g, rim]);
+}
+// a column of ash: puffs stacked and drifting downwind (+x), wider as they rise (local y 0..~700)
+function plumeGeometry(hi) {
+  const r = rng(52), parts = [];
+  for (let k = 0; k < 14; k++) {
+    const u = k / 13, s = 40 + 150 * u;
+    const p = new THREE.IcosahedronGeometry(1, hi ? 3 : 2); p.scale(s * r.range(0.8, 1.1), s * 0.7, s * r.range(0.8, 1.1));
+    p.translate(u * u * 380 + r.range(-15, 15), 20 + u * 640, r.range(-25, 25)); parts.push(p);
+  }
+  return mergeFree(parts);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 export default {
   id: 'volcanic-caldera',
@@ -133,6 +186,8 @@ export default {
     for (const o of ORGANS) d = Math.min(d, dist(x, z, o.x, o.z) - o.r);
     for (const s of STACKS) d = Math.min(d, dist(x, z, s.x, s.z) - s.r * 1.25);
     for (const v of VENTS) d = Math.min(d, dist(x, z, v.x, v.z) - 5);
+    for (const a of ARCHES) for (const f of a.feet) d = Math.min(d, dist(x, z, f.x, f.z) - f.r);
+    d = Math.min(d, dist(x, z, PEAK.x, PEAK.z) - PEAK.R * 0.97);
     return d;
   },
 
@@ -164,6 +219,32 @@ export default {
     for (const o of ORGANS) { const m = kit.mesh(basaltCluster({ radius: o.r, col: hi ? 2.9 : 3.6, hMin: 3, hMax: o.hMax, seed: o.seed % 9973 }), basaltMat, 'lava.organ'); m.position.set(o.x, -1, o.z); group.add(m); }
     for (const s of STACKS) { const m = kit.mesh(stackGeometry(s, hi), crustMat, 'lava.stack'); m.position.set(s.x, 0, s.z); m.rotation.y = r() * TAU; group.add(m); }
 
+    // sea arches near the start
+    for (const a of ARCHES) { const m = kit.mesh(archGeometry(a, hi), basaltMat, 'lava.arch'); m.position.set(a.x, 0, a.z); m.rotation.y = a.ry; group.add(m); }
+    // the caldera cone, its crater glow, lava rivers on its flank, and the ash plume
+    const peakMat = kit.fx({ name: 'lava.peak', features: ['DETAIL', 'VEINS'], color: 0x1a1416, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.012, 0.06, 120, 0.7], detail: [0.08, 0.6, 0.5, 0.7], rim: 0x6a1a06, rimPow: 3, spec: 0.2 });
+    const peak = kit.mesh(peakGeometry(hi), peakMat, 'lava.peak'); peak.position.set(PEAK.x, 0, PEAK.z); group.add(peak);
+    const glowMat = kit.fx({ name: 'lava.peak.crater', features: ['GLOW', 'PULSE'], color: 0xff6a18, emissive: 0xff9a30, params2: [0, 1, 0.6, 0], alpha: 0.9, additive: true, transparent: true, depthWrite: false });
+    const craterGlow = kit.mesh(new THREE.CylinderGeometry(PEAK.R * 0.2, PEAK.R * 0.26, 40, hi ? 40 : 20, 1, true), glowMat, 'lava.peak.glow');
+    craterGlow.position.set(PEAK.x, PEAK.H + 6, PEAK.z); craterGlow.renderOrder = 6; group.add(craterGlow);
+    const ashMat = kit.fx({ name: 'lava.ash', features: ['GRAD', 'DETAIL'], color: 0xa84a1c, color2: 0x3a3230, emissive: 0x2a0c04, params: [1, 1, 0, 420], detail: [0.012, 10, 0.3, 0.95], alpha: 0.88, transparent: true, depthWrite: false, rim: 0x6a3020, rimPow: 2 });
+    const ash = kit.mesh(plumeGeometry(hi), ashMat, 'lava.ash.plume'); ash.position.set(PEAK.x, PEAK.H - 10, PEAK.z); ash.renderOrder = 4; group.add(ash);
+    // embers streaming sideways across the sky in long bands, round the boat
+    const emberMat = kit.fx({ name: 'lava.embers', features: ['GLOW'], color: 0xff8a2a, emissive: 0xffa040, alpha: 0.9, additive: true, transparent: true, depthWrite: false });
+    const emberGeo = new THREE.CylinderGeometry(0.09, 0.03, 1, 4, 1); emberGeo.rotateZ(Math.PI / 2);
+    const EMB = [];
+    for (let b = 0; b < 5; b++) { const y0 = 70 + b * 60 + r.range(-15, 15), z0 = r.range(-500, 500), tilt = r.range(-0.15, 0.15);
+      for (let k = 0; k < (hi ? 130 : 70); k++) EMB.push({ x0: r.range(0, 1400), y: y0 + r.range(-10, 10), z: z0 + r.range(-40, 40), tilt, v: r.range(18, 30), len: r.range(2.5, 7), ph: r() * TAU }); }
+    const embers = kit.instanced(emberGeo, emberMat, EMB.length, 'lava.embers'); embers.renderOrder = 6; group.add(embers);
+    const placeEmbers = (time, bx, bz) => {
+      EMB.forEach((e, i) => {
+        const lx = ((e.x0 + time * e.v) % 1400) - 700;
+        setInst(embers, i, bx + lx, e.y + lx * e.tilt + 3 * Math.sin(time * 0.7 + e.ph), bz + e.z, 0.05 * Math.sin(e.ph), e.len, 0, 0, 1);
+      });
+      embers.instanceMatrix.needsUpdate = true;
+    };
+    placeEmbers(0, SPAWN.x, SPAWN.z);
+
     // lava falls (with steam where they hit), steam vents with rings of fire on the water
     const falls = kit.instanced(lavaFallGeometry(hi), fallMat, Math.max(1, FALLS.length), 'lava.falls');
     FALLS.forEach((f, i) => setInst(falls, i, f.x, f.y, f.z, f.ry, f.w, 0, Math.PI, f.y + 2));
@@ -191,8 +272,9 @@ export default {
     for (const [R, hMin, hMax, seed] of [[1800, 140, 320, 4], [2500, 260, 520, 11]]) {
       const g = ridgeRing({ R, hMin, hMax, seed, spires: (q) => {
         const out = [];
-        for (let i = 0; i < 28; i++) {
-          const a = q() * TAU, hh = hMax * q.range(1.0, 1.5), c = jaggedColumn({ height: hh, radius: hh * q.range(0.12, 0.2), top: 0.2, sides: 9, rings: 12, jag: 0.15, seed: 8 + i });
+        for (let i = 0; i < 28; i++) {   // a mix of fangs, broad flat-topped mesas and smoking cones, so the rim is not one saw
+          const kind = i % 4, a = q() * TAU, hh = hMax * (kind === 1 ? q.range(0.5, 0.8) : q.range(0.7, 1.6));
+          const c = jaggedColumn({ height: hh, radius: hh * (kind === 1 ? q.range(0.5, 0.8) : kind === 2 ? q.range(0.45, 0.6) : q.range(0.1, 0.2)), top: kind === 1 ? q.range(0.6, 0.8) : kind === 2 ? 0.14 : 0.12, sides: 11, rings: 12, jag: kind === 1 ? 0.08 : 0.15, seed: 8 + i, lean: q.range(-0.08, 0.08) });
           c.applyMatrix4(M4(Math.cos(a) * R * q.range(1.0, 1.08), -20, Math.sin(a) * R * q.range(1.0, 1.08), 0, q() * TAU, 0)); out.push(c);
         }
         return out;
@@ -212,7 +294,8 @@ export default {
     return {
       update(dt, time, boat) {
         if (boat) horizon.position.set(boat.x, 0, boat.z);
-        plume.rotation.y = time * 0.01;
+        plume.rotation.y = time * 0.01; ash.rotation.y = 0.02 * Math.sin(time * 0.05);
+        if (boat) placeEmbers(time, boat.x, boat.z);
       },
       dispose() {},
     };

@@ -405,8 +405,15 @@ void main(){
     glow += mix(uGlowA, uGlowB, flow) * lane * flow * uFx2.y * (0.5 + 0.5 * vn2(xz * 0.5 + uTime));
   }
   if (uFx.y > 0.0) {   // magma cracks under dark basalt water
-    vec2 cc = cell2(xz * 0.022 + vec2(0.0, uTime * 0.004)); vec2 c2 = cell2(xz * 0.07 + 5.0);
-    float crack = (1.0 - smoothstep(0.0, 0.06, cc.y)) * 0.9 + (1.0 - smoothstep(0.0, 0.05, c2.y)) * 0.4;
+    // the cell edges are domain-warped so the cracks wander, swell and pinch, and some cool off and go dark,
+    // instead of reading as a hex grid; ridged noise adds stray veins between them
+    vec2 wq = xz * 0.022 + vec2(0.0, uTime * 0.004) + (vec2(fbm2g(xz * 0.009), fbm2g(xz * 0.009 + 17.3)) - 0.5) * 1.6;
+    vec2 cc = cell2(wq); vec2 c2 = cell2(xz * 0.07 + 5.0 + (vec2(vn2(xz * 0.04), vn2(xz * 0.04 + 9.0)) - 0.5) * 0.9);
+    float wid = 0.025 + 0.06 * vn2(xz * 0.012 + 3.0);
+    float hot = 0.3 + 0.7 * smoothstep(0.25, 0.65, vn2(xz * 0.015 + 7.0));
+    float rv = 1.0 - abs(2.0 * fbm2g(xz * 0.016 + 4.0) - 1.0);
+    float crack = (1.0 - smoothstep(0.0, wid, cc.y)) * 0.9 * hot + (1.0 - smoothstep(0.0, 0.035, c2.y)) * 0.35 * smoothstep(0.45, 0.8, vn2(xz * 0.03 + 2.0))
+                + smoothstep(0.94, 0.99, rv) * 0.45 + (1.0 - smoothstep(0.0, 0.3, cc.y)) * 0.07 * hot;
     float heat = 0.6 + 0.4 * sin(uTime * 0.8 + cc.x * 9.0);
     glow += mix(uGlowA, uGlowB, heat) * crack * heat * uFx.y * (1.0 - 0.6 * F);
   }

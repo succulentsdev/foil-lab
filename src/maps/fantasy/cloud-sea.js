@@ -7,7 +7,7 @@
 //                    mooring them to the peaks;
 //   far (600 m+):    snow-capped mountain ranges all round, more islands drifting far off (rides with you).
 import * as THREE from 'three';
-import { TAU, rng, wrapD, jaggedColumn, rockGeometry, organicTube, setInst, scatter, ridgeRing, M4, mergeFree } from './core.js';
+import { TAU, rng, wrapD, jaggedColumn, rockGeometry, organicTube, setInst, scatter, ridgeRing, M4, mergeFree, bevelBox, facetedPrism } from './core.js';
 
 const T = 3000;
 const K1 = TAU / T;
@@ -32,6 +32,28 @@ for (const isl of ISLANDS) {
   }
 }
 const FEET = CHAINS.filter((c) => c.foot).map((c) => ({ x: c.b[0], z: c.b[2] }));
+// a ruined stone aqueduct marching across the cloud near the start: 7 arches you sail under, turned to miss the peaks
+const AQ_SPAN = 26, AQ_N = 7, AQ_H = 30;
+const AQUEDUCT = (() => {
+  for (let k = 0; k < 72; k++) {
+    const a = k * TAU / 72, d = 125 + (k % 3) * 25, cx = SPAWN.x + Math.cos(a) * d, cz = SPAWN.z + Math.sin(a) * d, ry = a + Math.PI / 2;
+    const piers = [];
+    for (let j = 0; j <= AQ_N; j++) { const u = (j - AQ_N / 2) * AQ_SPAN; piers.push({ x: cx + Math.cos(ry) * u, z: cz - Math.sin(ry) * u }); }
+    if (piers.every((q) => PEAKS.every((p) => dist(q.x, q.z, p.x, p.z) > p.r * 1.2 + 14) && dist(q.x, q.z, SPAWN.x, SPAWN.z) > 60)) return { x: cx, z: cz, ry, piers };
+  }
+  return { x: SPAWN.x, z: SPAWN.z + 170, ry: 0, piers: [] };
+})();
+// thermals: golden spirals rising round the peaks nearest the start and a scatter of others (they lift you: windField)
+const THERMALS = PEAKS.map((p) => ({ p, d: dist(p.x, p.z, SPAWN.x, SPAWN.z) })).sort((a, b) => a.d - b.d)
+  .filter((o, i) => i < 4 || i % 5 === 0).map(({ p }, i) => ({ x: p.x, z: p.z, R: p.r + 22, h: 70 + p.h, ph: i * 1.7 }));
+// flocks of light-birds wheeling over the cloud; two near the start
+const FLOCKS = [];
+{ const LF = rng(808);
+  for (let k = 0; k < 7; k++) {
+    const a = LF() * TAU, d = k < 2 ? LF.range(90, 220) : LF.range(300, T / 2);
+    FLOCKS.push({ x: SPAWN.x + Math.cos(a) * d, z: SPAWN.z + Math.sin(a) * d, y: LF.range(30, 75), R: LF.range(40, 90), w: LF.range(0.08, 0.16) * LF.sign(), ph: LF() * TAU, n: 22 });
+  }
+}
 
 // ---- geometry ----
 // a peak breaking the cloud: a jagged spire or a flat-topped mesa with a broken shoulder
@@ -79,6 +101,48 @@ function fallGeometry(hi) {
   const g = new THREE.CylinderGeometry(1.6, 1.0, 1, hi ? 18 : 10, hi ? 12 : 6, true, -Math.PI / 2, Math.PI);
   g.translate(0, 0.5, 0);
   return g;
+}
+// a glowing crystal anchor hanging under an island: one long point and a ring of smaller ones (unit: island R = 1)
+function anchorGeometry(hi) {
+  const parts = [], r = rng(77);
+  // built at 100x (facetedPrism starts 2 units below 0) and scaled down to the unit
+  const main = facetedPrism({ height: 62, radius: 7.5, sides: 6, chamfer: 0, tip: 0.35 }); main.rotateX(Math.PI); parts.push(main);
+  for (let k = 0; k < (hi ? 7 : 5); k++) {
+    const a = k / (hi ? 7 : 5) * TAU + r.range(-0.3, 0.3), c = facetedPrism({ height: r.range(20, 36), radius: r.range(3, 5), sides: 6, chamfer: 0, tip: 0.4 });
+    c.rotateX(Math.PI); c.applyMatrix4(M4(Math.cos(a) * 8, 2, Math.sin(a) * 8, Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45)); parts.push(c);
+  }
+  const g = mergeFree(parts); g.scale(0.01, 0.01, 0.01);
+  return g;
+}
+// a rising golden spiral: two strands, three turns, radius 1, height 1
+function spiralGeometry(hi) {
+  const parts = [];
+  for (const off of [0, Math.PI]) {
+    const pts = [];
+    for (let k = 0; k <= 72; k++) { const u = k / 72, a = off + u * TAU * 3; pts.push(new THREE.Vector3(Math.cos(a) * (1 - 0.25 * u), u, Math.sin(a) * (1 - 0.25 * u))); }
+    parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), hi ? 160 : 90, 0.022, hi ? 6 : 4, false));
+  }
+  return mergeFree(parts);
+}
+// a light-bird: two swept wings (tips at y = 0.3, flapped by the instance's y scale)
+function birdGeometry() {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.7, -1.7, 0.3, -0.5, 0, 0, -0.35, 0, 0, 0.7, 0, 0, -0.35, 1.7, 0.3, -0.5], 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 1, 0, 0, 0.5, 0, 0.5, 1, 0.5, 0, 1, 0], 2));
+  g.computeVertexNormals();
+  return g;
+}
+// one aqueduct bay: a pier, a round arch to the next pier, the channel deck on top (span along +x from the pier)
+function aqueductGeometry(hi, last) {
+  const parts = [];
+  const pier = bevelBox(6, AQ_H + 10, 7, 0.5, 1); pier.translate(0, -10, 0); parts.push(pier);
+  const cap = bevelBox(7.4, 1.4, 8.4, 0.4, 1); cap.translate(0, AQ_H - 13, 0); parts.push(cap);
+  if (!last) {
+    const arch = new THREE.TorusGeometry(AQ_SPAN / 2 - 3, 2.6, hi ? 6 : 4, hi ? 18 : 10, Math.PI); arch.scale(1, 1, 1.25); arch.translate(AQ_SPAN / 2, AQ_H - 12, 0); parts.push(arch);
+    const deck = bevelBox(AQ_SPAN + 0.2, 4, 8, 0.4, 1); deck.translate(AQ_SPAN / 2, AQ_H - 1.5, 0); parts.push(deck);
+    for (const s of [-1, 1]) { const wall = bevelBox(AQ_SPAN + 0.2, 1.6, 0.9, 0.25, 1); wall.translate(AQ_SPAN / 2, AQ_H + 2.4, s * 3.5); parts.push(wall); }
+  }
+  return mergeFree(parts);
 }
 // a curtain of moss hanging from y = 0 (STRAND: uv.y = 0 at the top)
 function curtainGeometry(w, h) {
@@ -131,6 +195,7 @@ export default {
     let d = Infinity;
     for (const p of PEAKS) d = Math.min(d, dist(x, z, p.x, p.z) - p.r * 1.15);
     for (const f of FEET) d = Math.min(d, dist(x, z, f.x, f.z) - 3);
+    for (const q of AQUEDUCT.piers) d = Math.min(d, dist(x, z, q.x, q.z) - 4.2);
     return d;
   },
 
@@ -201,6 +266,56 @@ export default {
     placeLinks(0);
     group.add(links);
 
+    // glowing crystal anchors under every island (they bob with it), with a soft halo
+    const crystalMat = kit.fx({ name: 'sky.crystal', features: ['GLOW', 'PULSE'], color: 0xbff8ff, emissive: 0x38b8e8, params2: [0, 1, 0.7, 0.02] });
+    const haloMat = kit.fx({ name: 'sky.crystal.halo', features: ['GLOW', 'PULSE'], color: 0x8ae8ff, emissive: 0x000000, params2: [0, 1, 0.7, 0.02], alpha: 0.4, additive: true, transparent: true, depthWrite: false });
+    const anchorGeo = anchorGeometry(hi), haloGeo = new THREE.IcosahedronGeometry(1, hi ? 3 : 2);
+    for (const { isl, g } of isles) {
+      const a = kit.mesh(anchorGeo, crystalMat, 'sky.crystal.anchor'); a.scale.setScalar(isl.R); a.position.y = -isl.R * 1.12; g.add(a);
+      const h = kit.mesh(haloGeo, haloMat, 'sky.crystal.halo'); h.scale.set(isl.R * 0.16, isl.R * 0.36, isl.R * 0.16); h.position.y = -isl.R * 1.3; h.renderOrder = 6; g.add(h);
+    }
+    // the aqueduct
+    const stoneMat = kit.fx({ name: 'sky.aqueduct', features: ['MOSS', 'DETAIL'], color: 0xc8b49a, color2: 0x6a9a3c, params2: [1e4, 2e4, 0, AQ_H - 2], detail: [0.4, 0.06, 0.4, 0.8], rim: 0xffc8a0, rimPow: 3, spec: 0.15 });
+    const aqGeo = aqueductGeometry(hi, false), aqEnd = aqueductGeometry(hi, true);
+    const aq = kit.instanced(aqGeo, stoneMat, AQ_N, 'sky.aqueduct'), aqe = kit.instanced(aqEnd, stoneMat, 1, 'sky.aqueduct.end');
+    AQUEDUCT.piers.forEach((q, j) => { if (j < AQ_N) setInst(aq, j, q.x, 0, q.z, AQUEDUCT.ry, 1); else setInst(aqe, 0, q.x, 0, q.z, AQUEDUCT.ry, 1); });
+    group.add(aq, aqe);
+    { const q = AQUEDUCT.piers[AQ_N] || { x: 0, z: 0 };   // the channel spills off the open end
+      const f = kit.instanced(fallGeometry(hi), fallMat, 1, 'sky.aqueduct.fall'); f.renderOrder = 6;
+      setInst(f, 0, q.x + Math.cos(AQUEDUCT.ry) * 1.5, AQ_H + 1, q.z - Math.sin(AQUEDUCT.ry) * 1.5, AQUEDUCT.ry + Math.PI / 2, 2.4, 0, Math.PI, AQ_H + 20); group.add(f); }
+    // thermals: golden double spirals turning as they rise, and rings lifting off the cloud
+    const goldMat = kit.fx({ name: 'sky.thermal', features: ['GLOW', 'PULSE'], color: 0xffc860, emissive: 0x3a2000, params2: [0, 1, 1.1, 0.06], alpha: 0.75, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const spirals = kit.instanced(spiralGeometry(hi), goldMat, THERMALS.length, 'sky.thermals'); spirals.renderOrder = 6;
+    const ringGeo = new THREE.TorusGeometry(1, 0.012, 4, hi ? 48 : 28); ringGeo.rotateX(Math.PI / 2);
+    const RINGS_PER = 4, rings = kit.instanced(ringGeo, goldMat, THERMALS.length * RINGS_PER, 'sky.thermal.rings'); rings.renderOrder = 6;
+    const placeThermals = (time) => {
+      THERMALS.forEach((th, i) => {
+        setInst(spirals, i, th.x, -4, th.z, time * 0.25 + th.ph, th.R, 0, 0, th.h);
+        for (let k = 0; k < RINGS_PER; k++) {
+          const u = ((time * 0.05 + k / RINGS_PER + th.ph * 0.1) % 1), s = th.R * (1 - 0.3 * u) * Math.min(1, u * 8) * Math.min(1, (1 - u) * 4);
+          setInst(rings, i * RINGS_PER + k, th.x, u * th.h, th.z, 0, Math.max(0.01, s));
+        }
+      });
+      spirals.instanceMatrix.needsUpdate = rings.instanceMatrix.needsUpdate = true;
+    };
+    placeThermals(0);
+    group.add(spirals, rings);
+    // light-birds: each flock wheels round its own centre, each bird flapping on its own beat
+    const birdMat = kit.fx({ name: 'sky.birds', features: ['GLOW'], color: 0xfff2c8, emissive: 0x6a4a18, alpha: 0.9, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const BIRDS = [];
+    for (const f of FLOCKS) for (let k = 0; k < f.n; k++) BIRDS.push({ f, a: r.range(-0.5, 0.5), dr: r.range(-14, 14), dy: r.range(-6, 6), fl: r.range(6, 9), ph: r() * TAU });
+    const birds = kit.instanced(birdGeometry(), birdMat, BIRDS.length, 'sky.birds'); birds.renderOrder = 6;
+    const placeBirds = (time) => {
+      BIRDS.forEach((b, i) => {
+        const f = b.f, a = f.ph + time * f.w + b.a * 0.6, R = f.R + b.dr;
+        const x = f.x + Math.cos(a) * R, z = f.z + Math.sin(a) * R, y = f.y + b.dy + 4 * Math.sin(time * 0.3 + b.ph);
+        setInst(birds, i, x, y, z, -a - (f.w > 0 ? 0 : Math.PI), 1.6, 0, 0, 1.6 * Math.sin(time * b.fl + b.ph));
+      });
+      birds.instanceMatrix.needsUpdate = true;
+    };
+    placeBirds(0);
+    group.add(birds);
+
     // boulders hovering low overhead, turning slowly
     const bGeos = [0, 1].map((v) => rockGeometry({ radius: 1, detail: hi ? 3 : 2, rough: 0.3, seed: 40 + v * 7, squashY: 0.8, flatBottom: false }));
     const BOULD = [];
@@ -237,7 +352,7 @@ export default {
       update(dt, time, boat) {
         if (boat) horizon.position.set(boat.x, 0, boat.z);
         for (const { isl, g } of isles) g.position.y = isl.y + bob(isl, time);
-        placeIslandProps(time); placeLinks(time); placeBoulders(time);
+        placeIslandProps(time); placeLinks(time); placeBoulders(time); placeThermals(time); placeBirds(time);
       },
       dispose() {},
     };

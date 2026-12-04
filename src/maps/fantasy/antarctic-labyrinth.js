@@ -5,7 +5,7 @@
 //   mid (150-600 m): clusters of pinnacle bergs 60-120 m, translucent blue where the sun comes through them;
 //   far (600 m+):    the cliff of an ice shelf all round and dark snow-streaked mountains behind it (rides with you).
 import * as THREE from 'three';
-import { TAU, rng, wrapD, fbm2, jaggedColumn, archGeometry, rockGeometry, setInst, ridgeRing, M4, mergeFree } from './core.js';
+import { TAU, rng, wrapD, fbm2, jaggedColumn, archGeometry, rockGeometry, facetedPrism, setInst, ridgeRing, M4, mergeFree } from './core.js';
 
 const C = 240;              // maze cell
 const N = 12;
@@ -58,7 +58,88 @@ function bergDist(b, x, z) {
   return inside ? -d : d;
 }
 
+// the glacier: a wall of ice 70-110 m tall right across the map, 600 m upwind of the start (its face looks toward -z),
+// 140 m thick; the maze stops short of it. Katabatic gusts pour off it (windField).
+const ZW = SPAWN.z + 600, WALL_D = 140, WALL_SEG = 360;
+const inWallBand = (z, pad) => { const d = wrapD(z - ZW - WALL_D / 2, T); return Math.abs(d) < WALL_D / 2 + pad; };
+for (const list of [BERGS, PINN, WAVES, ARCHES]) for (let k = list.length - 1; k >= 0; k--) {
+  const o = list[k]; if (inWallBand(o.z, (o.rmax || o.span || o.len || 50) * 0.6 + 40)) list.splice(k, 1);
+}
+// slush: patches of brash and grease ice that drag at the hulls (two close to the start)
+const SLUSH = [];
+{ const LS = rng(661);
+  const openAt = (x, z, R) => !inWallBand(z, R + 20) && BERGS.every((b) => dist(x, z, b.x, b.z) > b.rmax + R * 0.6) && PINN.every((p) => dist(x, z, p.x, p.z) > 50 + R);
+  for (let t = 0; SLUSH.length < 14 && t < 8000; t++) {
+    const near = SLUSH.length < 2, a = LS() * TAU, d = near ? LS.range(70, 150) : LS.range(200, T / 2);
+    const x = SPAWN.x + Math.cos(a) * d, z = SPAWN.z + Math.sin(a) * d, R = LS.range(22, 42);
+    if (!openAt(x, z, R) || dist(x, z, SPAWN.x, SPAWN.z) < R + 30 || SLUSH.some((o) => dist(o.x, o.z, x, z) < o.R + R + 60)) continue;
+    SLUSH.push({ x, z, R, seed: 1 + Math.floor(LS() * 1e6) });
+  }
+}
+const slushAt = (x, z) => { let m = 0; for (const o of SLUSH) { const d = dist(x, z, o.x, o.z); if (d < o.R * 1.2) m = Math.max(m, 1 - Math.max(0, d - o.R * 0.6) / (o.R * 0.6)); } return m; };
+// ice bridges: thin translucent spans joining neighbouring bergs high over a lead
+const BRIDGES = [];
+for (let a = 0; a < BERGS.length && BRIDGES.length < 18; a++) for (let b = a + 1; b < BERGS.length; b++) {
+  const A = BERGS[a], Bb = BERGS[b], d = dist(A.x, A.z, Bb.x, Bb.z), gap = d - A.rmax * 0.8 - Bb.rmax * 0.8;
+  if (gap < 25 || gap > 90 || d - 0.7 * (A.rmax + Bb.rmax) < 30 || BRIDGES.some((o) => o.a === A || o.a === Bb || o.b === A || o.b === Bb)) continue;
+  const ux = wrapD(Bb.x - A.x, T) / d, uz = wrapD(Bb.z - A.z, T) / d, span = d - 0.7 * (A.rmax + Bb.rmax), c = 0.7 * A.rmax + span / 2;   // feet well inside each top
+  BRIDGES.push({ a: A, b: Bb, x: A.x + ux * c, z: A.z + uz * c, ry: Math.atan2(-uz, ux), span, h: Math.min(A.h, Bb.h) - 3, seed: a * 31 + b });
+}
+
 // ---- geometry ----
+// cathedral spires on a tabular berg's top: faceted blue-ice towers, the tallest near the middle
+function spireCluster(b, hi) {
+  const r = rng(b.seed + 7), parts = [], n = b.R > 60 ? 3 + Math.floor(r() * 3) : 1 + Math.floor(r() * 2);
+  for (let k = 0; k < n; k++) {
+    const a = r() * TAU, d = k ? b.R * r.range(0.2, 0.5) : b.R * r.range(0, 0.15), h = (k ? r.range(14, 32) : r.range(28, 58)) * (b.R / 70);
+    const g = facetedPrism({ height: h + 4, radius: h * r.range(0.22, 0.32), sides: 5 + Math.floor(r() * 3), chamfer: 0.1, tip: r.range(0.35, 0.6), skew: r.range(-0.06, 0.06) });
+    g.applyMatrix4(M4(Math.cos(a) * d, b.h - 2, Math.sin(a) * d, r.range(-0.1, 0.1), r() * TAU, r.range(-0.1, 0.1))); parts.push(g);
+  }
+  return mergeFree(parts);
+}
+// one stretch of the glacier wall, WALL_SEG long (x local, centred), face at z = 0 looking toward -z, top sloping
+// back; every displacement uses the world x so the stretches join, and repeats with the tile
+function wallGeometry(x0, hi) {
+  const nx = hi ? 72 : 40, ny = hi ? 16 : 9, pos = [], idx = [];
+  const H = (wx) => 90 + 14 * Math.sin(wx * K1 * 3 + 1) + 8 * Math.sin(wx * K1 * 11 + 2) + 5 * Math.sin(wx * K1 * 29);
+  const face = (wx, y) => 6 * Math.sin(wx * K1 * 37 + y * 0.03) + 4 * Math.abs(Math.sin(wx * K1 * 91)) + 2.5 * Math.sin(wx * K1 * 173 + y * 0.12) - y * 0.06;
+  const rows = [];
+  for (let j = 0; j <= ny + 6; j++) {   // face rows up to the lip, then the top running back
+    const row = [];
+    for (let i = 0; i <= nx; i++) {
+      const lx = -WALL_SEG / 2 + (i / nx) * WALL_SEG, wx = x0 + lx, h = H(wx);
+      if (j <= ny) { const y = -10 + (j / ny) * (h + 10); row.push([lx, y, face(wx, y)]); }
+      else { const u = (j - ny) / 6; row.push([lx, h + u * 22 + 4 * Math.sin(wx * K1 * 53 + u * 3), face(wx, h) + u * WALL_D]); }
+    }
+    rows.push(row);
+  }
+  for (const row of rows) for (const p of row) pos.push(...p);
+  const W = nx + 1;
+  for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < nx; i++) { const a = j * W + i, b = a + 1, c = a + W, d = c + 1; idx.push(a, b, c, b, d, c); }
+  let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+  g = g.toNonIndexed(); g.computeVertexNormals();
+  const parts = [g];
+  const r = rng(Math.round(x0) + 9000);
+  for (let k = 0; k < (hi ? 9 : 5); k++) {   // seracs leaning off the lip
+    const lx = r.range(-WALL_SEG / 2 + 10, WALL_SEG / 2 - 10), h = H(x0 + lx), sh = r.range(14, 30);
+    const s2 = facetedPrism({ height: sh, radius: sh * r.range(0.3, 0.45), sides: 5, chamfer: 0.1, tip: r.range(0.2, 0.5) }); s2.deleteAttribute('uv');
+    s2.applyMatrix4(M4(lx, h - 3, face(x0 + lx, h) + r.range(4, 14), r.range(-0.25, -0.05), r() * TAU, r.range(-0.15, 0.15))); parts.push(s2.toNonIndexed());
+    s2.dispose();
+  }
+  return mergeFree(parts);
+}
+// an ice bridge: a thin bowed span between two berg tops (span along local x)
+function bridgeGeometry(o, hi) {
+  return archGeometry({ span: o.span, height: 8, thickness: 2.2, seed: o.seed % 97, radial: hi ? 12 : 8, segments: hi ? 40 : 24, bulge: 0.15, gnarl: 0.05 });
+}
+// a slush patch: a flat ragged disc of grease ice
+function slushGeometry(o, hi) {
+  const n = hi ? 48 : 28, pos = [0, 0, 0], idx = [];
+  for (let k = 0; k <= n; k++) { const a = k / n * TAU, rr = o.R * (0.8 + 0.35 * fbm2(Math.cos(a) * 1.5 + o.seed % 50, Math.sin(a) * 1.5, 3)); pos.push(Math.cos(a) * rr, 0, Math.sin(a) * rr); }
+  for (let k = 1; k <= n; k++) idx.push(0, k + 1, k);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
 // a tabular berg: the outline extruded into a fluted cliff with a rounded snow edge and an uneven top
 function bergGeometry(b, hi) {
   const s = new THREE.Shape(); b.rel.forEach(([x, z], k) => (k ? s.lineTo(x, -z) : s.moveTo(x, -z))); s.closePath();
@@ -134,7 +215,12 @@ export default {
     const lee = Math.max(0, 1 - Math.max(0, near) / 70);
     const dir = -Math.PI / 2 + 0.4 * Math.sin(K1 * x + 0.015 * t) + 0.2 * Math.sin(K1 * 2 * z - 0.02 * t) + 0.1 * Math.sin(t * TAU / 70);
     void i; void j;
-    return { speed: 1.05 - 0.3 * lee + 0.06 * Math.sin(K1 * 3 * (x + z) + 0.03 * t), direction: dir + 0.35 * lee * Math.sin(t * 0.4 + x * K1 * 7), turbulence: 0.02 + 0.12 * lee, updraft: 0, drag: 0 };
+    // katabatic: cold air pouring off the glacier face (toward -z), in pulses, strongest close under it
+    const front = -wrapD(z - ZW, T), kat = front > 0 && front < 700 ? Math.exp(-front / 260) : 0;
+    const pulse = Math.pow(Math.max(0, Math.sin(0.19 * t + K1 * 5 * x)), 2);
+    const dk = dir + 0.35 * lee * Math.sin(t * 0.4 + x * K1 * 7);
+    return { speed: 1.05 - 0.3 * lee + 0.06 * Math.sin(K1 * 3 * (x + z) + 0.03 * t) + kat * (0.25 + 0.55 * pulse), direction: dk + (-Math.PI / 2 - dk) * kat * 0.7,
+      turbulence: 0.02 + 0.12 * lee + 0.18 * kat * pulse, updraft: 0, drag: 0.55 * slushAt(x, z) };
   },
 
   // bergs (to their outline), pinnacles, the back of each frozen wave and the arch feet are solid
@@ -148,19 +234,29 @@ export default {
       d = Math.min(d, Math.hypot(lx + 14, Math.max(0, Math.abs(lz) - w.len * 0.42)) - 11);
     }
     for (const a of ARCHES) for (const sd of [-1, 1]) d = Math.min(d, dist(x, z, a.x + Math.cos(a.ry) * sd * a.span / 2, a.z - Math.sin(a.ry) * sd * a.span / 2) - 9);
+    { const w = wrapD(z - ZW - WALL_D / 2, T); d = Math.min(d, Math.abs(w) - WALL_D / 2 - 8); }   // the glacier (its face wanders ±12 m)
     return d;
   },
 
   buildScene(group, kit) {
     const r = rng(16), hi = kit.hi;
     // berg cliffs aqua at the waterline to snow above; pinnacles, waves and arches as translucent glacial ice
-    const bergMat = kit.fx({ name: 'ice.berg', features: ['GRAD', 'DETAIL', 'WET'], color: 0x3a8ab4, color2: 0xeef6ff, params: [1, 1, -2, 14], params2: [0, 1, 1.6, 0], detail: [0.12, 0.35, 0.4, 0.45], rim: 0x7ab8ff, rimPow: 2.5, spec: 0.55 });
-    const glacialMat = kit.fx({ name: 'ice.glacial', features: ['ICE', 'DETAIL'], color: 0x2a74b0, color2: 0xd8f4ff, detail: [0.2, 0.25, 0.3, 0.2], rim: 0x9ad8ff, rimPow: 2 });
+    const bergMat = kit.fx({ name: 'ice.berg', features: ['GRAD', 'DETAIL', 'WET'], color: 0x1e7ad8, color2: 0xeef6ff, params: [1, 1, -2, 16], params2: [0, 1, 1.6, 0], detail: [0.12, 0.35, 0.4, 0.45], rim: 0x7ab8ff, rimPow: 2.5, spec: 0.55 });
+    const glacialMat = kit.fx({ name: 'ice.glacial', features: ['ICE', 'DETAIL'], color: 0x1462d8, color2: 0xb8f0ff, detail: [0.2, 0.25, 0.3, 0.2], rim: 0x9ad8ff, rimPow: 2 });
     const floeMat = kit.fx({ name: 'ice.floes', features: ['GRAD', 'DETAIL'], color: 0x9ac4dc, color2: 0xf4f8ff, params: [1, 1, -0.1, 0.25], detail: [1.5, 0.03, 0.4, 0.6], rim: 0x8ab8f0, rimPow: 3, spec: 0.3 });
     const farMat = kit.fx({ name: 'ice.far', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x2c3444, color2: 0xe8eef8, params: [1, 1, 90, 260], detail: [0.025, 2, 0.3, 0.8], rim: 0x9ab0d8, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
     const shelfMat = kit.fx({ name: 'ice.far.shelf', features: ['FAR', 'GRAD', 'DETAIL'], color: 0x4a8ab8, color2: 0xf0f6ff, params: [1, 1, -10, 25], detail: [0.03, 1.5, 0.3, 0.6], rim: 0x9ad0ff, rimPow: 2.5, spec: 0.3, side: THREE.DoubleSide });
 
     for (const b of BERGS) { const m = kit.mesh(bergGeometry(b, hi), bergMat, 'ice.berg'); m.position.set(b.x, 0, b.z); group.add(m); }
+    for (const b of BERGS) if (b.R > 44) { const m = kit.mesh(spireCluster(b, hi), glacialMat, 'ice.cathedral'); m.position.set(b.x, 0, b.z); group.add(m); }
+    // the glacier wall, in stretches that each wrap on their own; a blue-white face with seracs on the lip
+    const wallMat = kit.fx({ name: 'ice.glacier', features: ['ICE', 'DETAIL'], color: 0x1856c0, color2: 0xd8f6ff, detail: [0.05, 1.2, 0.3, 0.3], rim: 0xa8e0ff, rimPow: 2 });
+    for (let x0 = -T / 2 + WALL_SEG / 2; x0 < T / 2; x0 += WALL_SEG) { const m = kit.mesh(wallGeometry(x0, hi), wallMat, 'ice.glacier'); m.position.set(x0, 0, ZW); group.add(m); }
+    // ice bridges between berg tops
+    for (const o of BRIDGES) { const m = kit.mesh(bridgeGeometry(o, hi), glacialMat, 'ice.bridge'); m.position.set(o.x, o.h, o.z); m.rotation.y = o.ry; group.add(m); }
+    // slush patches: a grease-ice disc and a crowd of brash
+    const slushMat = kit.fx({ name: 'ice.slush', features: ['DETAIL', 'SPECKLE'], color: 0x8aa8bc, color2: 0xe8f4ff, detail: [0.6, 0.05, 0.4, 0.5], rim: 0x9ac8f0, rimPow: 3, spec: 0.5 });
+    for (const o of SLUSH) { const m = kit.mesh(slushGeometry(o, hi), slushMat, 'ice.slush'); m.position.set(o.x, 0.06, o.z); group.add(m); }
     for (const p of PINN) { const m = kit.mesh(pinnacleGeometry(p, hi), glacialMat, 'ice.pinnacle'); m.position.set(p.x, 0, p.z); m.rotation.y = r() * TAU; group.add(m); }
     for (const w of WAVES) { const m = kit.mesh(waveGeometry(w, hi), glacialMat, 'ice.frozen-wave'); m.position.set(w.x, 0, w.z); m.rotation.y = w.ry; group.add(m); }
     for (const a of ARCHES) {
@@ -172,9 +268,13 @@ export default {
     const open = (x, z, pad) => BERGS.every((b) => dist(x, z, b.x, b.z) > b.rmax + pad) && PINN.every((p) => dist(x, z, p.x, p.z) > 50 + pad);
     const fGeos = [0, 1, 2].map((v) => rockGeometry({ radius: 1, detail: hi ? 2 : 1, rough: 0.2, seed: 80 + v * 3, squashY: 0.12, flatBottom: true }));
     const FLOES = [];
-    for (let t = 0; FLOES.length < kit.n(900) && t < 20000; t++) {
+    for (const o of SLUSH) for (let k = 0; k < (hi ? 90 : 45); k++) {   // the brash crowding each slush patch
+      const a = r() * TAU, d = Math.sqrt(r()) * o.R * 1.05;
+      FLOES.push({ x: o.x + Math.cos(a) * d, z: o.z + Math.sin(a) * d, s: r.range(0.5, 1.8), v: Math.floor(r() * 3), brash: true });
+    }
+    for (let t = 0; FLOES.length < kit.n(900) + SLUSH.length * (hi ? 90 : 45) && t < 20000; t++) {
       const x = r.range(-T / 2, T / 2), z = r.range(-T / 2, T / 2);
-      if (!open(x, z, 2) || dist(x, z, SPAWN.x, SPAWN.z) < 25) continue;
+      if (!open(x, z, 2) || dist(x, z, SPAWN.x, SPAWN.z) < 25 || inWallBand(z, 10)) continue;
       const brash = r() < 0.45;
       FLOES.push({ x, z, s: brash ? r.range(0.6, 1.6) : r.range(2, 7), v: Math.floor(r() * 3), brash });
     }
@@ -188,8 +288,9 @@ export default {
     const shelf = kit.mesh(ridgeRing({ R: 1700, seg: 420, rows: 2, hMin: 40, hMax: 58, seed: 13 }), shelfMat, 'ice.far.shelf'); shelf.frustumCulled = false;
     const peaks = kit.mesh(ridgeRing({ R: 2500, hMin: 160, hMax: 520, seed: 3, spires: (q) => {
       const out = [];
-      for (let i = 0; i < 26; i++) {
-        const a = q() * TAU, hh = q.range(500, 820), c = jaggedColumn({ height: hh, radius: hh * q.range(0.22, 0.32), top: 0.03, sides: 10, rings: 14, jag: 0.1, seed: 30 + i });
+      for (let i = 0; i < 26; i++) {   // horns, broad snow domes and long flat-topped massifs, not one row of fangs
+        const kind = i % 3, a = q() * TAU, hh = kind === 0 ? q.range(500, 820) : kind === 1 ? q.range(260, 420) : q.range(180, 300);
+        const c = jaggedColumn({ height: hh, radius: hh * (kind === 0 ? q.range(0.22, 0.32) : kind === 1 ? q.range(0.7, 1.0) : q.range(1.1, 1.6)), top: kind === 0 ? 0.03 : kind === 1 ? 0.25 : 0.7, sides: 10, rings: 14, jag: kind === 2 ? 0.05 : 0.1, seed: 30 + i });
         c.applyMatrix4(M4(Math.cos(a) * 2550 * q.range(1.0, 1.1), -40, Math.sin(a) * 2550 * q.range(1.0, 1.1), 0, q() * TAU, 0)); out.push(c);
       }
       return out;
