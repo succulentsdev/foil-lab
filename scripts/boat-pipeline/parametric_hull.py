@@ -14,6 +14,11 @@ With spec.lines (a lines table, like a designer's offsets) each station u (-1 tr
                       keel is then the bustle bottom
 Values between stations are monotone-cubic interpolated. Each section is a cubic from the keel (leaving at the
 deadrise angle) to the deck edge (arriving at the flare angle), then a cambered deck back to the centreline.
+appendages: foilArms (AC75 canting arms, origin on the cant axis, + T wings with bulbs as child objects),
+daggerboards (AC50 L boards, origin on the upper case bearing, local up along the canted case) and rudders (T rudders,
+origin on the stock), all separate objects that stage 3 parents to Hull instead of joining.
+UVs: hull lofts get livery UVs (U 0 transom .. 1 bow; V 0 port deck edge .. 0.325 keel .. 0.65 stbd deck edge, then
+the deck 0.65 .. 1.0 back to the port edge). Material slots: Hull_Livery, Cockpit_Carbon (trench liners), Hardware_Carbon.
 Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats; shape "foil"
 for a wing-section fairing, overhang past the hull centres, arch, root fillets into the hulls), pod (centre spine built from its own lines), prod (bowsprit), nets, slabs (thin boxes), blisters (ellipsoid fairings).
 Without spec.lines the older single-formula hull (spec.hull) is used.
@@ -180,7 +185,7 @@ def deck_z(hd, ND, recesses, hd_nom):
     return out
 
 
-def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=None):
+def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=None, uv=None):
     ln = Lines(L, table)
     verts, faces = [], []
     stations = [-math.cos(math.pi * i / NS) for i in range(NS + 1)]   # clustered at transom and stem
@@ -210,6 +215,15 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=
             if dark is not None and drop > 0.03:                          # recess interior: dark material
                 dark.add(len(verts) + len(pts))
             pts.append((x, y - drop, z))
+        if uv is not None:                                                # livery UVs: U stern 0 -> bow 1; V by arc length,
+            ns = 2 * NB                                                   # sides port edge 0 -> keel 0.325 -> stbd edge 0.65,
+            seg = [math.dist(pts[j][1:], pts[j + 1][1:]) for j in range(len(pts) - 1)] + [math.dist(pts[-1][1:], pts[0][1:])]
+            sa, da = max(sum(seg[:ns]), 1e-9), max(sum(seg[ns:]), 1e-9)   # deck stbd edge 0.65 -> port edge 1.0
+            c, vs = 0.0, []
+            for j in range(len(pts)):
+                vs.append(0.65 * c / sa if j <= ns else 0.65 + 0.35 * (c - sa) / da)
+                c += seg[j]
+            uv += [((u + 1) / 2, v) for v in vs]
         base = len(verts)
         verts += [(a, b, c + zc) for a, b, c in pts]
         if ring is None:
@@ -286,6 +300,149 @@ def tube_mesh(t, N=16):
 
 
 # ---- older single-formula hull (specs without lines) -----------------------------------------------------------------
+def naca_yt(t):
+    """NACA 00xx half thickness at chord fraction t (0 nose .. 1 tail), per unit thickness ratio."""
+    return 5 * (0.2969 * math.sqrt(t) - 0.126 * t - 0.3516 * t ** 2 + 0.2843 * t ** 3 - 0.1036 * t ** 4)
+
+
+def foil_sweep(path, chords, tcs, N=24):
+    """NACA 00xx sections swept along a path: chord along +X, nose forward, quarter chord on the path, thickness across
+    the path (a strut running down is thick sideways, a wing running across is thick vertically). Capped both ends."""
+    verts, faces, n = [], [], len(path)
+    for i, (p, c, tc) in enumerate(zip(path, chords, tcs)):
+        a, b = path[min(i + 1, n - 1)], path[max(i - 1, 0)]
+        tg = [a[k] - b[k] for k in range(3)]
+        nr = (0.0, tg[2], -tg[1])                                         # tangent x (1, 0, 0)
+        ln = math.hypot(*nr) or 1.0
+        for j in range(N):
+            ang = 2 * math.pi * j / N
+            t = (1 - math.cos(ang)) / 2
+            y = c * tc * naca_yt(t) * math.copysign(1, math.sin(ang) or 1)
+            verts.append((p[0] + c * (0.25 - t), p[1] + y * nr[1] / ln, p[2] + y * nr[2] / ln))
+    for i in range(n - 1):
+        faces += [(i * N + j, i * N + (j + 1) % N, (i + 1) * N + (j + 1) % N, (i + 1) * N + j) for j in range(N)]
+    faces += [tuple(range(N))[::-1], tuple(range((n - 1) * N, n * N))]
+    return verts, faces
+
+
+def bulb_mesh(c, length, radius, N=16, M=16):
+    """Torpedo fairing along X centred on c: round nose forward, long taper to a point aft."""
+    verts, faces = [(c[0] + 0.4 * length, c[1], c[2])], []
+    for i in range(1, M):
+        s = i / M
+        r = radius * (math.sqrt(1 - ((0.3 - s) / 0.3) ** 2) if s < 0.3 else 1 - ((s - 0.3) / 0.7) ** 2)
+        verts += [(c[0] + length * (0.4 - s), c[1] + r * math.cos(2 * math.pi * j / N), c[2] + r * math.sin(2 * math.pi * j / N)) for j in range(N)]
+    verts.append((c[0] - 0.6 * length, c[1], c[2]))
+    faces += [(0, 1 + (j + 1) % N, 1 + j) for j in range(N)]
+    for i in range(M - 2):
+        o = 1 + i * N
+        faces += [(o + j, o + (j + 1) % N, o + N + (j + 1) % N, o + N + j) for j in range(N)]
+    o, e = 1 + (M - 2) * N, len(verts) - 1
+    faces += [(o + j, o + (j + 1) % N, e) for j in range(N)]
+    return verts, faces
+
+
+def merge(*parts):
+    verts, faces = [], []
+    for v, f in parts:
+        faces += [tuple(len(verts) + q for q in fc) for fc in f]
+        verts += v
+    return verts, faces
+
+
+def add_part(name, vf, mat, wl, origin, rx=0.0, parent=None):
+    """Separate appendage object (not joined to the hull by stage 3): vertices in the sim frame, object origin on its
+    pivot, local axes = the sim axes turned rx about X (so a canted daggerboard slides along its own local up).
+    parent: (object, matrix) of the part it hangs from. Returns (object, world matrix)."""
+    from mathutils import Matrix, Vector
+    c, s = math.cos(rx), math.sin(rx)
+    rot = lambda v: (v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c)
+    dv = lambda v: Vector((v[0], -v[2], v[1]))                           # sim direction -> Blender
+    M = Matrix.Identity(4)
+    for k, ax in enumerate((rot((1, 0, 0)), rot((0, 0, -1)), rot((0, 1, 0)))):
+        for r in range(3):
+            M[r][k] = dv(ax)[r]
+    M.translation = Vector((origin[0], -origin[2], origin[1] - wl))
+    inv = M.inverted()
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(inv @ Vector((x, -z, y - wl))) for x, y, z in vf[0]], [], vf[1])
+    me.validate()
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    me.materials.append(mat)
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob["appendage"] = True
+    if parent:
+        ob.parent = parent[0]
+        ob.matrix_basis = parent[1].inverted() @ M
+    else:
+        ob.matrix_basis = M
+    return ob, M
+
+
+def appendages(ap, mat, wl):
+    """Foil arms + T wings (AC75), L daggerboards (AC50) and T rudders as separate pivoted objects (see module doc)."""
+    if ap.get("foilArms"):                                                # canting arm: origin on the cant axis (local X)
+        fa = ap["foilArms"]
+        for sz, side in ((1, "Stbd"), (-1, "Port")):
+            (py, pz), (ty, tz) = fa["pivot"], fa["tip"]
+            p0, p2 = (fa["x"], py, sz * pz), (fa["x"], ty, sz * tz)
+            ln = math.hypot(tz - pz, ty - py)
+            p1 = (fa["x"], (py + ty) / 2 + fa.get("bow", 0) * (tz - pz) / ln, sz * ((pz + tz) / 2 + fa.get("bow", 0) * (py - ty) / ln))
+            K = 28
+            path = [bezier_3d(p0, p1, p2, i / K) for i in range(K + 1)]
+            ch = [fa["chord"][0] + (fa["chord"][1] - fa["chord"][0]) * i / K for i in range(K + 1)]
+            tc = [fa["tc"][0] + (fa["tc"][1] - fa["tc"][0]) * i / K for i in range(K + 1)]
+            arm = add_part(f"FoilArm_{side}", foil_sweep(path, ch, tc), mat, wl, p0)
+            w, W = fa["wing"], 24                                         # T wing, a touch of gull droop to the tips
+            zs = [p2[2] + w["span"] / 2 * (2 * i / W - 1) for i in range(W + 1)]
+            k = [abs(2 * i / W - 1) for i in range(W + 1)]
+            wp = [(p2[0] + w.get("sweep", 0) * q, p2[1] - w.get("gull", 0) * q ** 1.6, z) for z, q in zip(zs, k)]
+            wc = [w["chord"][0] + (w["chord"][1] - w["chord"][0]) * q for q in k]
+            b = w["bulb"]
+            add_part(f"FoilWing_{side}", merge(foil_sweep(wp, wc, [w["tc"]] * len(wp)),
+                     bulb_mesh((p2[0] + b.get("x", 0), p2[1], p2[2]), b["length"], b["radius"])), mat, wl, p2, parent=arm)
+    if ap.get("daggerboards"):                                            # L board: origin on the upper case bearing,
+        db = ap["daggerboards"]                                           # local up along the (canted) case
+        for sz, side in ((1, "Stbd"), (-1, "Port")):
+            by, bz = db["bearing"]
+            th = -sz * math.radians(db["cant"])                           # tip outboard
+            c, s = math.cos(th), math.sin(th)
+            rot = lambda v: (v[0], v[1] * c - v[2] * s, v[1] * s + v[2] * c)
+            L, r, A = db["length"], db["elbow"], math.radians(90 + db["cant"])   # elbow turns past 90 so the wing lies level
+            loc = [(0, db["top"] - (db["top"] + L) * i / 16, 0) for i in range(17)]
+            loc += [(0, -L - r * math.sin(A * i / 12), -sz * r * (1 - math.cos(A * i / 12))) for i in range(1, 13)]
+            e, d = loc[-1], (0, -math.cos(A), -sz * math.sin(A))
+            loc += [(0, e[1] + d[1] * (db["wing"]["span"] - r) * i / 10, e[2] + d[2] * (db["wing"]["span"] - r) * i / 10) for i in range(1, 11)]
+            nw = 10
+            ch = [db["chord"]] * (len(loc) - nw) + [db["chord"] + (db["wing"]["chord"][1] - db["chord"]) * i / nw for i in range(1, nw + 1)]
+            tc = [db["tc"]] * (len(loc) - nw) + [db["wing"]["tc"]] * nw
+            o = (db["x"], by, sz * bz)
+            path = [(o[0] + q[0], o[1] + rot(q)[1], o[2] + rot(q)[2]) for q in loc]
+            add_part(f"Daggerboard_{side}", foil_sweep(path, ch, tc), mat, wl, o, rx=th)
+    for rd in ap.get("rudders", []):                                      # T rudder: origin on the stock axis (local up)
+        for sz in ((1, -1) if rd.get("mirror") else (1,)):
+            x, z = rd["x"], sz * rd.get("z", 0.0)
+            K = 12
+            path = [(x, rd["top"] + (rd["tip"] - rd["top"]) * i / K, z) for i in range(K + 1)]
+            ch = [rd["chord"][0] + (rd["chord"][1] - rd["chord"][0]) * i / K for i in range(K + 1)]
+            el, W = rd["elevator"], 12
+            k = [abs(2 * i / W - 1) for i in range(W + 1)]
+            ep = [(x - 0.05 * rd["chord"][1], rd["tip"], z + el["span"] / 2 * (2 * i / W - 1)) for i in range(W + 1)]
+            ec = [el["chord"][0] + (el["chord"][1] - el["chord"][0]) * q for q in k]
+            parts = [foil_sweep(path, ch, [rd["tc"]] * len(path)), foil_sweep(ep, ec, [el.get("tc", 0.12)] * len(ep))]
+            if rd.get("bulb"):
+                parts.append(bulb_mesh((x, rd["tip"], z), rd["bulb"]["length"], rd["bulb"]["radius"]))
+            nm = rd["name"] + (("_Stbd" if sz > 0 else "_Port") if rd.get("mirror") else "")
+            add_part(nm, merge(*parts), mat, wl, (x, rd["y"], z))
+
+
+def bezier_3d(p0, p1, p2, t):
+    return tuple((1 - t) ** 2 * a + 2 * (1 - t) * t * b + t * t * c for a, b, c in zip(p0, p1, p2))
+
+
 def formula_hull(L, B, D, h, NS=64, NR=32, zc=0.0):
     half, flat = L / 2, h.get("flat", 0.5)
     tr, bowP = h.get("transom", 0.7), h.get("bowP", 2.0)
@@ -334,7 +491,7 @@ def material(name, rgb, rough, alpha=1.0):
     return m
 
 
-def add_mesh(name, verts, faces, mat, wl, dark=None):
+def add_mesh(name, verts, faces, mat, wl, dark=None, uv=None):
     me = bpy.data.meshes.new(name)
     me.from_pydata([(x, -z, y - wl) for x, y, z in verts], [], faces)
     me.validate()
@@ -344,6 +501,13 @@ def add_mesh(name, verts, faces, mat, wl, dark=None):
     me.materials.append(mat)
     if dark:                                                              # (material, vertex ids): faces touching them
         me.materials.append(dark[0])
+    if uv:                                                                # per-vertex loft UVs; the quad across the port deck
+        lay = me.uv_layers.new(name="UVMap")                              # edge seam takes V = 1.0 there (no wrap-around)
+        for poly in me.polygons:
+            vv = [uv[v] for v in poly.vertices]
+            wrap = len(vv) == 4 and max(q[1] for q in vv) - min(q[1] for q in vv) > 0.5
+            for li, q in zip(poly.loop_indices, vv):
+                lay.data[li].uv = (q[0], q[1] + 1.0 if wrap and q[1] < 0.5 else q[1])
     for poly in me.polygons:
         poly.use_smooth = True
         if dark and any(v in dark[1] for v in poly.vertices):
@@ -356,22 +520,22 @@ def main():
     spec = json.load(open(a.spec, encoding="utf-8"))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     col = spec.get("colors", {})
-    gel = material("Gelcoat", col.get("hull", (0.92, 0.92, 0.9)), 0.35)
-    carbon = material("Carbon", col.get("carbon", (0.04, 0.04, 0.045)), 0.4)
+    gel = material("Hull_Livery", col.get("hull", (0.92, 0.92, 0.9)), 0.35)
+    carbon = material("Hardware_Carbon", col.get("carbon", (0.04, 0.04, 0.045)), 0.4)
     L, D, wl = spec["loa"], spec["hullDepth"], spec["waterlineOffsetY"]
     cat = "catamaran" in spec["type"]
     zc = spec.get("hullCenterOffset", 0.45) * spec["beam"] if cat else 0.0
     rec = spec.get("deckRecess", [])
     drk = [r for r in rec if r.get("dark")]                               # dark recess interiors (cockpit liners)
-    dm = material("Cockpit", col.get("cockpit", col.get("carbon", (0.04, 0.04, 0.045))), drk[0].get("darkRough", 0.4)) if drk else None
+    dm = material("Cockpit_Carbon", col.get("cockpit", col.get("carbon", (0.04, 0.04, 0.045))), drk[0].get("darkRough", 0.4)) if drk else None
     ln = None
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
-            dk = set()
-            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=32 if cat else 44, zc=s * zc, dark=dk)
+            dk, uv = set(), []
+            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=32 if cat else 44, zc=s * zc, dark=dk, uv=uv)
         else:
-            v, f = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc)
-        add_mesh(nm, v, f, gel, wl, dark=(dm, dk) if spec.get("lines") and drk else None)
+            (v, f), uv = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc), None
+        add_mesh(nm, v, f, gel, wl, dark=(dm, dk) if spec.get("lines") and drk else None, uv=uv)
     if spec.get("bustle") and ln:
         v, f = bustle_mesh(ln, spec["bustle"])
         add_mesh("Bustle", v, f, carbon, wl)
@@ -411,7 +575,9 @@ def main():
                 z0, z1 = sz * n["z0"], sz * n["z1"]
                 v = [(n["x0"], n["y"], z0), (n["x1"], n["y"], z0), (n["x1"], n["y"], z1), (n["x0"], n["y"], z1)]
                 add_mesh(f"Net_{i}_{'s' if sz > 0 else 'p'}", v, [(0, 1, 2, 3) if sz > 0 else (3, 2, 1, 0)], netm, wl)
-    bpy.ops.export_scene.gltf(filepath=a.output, export_format="GLB", export_yup=True)
+    if spec.get("appendages"):                                            # foils / rudders: separate pivoted objects
+        appendages(spec["appendages"], carbon, wl)
+    bpy.ops.export_scene.gltf(filepath=a.output, export_format="GLB", export_yup=True, export_extras=True)
     print(f"parametric_hull: wrote {a.output}")
 
 

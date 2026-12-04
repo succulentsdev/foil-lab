@@ -61,7 +61,7 @@ def import_mesh(path):
 
 def join_meshes():
     scene = bpy.context.scene
-    meshes = [o for o in scene.objects if o.type == "MESH"]
+    meshes = [o for o in scene.objects if o.type == "MESH" and not o.get("appendage")]   # appendages stay separate
     if not meshes:
         raise SystemExit("3_blender_prep: the input has no mesh objects")
     for o in meshes:   # bake parents and object transforms into the mesh data
@@ -71,7 +71,7 @@ def join_meshes():
         o.parent = None
         o.data.transform(mw)
         o.matrix_world = Matrix.Identity(4)
-    for o in [o for o in scene.objects if o.type != "MESH"]:
+    for o in [o for o in scene.objects if o.type != "MESH" and not o.get("appendage")]:
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.object.select_all(action="DESELECT")
     for o in meshes:
@@ -81,6 +81,10 @@ def join_meshes():
         bpy.ops.object.join()
     hull = bpy.context.view_layer.objects.active
     hull.name = hull.data.name = "Hull"
+    for o in [o for o in scene.objects if o.get("appendage") and o.parent is None]:   # foils / rudders: children of Hull,
+        mw = o.matrix_world.copy()                                                       # origins on their pivot axes
+        o.parent = hull
+        o.matrix_world = mw
     return hull
 
 

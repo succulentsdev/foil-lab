@@ -77,6 +77,11 @@
         "rudderCount": 1,
         "sailType": "twin_skin",
         "hasJib": true,
+        "livery": {
+          "team": "etnz",
+          "map": "models/boats/ac75/livery_etnz_basecolor.png",
+          "roughnessMap": "models/boats/ac75/livery_etnz_roughness.png"
+        },
         "slug": "ac75"
       },
       "replace": [
@@ -107,9 +112,9 @@
           1.4
         ]
       },
-      "bytes": 419080,
-      "tris": 22740,
-      "updated": "2026-12-04T15:06:50Z"
+      "bytes": 649256,
+      "tris": 22744,
+      "updated": "2026-12-04T15:17:52Z"
     },
     "ac50": {
       "slug": "ac50",
@@ -135,6 +140,11 @@
         "rudderCount": 2,
         "sailType": "rigid_wingsail",
         "hasJib": true,
+        "livery": {
+          "team": "etnz",
+          "map": "models/boats/ac50/livery_etnz_basecolor.png",
+          "roughnessMap": "models/boats/ac50/livery_etnz_roughness.png"
+        },
         "slug": "ac50"
       },
       "replace": [
@@ -170,9 +180,9 @@
           3.5489
         ]
       },
-      "bytes": 370084,
+      "bytes": 568500,
       "tris": 20000,
-      "updated": "2026-12-04T15:02:58Z"
+      "updated": "2026-12-04T15:17:54Z"
     },
     "49er": {
       "slug": "49er",

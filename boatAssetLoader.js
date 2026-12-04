@@ -73,6 +73,21 @@ function placeholders(spec, pivots) {
 }
 
 // ---- load ----------------------------------------------------------------------------------------------------------
+// livery: { map, roughnessMap } 2048 PNGs from scripts/boat-pipeline/livery.py, laid on the glb's Hull_Livery
+// material (loft UVs). A missing or broken texture leaves the plain hull colour.
+async function applyLivery(root, lv, renderer) {
+  const tl = new THREE.TextureLoader(), aniso = renderer ? renderer.capabilities.getMaxAnisotropy() : 1;
+  const load = (p, srgb) => (p ? tl.loadAsync(assetURL(p)).then((t) => {
+    t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = aniso; return t;
+  }).catch(() => null) : null);
+  const [map, rough] = await Promise.all([load(lv.map, true), load(lv.roughnessMap, false)]);
+  root.traverse((m) => {
+    if (!m.isMesh || !m.material || m.material.name !== 'Hull_Livery') return;
+    if (map) { m.material.map = map; m.material.color.set(0xffffff); }
+    if (rough) { m.material.roughnessMap = rough; m.material.roughness = 1; }
+    m.material.needsUpdate = true;
+  });
+}
 export async function loadBoat(slug, o = {}) {
   const manifest = o.manifest || await loadBoatManifest(o.fetch);
   const entry = manifest && manifest.boats && manifest.boats[slug];
@@ -88,6 +103,8 @@ export async function loadBoat(slug, o = {}) {
   };
   for (const k of Object.keys(pivots)) if (!pivots[k]) delete pivots[k];
   root.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  const lv = entry.livery || (entry.spec && entry.spec.livery);   // manifest copies it from the spec
+  if (lv && lv.map) await applyLivery(root, lv, o.renderer);
   const spec = entry.spec || {};
   const parts = o.placeholders === false ? null : placeholders(spec, pivots);
   // boom: sail angle (rad, + to starboard); rudder: helm (rad); cant: foil cant (rad, + = tip outboard / up)
@@ -117,6 +134,9 @@ export async function attachClassHulls(ctx = {}) {
       b.root.position.y = b.spec.waterlineOffsetY || 0;   // class frame: keel line at y 0
       cls.add(b.root);
       for (const h of hide) h.visible = false;
+      // glb foil arms / boards / rudders (extras.appendage) stay hidden here: the class draws its own, animated by cant,
+      // rake and helm, so showing both would double them up.
+      b.root.traverse((m) => { if (m.userData && m.userData.appendage) m.visible = false; });
       if (ctx.env && typeof ctx.env.tintUnderwater === 'function') { try { ctx.env.tintUnderwater(b.root); } catch (err) { /* keep untinted */ } }
       if (ctx.boat && Array.isArray(ctx.boat.refractive)) b.root.traverse((m) => { if (m.isMesh) ctx.boat.refractive.push(m); });
       report[e.slug] = { status: 'loaded', classId: e.classId, hidden: hide.map((h) => h.name) };

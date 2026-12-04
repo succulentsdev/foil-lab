@@ -15,6 +15,13 @@
   "rudderCount": 1,
   "sailType": "twin_skin",
   "hasJib": true,
+  "appendages": {
+    "foilArms": { "x": 0.5, "pivot": [1.2, 1.4], "tip": [-2.7, 3.8], "bow": 0.22, "chord": [0.78, 0.58], "tc": [0.16, 0.12],
+      "wing": { "span": 4.0, "chord": [0.56, 0.26], "tc": 0.12, "gull": 0.12, "sweep": -0.12, "bulb": { "length": 1.7, "radius": 0.2, "x": 0.1 } } },
+    "rudders": [ { "name": "Rudder_Pivot", "x": -10.0, "y": 0.4, "z": 0, "top": 0.85, "tip": -2.8, "chord": [0.46, 0.36], "tc": 0.12,
+      "elevator": { "span": 2.1, "chord": [0.3, 0.16] }, "bulb": { "length": 0.75, "radius": 0.075 } } ]
+  },
+  "livery": { "team": "etnz", "map": "models/boats/ac75/livery_etnz_basecolor.png", "roughnessMap": "models/boats/ac75/livery_etnz_roughness.png" },
   "colors": {
     "hull": [0.11, 0.12, 0.13],
     "carbon": [0.035, 0.035, 0.04],

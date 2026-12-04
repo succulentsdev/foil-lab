@@ -109,6 +109,13 @@
       "mirror": true
     }
   ],
+  "appendages": {
+    "daggerboards": { "x": 1.25, "bearing": [1.2, 3.835], "cant": 7, "top": 0.42, "length": 3.2, "elbow": 0.38, "chord": 0.42, "tc": 0.13,
+      "wing": { "span": 1.9, "chord": [0.42, 0.28], "tc": 0.12 } },
+    "rudders": [ { "name": "Rudder", "mirror": true, "x": -7.2, "y": 0.4, "z": 3.835, "top": 0.8, "tip": -1.75, "chord": [0.3, 0.23], "tc": 0.12,
+      "elevator": { "span": 0.96, "chord": [0.22, 0.12] }, "bulb": { "length": 0.42, "radius": 0.05 } } ]
+  },
+  "livery": { "team": "etnz", "map": "models/boats/ac50/livery_etnz_basecolor.png", "roughnessMap": "models/boats/ac50/livery_etnz_roughness.png" },
   "replace": [
     "hull_ac50",
     "beam_ac50",
