@@ -97,6 +97,12 @@ export function start(opts = {}) {
   const FAST_DEV = (onLocalhost && !/[?&#]full=1\b/.test(_qs)) || /[?&#]fast=1\b/.test(_qs);
   // ?lab=1 water lab: no town / autopilot / assets, boat moored on the shelf drop-off, orbit camera, reload on save
   const LAB = /[?&#]lab=1\b/.test(_qs) ? (AREA.lab || { x: 0, z: 0 }) : null;
+  // perf audit: A/B switches for measuring on a phone (?debug shows the result): ?planar=0 ?refr=0 ?bloom=0
+  // ?shadows=0 (no shadow maps at all) ?pr=1.0 (fixed pixel ratio, no adaptive steps); ?godrays=0 is look.js's
+  const AB = {
+    planar: !/[?&#]planar=0\b/.test(_qs), refr: !/[?&#]refr=0\b/.test(_qs), bloom: !/[?&#]bloom=0\b/.test(_qs),
+    shadows: !/[?&#]shadows=0\b/.test(_qs), pr: +((/[?&#]pr=([\d.]+)/.exec(_qs) || [])[1]) || 0,
+  };
   const tLog = (label, t0) => { if (FAST_DEV || FLAGS.dev || FLAGS.perf) console.log(`[foil load] ${label}: ${(performance.now() - t0).toFixed(0)} ms`); };
 
   // render tier (quality.js) first: the canvas only needs its own MSAA where no composer draws over it (mobile);
@@ -117,8 +123,8 @@ export function start(opts = {}) {
   // look pass 10: adaptive resolution (LOOK.adaptive): perfGuard lowers adapt.pr when frames run over budget
   // perf audit: mobile starts below its cap (Q.startPixelRatio) and climbs when there is headroom
   const prFloor = Number.isFinite(Q.floor) ? Q.floor : LOOK.adaptive.floor;
-  const adapt = { pr: Q.startPixelRatio < Q.maxPixelRatio ? Q.startPixelRatio : Infinity, over: 0, under: 0, lastDown: -1e9, t: 0, steps: 0 };
-  const pixelRatio = () => Math.min(win.devicePixelRatio || 1, Q.maxPixelRatio, adapt.pr);
+  const adapt = { pr: AB.pr > 0 ? AB.pr : Q.startPixelRatio < Q.maxPixelRatio ? Q.startPixelRatio : Infinity, over: 0, under: 0, lastDown: -1e9, t: 0, steps: 0 };
+  const pixelRatio = () => (AB.pr > 0 ? AB.pr : Math.min(win.devicePixelRatio || 1, Q.maxPixelRatio, adapt.pr));
   if (isFn(renderer, 'setPixelRatio')) renderer.setPixelRatio(pixelRatio());
   // pass 01: renderer.info covers the whole frame (two passes, planar, shadows, post); reset once per frame
   if (renderer.info && (FLAGS.dev || FLAGS.perf)) renderer.info.autoReset = false;   // look 01: the perf meter sums the whole frame
@@ -131,7 +137,7 @@ export function start(opts = {}) {
   let dayTM = tmFor(LOOK.toneMapping); const nightTM = tmFor(LOOK.toneMappingNight ?? 'aces');
   renderer.toneMapping = dayTM;
   if (renderer.shadowMap) {
-    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.enabled = AB.shadows;
     // perf audit: phones take the plain 2×2 PCF (crisper, Firewatch-like edges); desktop keeps PCFSoft
     renderer.shadowMap.type = tier === 'mobile' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   }
@@ -158,7 +164,7 @@ export function start(opts = {}) {
   const quality = Q.quality;   // what the modules take: 'high' | 'low'
   // perf audit: phones with the Firewatch pass on get the lite water (?water=full keeps the full mobile water)
   const waterLite = tier === 'mobile' && FW_ON && !/[?&]water=full\b/.test((win.location && win.location.search) || '');
-  const env = createEnvironment(renderer, scene, { waves, quality, waterLite, ...(opts.envOptions || {}) });
+  const env = createEnvironment(renderer, scene, { waves, quality, waterLite, ...(AB.planar ? {} : { planar: false }), ...(AB.refr ? {} : { refraction: false }), ...(opts.envOptions || {}) });
   const boat = createBoat();
   scene.add(boat.group);
   if (env.tintUnderwater) env.tintUnderwater(boat.group);
@@ -179,7 +185,7 @@ export function start(opts = {}) {
     terrain: () => import('./terrain.js'),
     landmarks: () => import('./landmarks.js'),
     course: () => import('./course.js'),
-    shadows: () => import('./shadows.js'),
+    shadows: () => (AB.shadows ? import('./shadows.js') : Promise.resolve(null)),
     post: () => import('./post.js'),
     buoys: () => import('./buoys.js'),
     assets: () => import('./assetLoader.js'),
@@ -239,6 +245,7 @@ export function start(opts = {}) {
     if (isFn(p, 'setSize') && viewW > 0) safe('post.setSize', () => p.setSize(viewW, viewH));
     if (isFn(p, 'setMode')) safe('post.setMode', () => p.setMode(mode));
     post = p;
+    if (!AB.bloom && isFn(p, 'setBloomEnabled')) p.setBloomEnabled(false);
     return p;
   });
 
@@ -1196,8 +1203,11 @@ export function start(opts = {}) {
     }
     if (assets && isFn(assets, 'sync')) safe('assets.sync', () => assets.sync());   // glb trees follow the instanced forests
     if (VIEW.preroll) return o;   // pass 01: a screenshot view's preroll steps the sim and effects without drawing
+    if (gpuT) gpuT.begin('refr');
     if (env.prepass) env.prepass(camera);
+    if (gpuT) { gpuT.end(); gpuT.begin('planar'); }
     if (isFn(env, 'planarPass')) safe('env.planarPass', () => env.planarPass(camera));   // pass 4: planar water reflection
+    if (gpuT) gpuT.end();
     // far pass (no shadow-map update here: the near pass owns it)
     camera.updateMatrixWorld();
     farCam.position.copy(camera.position); farCam.quaternion.copy(camera.quaternion);
@@ -1208,6 +1218,7 @@ export function start(opts = {}) {
       if (sd) post.setGodraysSun(sd);
     }
     renderer.setRenderTarget(null);
+    if (gpuT) gpuT.begin('scene+post');
     if (post && post.enabled !== false) {
       try { post.render(drawScene); }
       catch (e) {
@@ -1217,6 +1228,7 @@ export function start(opts = {}) {
         drawScene();
       }
     } else drawScene();
+    if (gpuT) { gpuT.end(); gpuT.poll(); }
 
     const t = now();
     freeSailEvents(o, t);
@@ -1262,7 +1274,7 @@ export function start(opts = {}) {
     // look pass 10: adaptive pixel ratio first. Over budget for holdS → step down by step (not below floor);
     // back up after a long stretch with headroom (vsync hides real headroom at 60 Hz, so also after 8 s under
     // budget, at most once per 10 s since the last step down, to avoid see-sawing)
-    if (opts.adaptive !== false && !VIEW.key) {
+    if (opts.adaptive !== false && !VIEW.key && !(AB.pr > 0)) {
       const A = LOOK.adaptive, ms = d * 1000, base = Math.min(win.devicePixelRatio || 1, Q.maxPixelRatio);
       adapt.t += d;
       adapt.over = ms > A.budgetMs ? adapt.over + d : Math.max(0, adapt.over - d);
@@ -1293,6 +1305,32 @@ export function start(opts = {}) {
   // which extras are on, what the frame-rate guard dropped) and one console line every 5 s. Without the flag
   // nothing here runs and renderer.info keeps its default per-render reset.
   const dbg = /[?&]debug\b/.test(search) && renderer.info ? createDebugOverlay() : null;
+  // perf audit: GPU time per pass in ?debug (EXT_disjoint_timer_query_webgl2: Chrome desktop / Android; not Safari).
+  // Queries run back to back (WebGL allows one at a time) and are read a few frames later; values are 1 s averages.
+  const gpuT = dbg ? createGpuTimer() : null;
+  function createGpuTimer() {
+    const gl = isFn(renderer, 'getContext') ? renderer.getContext() : null;
+    const ext = gl && isFn(gl, 'getExtension') ? gl.getExtension('EXT_disjoint_timer_query_webgl2') : null;
+    if (!ext || !isFn(gl, 'createQuery')) return null;
+    const pending = [], ms = {};
+    let cur = null;
+    return {
+      begin(name) {
+        if (cur || pending.length > 48) return;
+        const q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); cur = { name, q };
+      },
+      end() { if (!cur) return; gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push(cur); cur = null; },
+      poll() {
+        const disjoint = gl.getParameter(ext.GPU_DISJOINT_EXT);
+        while (pending.length && gl.getQueryParameter(pending[0].q, gl.QUERY_RESULT_AVAILABLE)) {
+          const { name, q } = pending.shift();
+          if (!disjoint) { const v = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6; ms[name] = ms[name] == null ? v : ms[name] + (v - ms[name]) * 0.05; }
+          gl.deleteQuery(q);
+        }
+      },
+      text() { const k = Object.keys(ms); return k.length ? 'gpu ' + k.map((n) => `${n} ${ms[n].toFixed(1)}`).join(' / ') + ' ms' : 'gpu (waiting)'; },
+    };
+  }
   function createDebugOverlay() {
     renderer.info.autoReset = false;
     let el = null;
@@ -1319,7 +1357,7 @@ export function start(opts = {}) {
       const on = Object.keys(x).filter((k) => x[k]).join(' ') || 'none';
       const o = sim.out || {}, lv = o.liftVert > 1 ? o.liftVert : 0;
       const rud = lv && Number.isFinite(o.liftRudder) ? `${((o.liftRudder / lv) * 100).toFixed(0)}%` : '-';
-      return `fps ${perf.fps.toFixed(0)} | calls ${last.calls} | tris ${last.triangles} | tier ${tier} | extras ${on} | dropped ${perf.dropped.join(' ') || 'none'} | rudder lift ${rud}`;
+      return `fps ${perf.fps.toFixed(0)} | calls ${last.calls} | tris ${last.triangles} | tier ${tier} pr ${pixelRatio().toFixed(2)} | ${gpuT ? gpuT.text() : 'gpu timer n/a'} | extras ${on} | dropped ${perf.dropped.join(' ') || 'none'} | rudder lift ${rud}`;
     }
     return {
       begin() { renderer.info.reset(); },
