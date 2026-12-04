@@ -60,6 +60,11 @@ One module per file, each doing one job:
   `manifest.json`. `assets/baked/` holds the pre-baked terrain:
   near/mid albedo images, the shore field, and the shore signed
   distance field.
+- `src/maps/fantasy/` holds the fantasy maps, switched in without a
+  reload: Scene ▸ Lake ▸ Fantasy & Mystical, `?map=<id>`, or `[` / `]`
+  to cycle and `\` to go back to the lake. `index.js` is the registry,
+  `runtime.js` the host, `core.js` and `materials.js` the shared kit and
+  shaders, one file per map.
 - `tests/` holds the Node checks. See below.
 
 ## Rules
@@ -97,3 +102,7 @@ little from the values in the design brief. `_assets_test.mjs` and
 `_render_trace.mjs` need a `_terr_png.mjs` helper that is not in this
 repo. `_terr_test.mjs` and `_sky_test.mjs` need the
 `@shaderfrog/glsl-parser` package, which is not installed.
+
+`tests/_fantasy_maps.mjs` runs from `tests/` as is:
+`node tests/_fantasy_maps.mjs` builds each fantasy map, sails the physics
+through its wind, and checks that switching maps frees everything.
