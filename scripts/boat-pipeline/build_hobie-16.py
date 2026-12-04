@@ -44,7 +44,7 @@ CROWN = 0.035                           # deck crown at the centreline
 
 FRONT_BEAM_X = 0.49                     # mast step / front crossbeam (2.03 m aft of the bow tip)
 REAR_BEAM_X = -1.52                     # rear crossbeam (1.0 m forward of the transom)
-FRAME_CLEAR = 0.28                      # daylight between deck and underside of the frame
+FRAME_CLEAR = 0.16                      # exposed pylon: deck to underside of the corner castings
 FRAME_Z = None                          # crossbeam centre height, set from the deck in main()
 MAST_LEN = 8.08
 MAST_RAKE = math.radians(4.0)
@@ -226,8 +226,9 @@ def pylon(bx, side):
     levels = np.linspace(0, 1, 8)
     for t in levels:
         z = zd - 0.03 + (FRAME_Z - 0.045 - zd + 0.03) * t
-        rx = 0.085 - 0.04 * t ** 0.8
-        ry = 0.060 - 0.025 * t ** 0.8
+        flare = 0.018 * (1 - t) ** 4                     # small fillet into the deck
+        rx = 0.080 - 0.010 * t + flare                   # short, stocky oval pylon
+        ry = 0.058 - 0.006 * t + flare
         rings.append([(bx + rx * math.cos(a), yc + ry * math.sin(a), z)
                       for a in np.linspace(0, 2 * math.pi, n, endpoint=False)])
     v, f, uv, _ = loft(rings, cap_start=False, cap_end=True)
