@@ -7,11 +7,11 @@
       "classId": "ilca",
       "modelPath": "models/boats/laser-dinghy/model.glb",
       "blendPath": "models/boats/laser-dinghy/master.blend",
-      "meshSource": "ai",
+      "meshSource": "parametric",
       "reference": {
-        "url": "https://dogwatchart.com/cdn/shop/files/ILCA_98597a6b-ddd4-4b34-be4d-890e07e10ff3.jpg?v=1708203883&width=1920",
-        "title": "ILCA Dinghy Custom Half Hull Print - Custom Digital Boat Art + Gifts ...",
-        "source": "ddg",
+        "url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laser_Standard_160588_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+        "title": "wikipedia lead image Laser Dinghy",
+        "source": "wikipedia",
         "bg": "border-flood",
         "input": "ref_input.png"
       },
@@ -58,9 +58,9 @@
           0.0
         ]
       },
-      "bytes": 2274048,
-      "tris": 19999,
-      "updated": "2026-12-04T13:31:48Z"
+      "bytes": 22824,
+      "tris": 15539,
+      "updated": "2026-12-04T12:28:16Z"
     },
     "ac75": {
       "slug": "ac75",

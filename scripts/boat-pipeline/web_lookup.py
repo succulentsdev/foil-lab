@@ -124,7 +124,7 @@ def lookup_spec(name: str) -> dict:
 
 
 # ---- reference image ------------------------------------------------------------------------------------------------
-_BAD = re.compile(r"logo|flag|map|diagram|plan|drawing|sketch|svg|icon|chart|crest|emblem|sail_?number|trophy|portrait", re.I)
+_BAD = re.compile(r"logo|flag|map|diagram|plan|drawing|sketch|svg|icon|chart|crest|emblem|sail_?number|trophy|portrait|print|art\b|poster|painting|model|kit|toy|half.?hull|render|cad|blueprint", re.I)
 _GOOD = re.compile(r"side|profile|sailing|underway|racing|regatta|foiling", re.I)
 # Hull-only references: the sim draws mast and sail in three.js, so image-to-3D only needs the hull.
 _HULL = re.compile(r"hull|trailer|dolly|trolley|beach|ashore|launch|boatyard|cradle|capsiz", re.I)
