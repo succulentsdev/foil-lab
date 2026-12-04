@@ -167,6 +167,24 @@ const crystalRidge = ({ R, hMin, hMax, seed }) => ridgeRing({ R, hMin, hMax, see
     const a = r() * TAU, hh = hMax * r.range(1.1, 2.0), c = facetedPrism({ height: hh, radius: hh * r.range(0.05, 0.09), sides: r() < 0.5 ? 4 : 6, chamfer: 0.15, tip: r.range(0.15, 0.3) });
     c.applyMatrix4(M4(Math.cos(a) * R * r.range(1.0, 1.1), -10, Math.sin(a) * R * r.range(1.0, 1.1), r.range(-0.15, 0.15), r() * TAU, r.range(-0.15, 0.15))); out.push(c);
   }
+  // break the zigzag up: flat-topped salt mesas and leaning crystal massifs at irregular bearings
+  for (let i = 0; i < 9; i++) {
+    const a = r() * TAU, w = R * r.range(0.07, 0.14), h = hMax * r.range(0.55, 0.95), d = R * r.range(0.96, 1.02);
+    const m = bevelBox(w, h + 30, w * r.range(0.35, 0.6), w * 0.04, 1);
+    m.applyMatrix4(M4(Math.cos(a) * d, -30, Math.sin(a) * d, 0, -a + Math.PI / 2, 0)); out.push(m);
+    const cap = bevelBox(w * 0.55, h * 0.25, w * 0.3, w * 0.03, 1);
+    cap.applyMatrix4(M4(Math.cos(a) * d, h - 2, Math.sin(a) * d, 0, -a + Math.PI / 2 + r.range(-0.2, 0.2), 0)); out.push(cap);
+  }
+  for (let i = 0; i < 7; i++) {
+    const a = r() * TAU, d = R * r.range(1.0, 1.06), n = 4 + Math.floor(r() * 4);
+    for (let k = 0; k < n; k++) {
+      const hh = hMax * r.range(1.4, 2.6) * (k ? r.range(0.45, 0.8) : 1), lean = r.range(-0.45, 0.45);
+      const c = facetedPrism({ height: hh, radius: hh * r.range(0.08, 0.13), sides: 6, chamfer: 0.12, tip: r.range(0.2, 0.32) });
+      const o = (k - n / 2) * R * 0.012;
+      c.applyMatrix4(M4(Math.cos(a) * d - Math.sin(a) * o, -20, Math.sin(a) * d + Math.cos(a) * o, lean * Math.sin(a), r() * TAU, lean * Math.cos(a)));
+      out.push(c);
+    }
+  }
   return out;
 } });
 
@@ -179,19 +197,19 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x0c0a5c, mid: 0x5a3ae4, horizon: 0xff84d2, below: 0xc888e4, sunColor: 0xffe0f2, sunSize: 1.5, glow: 0.45, glowPower: 12, halo: 0.25, stars: 0.6,
-      nebula: { a: 0xff3ac8, b: 0x3a7aff, c: 0xa25aff, amount: 1.3, scale: 1.6, spin: 0.02, band: 0.85, axis: [0.3, 0.9, 0.2] } },
-    fog: { color: 0xc47ae6, density: 0.0003, height: 110, sunGlow: 0x5a3050 },
+    sky: { zenith: 0x04021a, mid: 0x1a1050, horizon: 0x7a2a8a, below: 0x2a1440, sunColor: 0xffe0f2, sunSize: 1.5, glow: 0.45, glowPower: 12, halo: 0.25, stars: 0.6,
+      nebula: { a: 0xff2ab8, b: 0x2a8aff, c: 0xffb04a, amount: 1.25, scale: 2.4, spin: 0.02, band: 0.85, axis: [0.3, 0.9, 0.2] } },
+    fog: { color: 0x3e2266, density: 0.00022, height: 110, sunGlow: 0x6a2a5a },
     sun: { dir: [-0.4, 0.18, -0.9], color: 0xffe4f4, intensity: 1.0 },
-    hemi: { sky: 0x9a7af0, ground: 0xc890e0, intensity: 0.9 },
+    hemi: { sky: 0x6a5ac0, ground: 0x2a1a48, intensity: 0.8 },
     exposure: 1.0,
     bloom: { strength: 0.35, threshold: 0.9, radius: 0.55 },
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x4a3cc4, shallow: 0xf09ade, foam: 0xffffff,
+    deep: 0x120c3a, shallow: 0x4a2a7a, foam: 0xffffff,
     reflectivity: 1, fresnelPower: 4, r0: 0.3, clarity: 0, chop: 0.02, mirror: 0.8, specPower: 2400,
-    waveHeight: 0, foamAmount: 0, iridescence: 0.14, salt: 0.14,
+    waveHeight: 0, foamAmount: 0, iridescence: 0.06, salt: 0.09,
   },
   particles: { count: 600, color: 0xff7ae0, color2: 0x7af0ff, size: 0.25, shape: 'streak', box: [120, 6, 120], y: [0.3, 6], brightness: 0.7 },
   trail: { mode: 'rainbow', width: 1.2, life: 14, brightness: 0.9 },
@@ -235,9 +253,9 @@ export default {
     const rimMats = [glow('salt.rim.a', 0x4af0e8, 0.95), glow('salt.rim.b', 0xff5ad0, 0.95), glow('salt.rim.c', 0xffc44a, 0.95)];
     const monoMat = kit.fx({ name: 'salt.monolith', features: ['METAL', 'IRID'], color: 0x3a2a7a, params: [1.1, 0.9, 1.6, 1], detail: [0.5, 0, 0, 0.2], rim: 0x8ab0ff, rimPow: 3, spec: 0.9 });
     const shardMat = kit.fx({ name: 'salt.shards', features: ['ICE', 'IRID'], color: 0x6a4ae0, color2: 0xe0c8ff, params: [1.2, 0.8, 1.4, 1], rim: 0xff8ae0, rimPow: 3 });
-    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0xd8a8e4, color2: 0xfff4ff, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.5, 0.7], rim: 0xff9ae6, rimPow: 3, spec: 0.3 });
-    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x7a68b0, color2: 0xf4e8ff, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.6, 0.6], rim: 0xd890ff, rimPow: 3, spec: 0.35 });
-    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x40329a, detail: [0.03, 1.5, 0.3, 0.8], rim: 0xff9ae0, rimPow: 2.5, spec: 0.25, side: THREE.DoubleSide });
+    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0x8a6aa8, color2: 0xfff4ff, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.5, 0.7], rim: 0xff9ae6, rimPow: 3, spec: 0.3 });
+    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x3e3268, color2: 0xf4e8ff, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.6, 0.6], rim: 0xd890ff, rimPow: 3, spec: 0.35 });
+    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x22184e, detail: [0.03, 1.5, 0.3, 0.8], rim: 0xff6ad8, rimPow: 2.5, spec: 0.25, side: THREE.DoubleSide });
 
     // mid layer: hero clusters
     for (const s of SITES) {

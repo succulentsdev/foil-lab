@@ -85,7 +85,10 @@ vec3 skyColor(vec3 d, float detail){
     float n = fbm3g(r * uNeb.y + vec3(0.0, uSkyTime * 0.01, 0.0));
     float n2 = detail > 0.5 ? fbm3g(r * uNeb.y * 2.7 + n * 1.7) : n;
     vec3 nc = mix(uNebA, uNebB, smoothstep(0.3, 0.75, n)); nc = mix(nc, uNebC, smoothstep(0.55, 0.85, n2));
-    c += nc * band * uNeb.x * smoothstep(-0.25, 0.15, y) * (0.35 + 1.3 * n * n2);
+    // filaments and bright knots with dark dust lanes between them, not an even wash
+    float fil = pow(smoothstep(0.12, 0.6, n * n2), 1.6), dust = smoothstep(0.3, 0.62, fbm3g(r * uNeb.y * 1.9 + 5.0));
+    c *= 1.0 - 0.45 * dust * band * min(uNeb.x, 1.0);
+    c += nc * band * uNeb.x * smoothstep(-0.25, 0.15, y) * (0.04 + 2.6 * fil) * (1.0 - 0.7 * dust);
   }
   if (uStars > 0.0 && y > 0.0) {
     vec3 g = floor(d * 260.0); float h = fh3(g);
