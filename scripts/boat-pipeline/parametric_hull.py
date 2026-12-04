@@ -6,7 +6,7 @@ With spec.lines (a lines table, like a designer's offsets) each station u (-1 tr
   halfBreadth  deck-edge half-breadth (m)          keel      keel height above the lowest point (m, rocker)
   sheer        deck-edge height above the keel datum deadrise  bottom angle at the keel (deg)
   flare        topside angle out from vertical (deg) fullness  0 slack V/round .. 1 hard, boxy bilge
-  crown        deck camber at the centreline (m)
+  crown        deck camber at the centreline (m)   shoulder  rounded gunwale: deck rise just inboard of the edge (m)
 Values between stations are monotone-cubic interpolated. Each section is a cubic from the keel (leaving at the
 deadrise angle) to the deck edge (arriving at the flare angle), then a cambered deck back to the centreline.
 Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats).
@@ -72,11 +72,11 @@ def bezier(p0, p1, p2, p3, t):
 
 # ---- lines-table hull ------------------------------------------------------------------------------------------------
 class Lines:
-    KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown")
+    KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown", "shoulder")
 
     def __init__(self, L, table):
         self.half = L / 2
-        self.f = {k: monotone(table["u"], table[k]) for k in self.KEYS}
+        self.f = {k: monotone(table["u"], table.get(k, [0.0] * len(table["u"]))) for k in self.KEYS}
 
     def at(self, u):
         return {k: f(u) for k, f in self.f.items()}
@@ -104,16 +104,16 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0):
     for u in stations:
         p = ln.at(u)
         x, hb, k, s = u * ln.half, max(p["halfBreadth"], 0.004), p["keel"], p["sheer"]
-        d, fl, full, crown = math.radians(p["deadrise"]), math.radians(p["flare"]), p["fullness"], p["crown"]
+        d, fl, full, crown, sh = math.radians(p["deadrise"]), math.radians(p["flare"]), p["fullness"], p["crown"], p["shoulder"]
         H = max(s - k, 0.01)
         P0, P3 = (0.0, k), (hb, s)
         P1 = (min(full * hb * 1.1 * math.cos(d), 0.95 * hb), k + full * hb * 1.1 * math.sin(d))
         P2 = (max(hb - full * H * math.sin(fl), 0.25 * hb), s - full * H * math.cos(fl))
         side = [bezier(P0, P1, P2, P3, (i / NB) ** 1.15) for i in range(NB + 1)]   # keel -> deck edge
         pts = [(x, y, -z) for z, y in reversed(side)] + [(x, y, z) for z, y in side[1:]]   # port edge -> keel -> stbd edge
-        for j in range(1, ND):                                            # deck: stbd edge -> port edge
-            z = hb * (1 - 2 * j / ND)
-            y = s + crown * (1 - (z / hb) ** 2)
+        for j in range(1, ND):                                            # deck: stbd edge -> port edge (dense at the edges)
+            z = hb * math.cos(math.pi * j / ND)
+            y = s + sh * math.sqrt(max(0.0, 1 - (z / hb) ** 6)) + crown * (1 - (z / hb) ** 2)
             pts.append((x, y - recess_depth(x, z, y, recesses), z))
         base = len(verts)
         verts += [(a, b, c + zc) for a, b, c in pts]
@@ -130,15 +130,15 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0):
     return verts, faces, ln
 
 
-def bustle_mesh(ln, b, N=40, M=18):
-    """Centreline fairing hanging under the keel (AC75): elliptic sections, deepest aft, faired out forward."""
+def bustle_mesh(ln, b, N=72, M=18):
+    """Centreline fairing hanging under the keel (AC75): elliptic sections, deepest at t = peak, faired out forward."""
     verts, faces = [], []
     for i in range(N + 1):
         t = i / N                                                         # 0 aft end .. 1 forward end
         x = b["x0"] + (b["x1"] - b["x0"]) * t
         k = ln.at(x / ln.half)["keel"]
         taper = min(1.0, (1 - t) / b.get("fadeFwd", 0.3)) ** 0.7
-        dep = b["depth"] * (b.get("aftRatio", 0.7) + (1 - b.get("aftRatio", 0.7)) * math.sin(math.pi * min(1.0, t / 0.75) / 2)) * taper
+        dep = b["depth"] * (b.get("aftRatio", 0.7) + (1 - b.get("aftRatio", 0.7)) * math.sin(math.pi * min(1.0, t / b.get("peak", 0.75)) / 2)) * taper
         w = b["halfWidth"] * max(taper, 0.02) ** 0.5
         for j in range(M + 1):
             ph = -math.pi / 2 + math.pi * j / M
@@ -235,7 +235,7 @@ def main():
     ln = None
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
-            v, f, ln = lines_hull(L, spec["lines"], rec, NS=84 if cat else 110, NB=16 if cat else 22, ND=12 if cat else 26, zc=s * zc)
+            v, f, ln = lines_hull(L, spec["lines"], rec, NS=100 if cat else 130, NB=18 if cat else 20, ND=22 if cat else 44, zc=s * zc)
         else:
             v, f = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc)
         add_mesh(nm, v, f, gel, wl)

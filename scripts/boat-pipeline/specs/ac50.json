@@ -16,29 +16,50 @@
   "rudderCount": 2,
   "sailType": "rigid_wingsail",
   "hasJib": true,
-  "_lines": "Approximate AC50 hull lines: slender wave-piercing hulls with a near-plumb stem and deep forefoot, deep-V entry easing to a round U aft, narrow transom, near-vertical topsides and a strongly crowned (rounded) deck; two faired crossbeams.",
+  "_lines": "Approximate AC50 hull lines (2017 Cup): slender round-bilge hulls, about a metre wide, with a near-plumb wave-piercing knife stem under a foredeck that droops down to the bow and fine deep-V entry easing to a flatter U run aft, near-vertical topsides, a domed deck with rounded edges, a fairly full transom carrying the rudder, recessed crew cockpits in each hull, and two faired crossbeams (deeper, longer-chord front beam carrying the wing step).",
   "lines": {
-    "u": [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 0.9, 0.97, 1],
-    "halfBreadth": [0.33, 0.42, 0.46, 0.475, 0.475, 0.46, 0.42, 0.33, 0.2, 0.1, 0.008],
-    "keel": [0.3, 0.14, 0.05, 0.0, 0.0, 0.02, 0.06, 0.13, 0.2, 0.32, 0.95],
-    "sheer": [1.15, 1.2, 1.25, 1.28, 1.3, 1.32, 1.34, 1.36, 1.37, 1.37, 1.37],
-    "deadrise": [8, 10, 14, 18, 22, 26, 32, 40, 48, 55, 60],
-    "flare": [4, 4, 5, 5, 5, 5, 6, 6, 6, 6, 6],
-    "fullness": [0.7, 0.68, 0.65, 0.62, 0.6, 0.58, 0.55, 0.5, 0.45, 0.4, 0.4],
-    "crown": [0.12, 0.14, 0.16, 0.17, 0.17, 0.17, 0.16, 0.14, 0.12, 0.08, 0.0]
+    "u": [-1, -0.8, -0.5, -0.2, 0.1, 0.4, 0.65, 0.82, 0.92, 0.97, 1],
+    "halfBreadth": [0.4, 0.44, 0.475, 0.48, 0.48, 0.465, 0.42, 0.34, 0.24, 0.13, 0.012],
+    "keel": [0.3, 0.17, 0.06, 0.0, 0.0, 0.03, 0.09, 0.16, 0.23, 0.28, 0.32],
+    "sheer": [0.98, 1.02, 1.08, 1.13, 1.17, 1.19, 1.15, 1.06, 0.95, 0.86, 0.8],
+    "deadrise": [10, 12, 16, 22, 28, 34, 42, 52, 60, 66, 70],
+    "flare": [3, 3, 3, 3, 4, 5, 6, 8, 10, 10, 10],
+    "fullness": [0.75, 0.75, 0.72, 0.7, 0.66, 0.6, 0.55, 0.5, 0.45, 0.4, 0.4],
+    "crown": [0.1, 0.12, 0.14, 0.15, 0.16, 0.17, 0.17, 0.15, 0.11, 0.06, 0.0],
+    "shoulder": [0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.05, 0.04, 0.03, 0.02, 0.0]
   },
   "crossbeams": [
     {
       "x": 2.6,
-      "y": 1.4,
-      "chord": 0.8,
-      "thick": 0.58
+      "y": 1.42,
+      "chord": 1.1,
+      "thick": 0.46
     },
     {
       "x": -4.2,
-      "y": 1.4,
-      "chord": 0.8,
-      "thick": 0.58
+      "y": 1.38,
+      "chord": 0.85,
+      "thick": 0.4
+    }
+  ],
+  "deckRecess": [
+    {
+      "_what": "main crew cockpit (trimmers, grinders/cyclors)",
+      "x0": -3.7,
+      "x1": 2.15,
+      "z0": -0.27,
+      "z1": 0.27,
+      "floor": 0.95,
+      "edge": 0.12
+    },
+    {
+      "_what": "aft cockpit (helm)",
+      "x0": -5.75,
+      "x1": -4.7,
+      "z0": -0.25,
+      "z1": 0.25,
+      "floor": 0.95,
+      "edge": 0.12
     }
   ],
   "hull": {

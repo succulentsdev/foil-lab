@@ -60,6 +60,8 @@
       "name": "AC75",
       "classId": "ac75",
       "modelPath": "models/boats/ac75/model.glb",
+      "blendPath": "models/boats/ac75/master.blend",
+      "meshSource": "parametric",
       "spec": {
         "name": "AC75",
         "classId": "ac75",
@@ -104,15 +106,17 @@
           1.4
         ]
       },
-      "bytes": 26104,
-      "tris": 17016,
-      "updated": "2026-12-04T12:13:49Z"
+      "bytes": 445944,
+      "tris": 24519,
+      "updated": "2026-12-04T13:57:14Z"
     },
     "ac50": {
       "slug": "ac50",
       "name": "AC50",
       "classId": "ac50",
       "modelPath": "models/boats/ac50/model.glb",
+      "blendPath": "models/boats/ac50/master.blend",
+      "meshSource": "parametric",
       "spec": {
         "name": "AC50",
         "classId": "ac50",
@@ -159,9 +163,9 @@
           3.5489
         ]
       },
-      "bytes": 25348,
-      "tris": 15079,
-      "updated": "2026-12-04T12:13:52Z"
+      "bytes": 428004,
+      "tris": 23484,
+      "updated": "2026-12-04T13:57:16Z"
     },
     "49er": {
       "slug": "49er",
