@@ -211,14 +211,14 @@ function buildAc75(M) {
   const mainA = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6, 7.6, 1.4, 1.2, 0.075), M.sailGrey);
   const mainB = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6, 7.4, 1.3, 1.1, 0.075), M.sailDark); mainB.position.z = -0.18;   // twin skin
   rig.add(mainA, mainB);
-  const jTack = V(9.6, deckY + 0.1, 0), jHead = V(mastX + 0.2, 22.5, 0), jClew = V(2.6, deckY + 0.3, 0);
+  const jTack = V(12.2, 1.22, 0), jHead = V(mastX + 0.2, 22.5, 0), jClew = V(2.6, deckY + 0.3, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
   const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.1), M.sailGrey); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.02, M.carbon));
   const ap = appendages(p, M, group, { pivot: true });
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [4.5, 1.5, -1.8, -5.2]) for (const z of [1.45, -1.45]) { const s = sailor(M); s.position.set(x, deckY - 0.35, z); crew.add(s); }
+  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.4, -1.4]) { const s = sailor(M); s.position.set(x, 1.36, z); crew.add(s); }   // in the drawn hull's trenches
   // cant: raise the windward arm by rotating it about its pivot so the tip comes up and out (≈20° above horizontal)
   const line = p.foil.main[0], tip = line[line.length - 1], piv = line[0];
   const aDown = Math.atan2(tip[1] - piv[1], tip[0] - piv[0]), raise = (20 * PI / 180) - aDown;
@@ -255,9 +255,10 @@ function buildAc50(M) {
   const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M.sailW); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.015, M.carbon));
-  const ap = appendages(p, M, group);
+  const ap = appendages(p, M, group), hz = 3.835;   // hz: drawn hull centres
+  for (const r of ap.rudders) r.position.z = Math.sign(r.position.z) * hz;
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [1.6, -0.4, -2.2, -3.6, -5.0]) { const s = sailor(M); s.position.set(x, H.depth - 0.35, H.centreZ); crew.add(s); }
+  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, H.depth - 0.35, hz); crew.add(s); }
   const st = { up: [1, 0], side: 1, init: false };
   function update(S) {
     const a = S.sail.mainAngle, sg = Math.sign(a) || 1;
