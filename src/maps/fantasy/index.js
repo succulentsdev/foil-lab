@@ -22,7 +22,7 @@
 //   buildScene(group, kit) → { update(dt, time, boatPos), dispose() }   group: the map's tile (THREE.Group); kit: core.js createKit
 const ALL = [
   { id: 'bioluminescent-trench', name: 'Bioluminescent Night Trench', category: 'fantasy', load: () => import('./bioluminescent-trench.js') },
-  { id: 'sunken-megacity', name: 'Sunken Megacity', category: 'fantasy', load: () => import('./sunken-megacity.js'), soon: true },
+  { id: 'sunken-megacity', name: 'Sunken Megacity', category: 'fantasy', load: () => import('./sunken-megacity.js') },
   { id: 'cloud-sea', name: 'Cloud Sea / Sky Islands', category: 'fantasy', load: () => import('./cloud-sea.js'), soon: true },
   { id: 'volcanic-caldera', name: 'Volcanic Caldera', category: 'fantasy', load: () => import('./volcanic-caldera.js'), soon: true },
   { id: 'antarctic-labyrinth', name: 'Antarctic Iceberg Labyrinth', category: 'fantasy', load: () => import('./antarctic-labyrinth.js'), soon: true },
