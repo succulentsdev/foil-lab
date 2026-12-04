@@ -218,7 +218,7 @@ function buildAc75(M) {
   group.add(rod(jTack, jHead, 0.02, M.carbon));
   const ap = appendages(p, M, group, { pivot: true });
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.4, -1.4]) { const s = sailor(M); s.position.set(x, 1.36, z); crew.add(s); }   // in the drawn hull's trenches
+  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.31, -1.31]) { const s = sailor(M); s.position.set(x, 1.36, z); crew.add(s); }   // in the drawn hull's trenches
   // cant: raise the windward arm by rotating it about its pivot so the tip comes up and out (≈20° above horizontal)
   const line = p.foil.main[0], tip = line[line.length - 1], piv = line[0];
   const aDown = Math.atan2(tip[1] - piv[1], tip[0] - piv[0]), raise = (20 * PI / 180) - aDown;

@@ -9,6 +9,9 @@ With spec.lines (a lines table, like a designer's offsets) each station u (-1 tr
   crown        deck camber at the centreline (m)   shoulder  rounded gunwale: deck rise just inboard of the edge (m)
   spine / spineWidth  raised centre spine on the deck: height (m) and half width (m)
   chine / chineFlare  blend (0..1) toward a crisp hard-chine section, and how far (m) the chine is pushed out (foil-arm flare)
+  edge / edgeRound / bustleWidth  aero-fuselage sections (AC75) instead: thin outer edge depth (m), its rounding (m), and
+                      the half width (m) where the underside turns from convex round the bustle to concave out to the edge;
+                      keel is then the bustle bottom
 Values between stations are monotone-cubic interpolated. Each section is a cubic from the keel (leaving at the
 deadrise angle) to the deck edge (arriving at the flare angle), then a cambered deck back to the centreline.
 Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats; shape "foil"
@@ -76,7 +79,7 @@ def bezier(p0, p1, p2, p3, t):
 # ---- lines-table hull ------------------------------------------------------------------------------------------------
 class Lines:
     KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown", "shoulder", "spine", "spineWidth",
-            "chine", "chineFlare")
+            "chine", "chineFlare", "edge", "edgeRound", "bustleWidth")
 
     def __init__(self, L, table):
         self.half = L / 2
@@ -118,6 +121,28 @@ def chine_section(hb, k, s, d, fl, out, NB, r=0.05):
     return pts + [lerp(B, P3, i / ns) for i in range(ns + 1)]
 
 
+def fuselage_section(hb, k, s, t, a, bw, NB):
+    """Aero-fuselage section (AC75), keel -> deck edge, one seamless surface: the underside leaves the bustle bottom
+    (keel, y = k) flat on the centreline, curves convex round the bustle to an inflection at |z| = bw, then concave out to
+    a thin outer edge t m deep, which is rounded (horizontal radius a) up into the deck. Returns (points, deck half width)."""
+    t = max(0.02, min(t, s - k - 0.01))
+    a = max(0.004, min(a, 0.4 * hb, t))
+    he, e = hb - a, s - t
+    bw = min(max(bw, 0.02 * he), 0.98 * he)
+    yi = k + (e - k) * bw / he                                            # matched slopes at the inflection
+    nu = round(NB * 0.72)
+    pts = []
+    for i in range(nu):
+        z = he * (1 - math.cos(math.pi * i / nu)) / 2
+        y = k + (yi - k) * (z / bw) ** 2 if z <= bw else e - (e - yi) * (1 - (z - bw) / (he - bw)) ** 2
+        pts.append((z, y))
+    ne = NB - nu
+    for i in range(ne + 1):                                               # rounded outer edge, underside -> deck
+        th = -math.pi / 2 + math.pi * i / ne
+        pts.append((he + a * math.cos(th), (e + s) / 2 + t / 2 * math.sin(th)))
+    return pts, he
+
+
 def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
     ln = Lines(L, table)
     verts, faces = [], []
@@ -132,7 +157,9 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
         P1 = (min(full * hb * 1.1 * math.cos(d), 0.95 * hb), k + full * hb * 1.1 * math.sin(d))
         P2 = (max(hb - full * H * math.sin(fl), 0.25 * hb), s - full * H * math.cos(fl))
         side = [bezier(P0, P1, P2, P3, (i / NB) ** 1.15) for i in range(NB + 1)]   # keel -> deck edge
-        if p["chine"] > 0:                                                 # blend toward a crisp hard chine
+        if "edge" in table:                                               # aero fuselage: deck runs to the rounded edge
+            side, hb = fuselage_section(hb, k, s, p["edge"], p["edgeRound"], p["bustleWidth"], NB)
+        elif p["chine"] > 0:                                                 # blend toward a crisp hard chine
             c = min(p["chine"], 1.0)
             side = [(a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c)
                     for a, b in zip(side, chine_section(hb, k, s, d, fl, p["chineFlare"], NB))]
@@ -297,7 +324,7 @@ def main():
     ln = None
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
-            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 130, NB=16 if cat else 20, ND=20 if cat else 44, zc=s * zc)
+            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=20 if cat else 44, zc=s * zc)
         else:
             v, f = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc)
         add_mesh(nm, v, f, gel, wl)
