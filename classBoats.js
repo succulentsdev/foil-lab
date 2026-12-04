@@ -203,7 +203,7 @@ function buildAc75(M) {
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(14, 0.18, H.beamOverall * 0.92), M.hullRed); stripe.position.set(-1.5, H.depth - 0.25, 0); stripe.name = 'stripe_ac75'; group.add(stripe);
   const deckY = H.depth + 0.04;
   for (const s of [1, -1]) for (const x of [4.5, 1.5, -1.8, -5.2]) {   // crew cockpit pods
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.8), M.nonSlip); pod.position.set(x, deckY, s * 1.55); group.add(pod);
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.8), M.nonSlip); pod.position.set(x, deckY, s * 1.55); pod.name = 'pad_ac75'; group.add(pod);
   }
   const R = p.rig, mastX = R.mastX;
   group.add(rod(V(mastX, deckY, 0), V(mastX, R.mastTopY, 0), 0.32, M.carbon, 0.14));
@@ -240,10 +240,10 @@ function buildAc50(M) {
   const hg = hullGeo({ L: H.length, B: 0.95, D: H.depth, rockerBow: 0.45, rockerStern: 0.1, transom: 0.55, sheerBow: 0.15, sheerStern: -0.1, bowP: 1.3, flat: 0.4 });
   for (const s of [1, -1]) { const h = new THREE.Mesh(hg, M.hullW); h.position.z = s * H.centreZ; h.name = 'hull_ac50'; group.add(h); }
   const beamY = H.depth + 0.1;
-  for (const x of [2.6, -4.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, H.centreZ * 2), M.carbon); b.position.set(x, beamY, 0); group.add(b); }
+  for (const x of [2.6, -4.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, H.centreZ * 2), M.carbon); b.position.set(x, beamY, 0); b.name = 'beam_ac50'; group.add(b); }
   const pod = new THREE.Mesh(hullGeo({ L: 5.5, B: 0.9, D: 0.6, rockerBow: 0.3, rockerStern: 0.05, transom: 0.4, bowP: 1.5, flat: 0.3 }), M.carbon);
-  pod.position.set(3.4, beamY - 0.25, 0); group.add(pod);
-  const net = new THREE.Mesh(new THREE.PlaneGeometry(6.6, H.centreZ * 2 - 1), M.net); net.rotation.x = -HALF_PI; net.position.set(-0.8, beamY + 0.12, 0); group.add(net);
+  pod.position.set(3.4, beamY - 0.25, 0); pod.name = 'pod_ac50'; group.add(pod);
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(6.6, H.centreZ * 2 - 1), M.net); net.rotation.x = -HALF_PI; net.position.set(-0.8, beamY + 0.12, 0); net.name = 'net_ac50'; group.add(net);
   const R = p.rig, mastX = R.mastX;
   const wing = new THREE.Group(); wing.position.set(mastX + 0.8, 0, 0); group.add(wing);   // rotates about the main element's pivot
   const front = new THREE.Mesh(wingGeo(beamY + 0.4, R.mastTopY, 3.2, 1.1, 0.16), M.wing); wing.add(front);

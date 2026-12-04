@@ -16,51 +16,108 @@
   "rudderCount": 2,
   "sailType": "rigid_wingsail",
   "hasJib": true,
-  "_lines": "Approximate AC50 hull lines (2017 Cup): slender round-bilge hulls, about a metre wide, with a near-plumb wave-piercing knife stem under a foredeck that droops down to the bow and fine deep-V entry easing to a flatter U run aft, near-vertical topsides, a domed deck with rounded edges, a fairly full transom carrying the rudder, recessed crew cockpits in each hull, and two faired crossbeams (deeper, longer-chord front beam carrying the wing step).",
+  "_lines": "AC50 (2017 Cup) drawn to ETNZ's platform renders and an overhead photo in Bermuda: slender hulls widest aft with a deep flat rounded-rectangle transom, steady rocker rising forward to a small rounded snub nose, near-vertical topsides with a round bilge aft easing to rounder sections forward, a flat deck aft that droops forward of the front beam, three stadium-shaped crew cockpits per hull in the aft half, two wing-section beam fairings (a long thin one over the transoms, a deeper one forward), a centre spine between the beams with a V keel deepest forward carrying the wing, trampolines either side, and a bowsprit for the jib tack.",
   "lines": {
     "u": [-1, -0.8, -0.5, -0.2, 0.1, 0.4, 0.65, 0.82, 0.92, 0.97, 1],
-    "halfBreadth": [0.4, 0.44, 0.475, 0.48, 0.48, 0.465, 0.42, 0.34, 0.24, 0.13, 0.012],
-    "keel": [0.3, 0.17, 0.06, 0.0, 0.0, 0.03, 0.09, 0.16, 0.23, 0.28, 0.32],
-    "sheer": [0.98, 1.02, 1.08, 1.13, 1.17, 1.19, 1.15, 1.06, 0.95, 0.86, 0.8],
-    "deadrise": [10, 12, 16, 22, 28, 34, 42, 52, 60, 66, 70],
-    "flare": [3, 3, 3, 3, 4, 5, 6, 8, 10, 10, 10],
-    "fullness": [0.75, 0.75, 0.72, 0.7, 0.66, 0.6, 0.55, 0.5, 0.45, 0.4, 0.4],
-    "crown": [0.1, 0.12, 0.14, 0.15, 0.16, 0.17, 0.17, 0.15, 0.11, 0.06, 0.0],
-    "shoulder": [0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.05, 0.04, 0.03, 0.02, 0.0]
+    "halfBreadth": [0.42, 0.47, 0.49, 0.48, 0.45, 0.39, 0.31, 0.23, 0.16, 0.11, 0.05],
+    "keel": [0.12, 0.05, 0.0, 0.0, 0.06, 0.2, 0.38, 0.52, 0.62, 0.68, 0.72],
+    "sheer": [1.1, 1.12, 1.15, 1.16, 1.16, 1.15, 1.1, 1.02, 0.96, 0.93, 0.92],
+    "deadrise": [8, 8, 10, 14, 20, 26, 32, 36, 38, 40, 40],
+    "flare": [2, 2, 2, 3, 4, 5, 6, 7, 8, 8, 8],
+    "fullness": [0.82, 0.8, 0.76, 0.72, 0.66, 0.6, 0.55, 0.52, 0.5, 0.5, 0.5],
+    "crown": [0.1, 0.11, 0.12, 0.12, 0.12, 0.11, 0.09, 0.07, 0.05, 0.03, 0.0],
+    "shoulder": [0.07, 0.07, 0.07, 0.07, 0.07, 0.06, 0.05, 0.04, 0.03, 0.02, 0.0]
   },
   "crossbeams": [
     {
-      "x": 2.6,
+      "_what": "front beam fairing",
+      "x": 2.4,
       "y": 1.42,
-      "chord": 1.1,
-      "thick": 0.46
+      "chord": 1.0,
+      "thick": 0.45,
+      "shape": "foil",
+      "overhang": 0.3
     },
     {
-      "x": -4.2,
-      "y": 1.38,
-      "chord": 0.85,
-      "thick": 0.4
+      "_what": "aft beam fairing over the transoms",
+      "x": -6.6,
+      "y": 1.32,
+      "chord": 1.7,
+      "thick": 0.34,
+      "shape": "foil",
+      "overhang": 0.42
     }
   ],
   "deckRecess": [
     {
-      "_what": "main crew cockpit (trimmers, grinders/cyclors)",
-      "x0": -3.7,
-      "x1": 2.15,
-      "z0": -0.27,
-      "z1": 0.27,
-      "floor": 0.95,
-      "edge": 0.12
+      "_what": "aft cockpit (helm, mainsheet)",
+      "x0": -5.5,
+      "x1": -3.3,
+      "z0": -0.28,
+      "z1": 0.28,
+      "floor": 0.92,
+      "edge": 0.16
     },
     {
-      "_what": "aft cockpit (helm)",
-      "x0": -5.75,
-      "x1": -4.7,
-      "z0": -0.25,
-      "z1": 0.25,
-      "floor": 0.95,
-      "edge": 0.12
+      "_what": "middle cockpit (grinders)",
+      "x0": -3.1,
+      "x1": -1.15,
+      "z0": -0.28,
+      "z1": 0.28,
+      "floor": 0.92,
+      "edge": 0.16
+    },
+    {
+      "_what": "forward cockpit (grinders)",
+      "x0": -0.95,
+      "x1": 1.2,
+      "z0": -0.28,
+      "z1": 0.28,
+      "floor": 0.92,
+      "edge": 0.16
     }
+  ],
+  "pod": {
+    "_what": "centre spine between the beams; V keel deepest forward under the wing step",
+    "x": -1.35,
+    "length": 9.1,
+    "lines": {
+      "u": [-1, -0.6, 0, 0.5, 0.8, 1],
+      "halfBreadth": [0.22, 0.3, 0.34, 0.4, 0.36, 0.08],
+      "keel": [1.25, 1.15, 1.0, 0.82, 0.86, 1.25],
+      "sheer": [1.45, 1.46, 1.48, 1.52, 1.53, 1.5],
+      "deadrise": [25, 28, 32, 38, 42, 45],
+      "flare": [10, 10, 10, 10, 12, 15],
+      "fullness": [0.6, 0.6, 0.6, 0.55, 0.5, 0.5],
+      "crown": [0.04, 0.04, 0.05, 0.05, 0.04, 0.0],
+      "shoulder": [0.02, 0.02, 0.02, 0.02, 0.02, 0.0]
+    }
+  },
+  "prod": {
+    "_what": "bowsprit from the front beam to the jib tack",
+    "x0": 2.6,
+    "y0": 1.5,
+    "r0": 0.11,
+    "x1": 6.5,
+    "y1": 1.48,
+    "r1": 0.055
+  },
+  "nets": [
+    {
+      "_what": "trampolines between the beams, either side of the spine",
+      "x0": -5.75,
+      "x1": 1.9,
+      "z0": 0.38,
+      "z1": 3.35,
+      "y": 1.47,
+      "mirror": true
+    }
+  ],
+  "replace": [
+    "hull_ac50",
+    "beam_ac50",
+    "pod_ac50",
+    "net_ac50"
   ],
   "hull": {
     "rockerBow": 0.45,

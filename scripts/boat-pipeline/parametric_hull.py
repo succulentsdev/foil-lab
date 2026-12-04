@@ -9,7 +9,8 @@ With spec.lines (a lines table, like a designer's offsets) each station u (-1 tr
   crown        deck camber at the centreline (m)   shoulder  rounded gunwale: deck rise just inboard of the edge (m)
 Values between stations are monotone-cubic interpolated. Each section is a cubic from the keel (leaving at the
 deadrise angle) to the deck edge (arriving at the flare angle), then a cambered deck back to the centreline.
-Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats).
+Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats; shape "foil"
+for a wing-section fairing, overhang past the hull centres), pod (centre spine built from its own lines), prod (bowsprit), nets, slabs (thin boxes).
 Without spec.lines the older single-formula hull (spec.hull) is used.
 
 Built in the sim frame (+X bow, +Y up, +Z stbd, keel datum y 0) and written to Blender as (x, -z, y - waterline):
@@ -96,14 +97,14 @@ def recess_depth(x, z, deck_y, recesses):
     return drop
 
 
-def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0):
+def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
     ln = Lines(L, table)
     verts, faces = [], []
     stations = [-math.cos(math.pi * i / NS) for i in range(NS + 1)]   # clustered at transom and stem
     ring = None
     for u in stations:
         p = ln.at(u)
-        x, hb, k, s = u * ln.half, max(p["halfBreadth"], 0.004), p["keel"], p["sheer"]
+        x, hb, k, s = u * ln.half + xc, max(p["halfBreadth"], 0.004), p["keel"], p["sheer"]
         d, fl, full, crown, sh = math.radians(p["deadrise"]), math.radians(p["flare"]), p["fullness"], p["crown"], p["shoulder"]
         H = max(s - k, 0.01)
         P0, P3 = (0.0, k), (hb, s)
@@ -155,13 +156,28 @@ def bustle_mesh(ln, b, N=72, M=18):
     return verts, faces
 
 
-def beam_mesh(x, y, half_span, chord, thick, N=20):
-    """Faired crossbeam: elliptic section in x-y, spanning z -half_span..half_span."""
+def beam_mesh(x, y, half_span, chord, thick, N=20, foil=False):
+    """Faired crossbeam spanning z -half_span..half_span: elliptic section, or (foil) a NACA 00xx wing section, nose forward."""
     verts, faces = [], []
     for z in (-half_span, half_span):
         for j in range(N):
             a = 2 * math.pi * j / N
-            verts.append((x + chord / 2 * math.cos(a), y + thick / 2 * math.sin(a), z))
+            if foil:                                                      # t: 0 nose .. 1 tail, cosine spaced
+                t = (1 - math.cos(a)) / 2
+                yt = 5 * (0.2969 * math.sqrt(t) - 0.126 * t - 0.3516 * t ** 2 + 0.2843 * t ** 3 - 0.1036 * t ** 4)
+                verts.append((x + chord * (0.5 - t), y + thick * yt * math.copysign(1, math.sin(a) or 1), z))
+            else:
+                verts.append((x + chord / 2 * math.cos(a), y + thick / 2 * math.sin(a), z))
+    faces += [(j, (j + 1) % N, N + (j + 1) % N, N + j) for j in range(N)]
+    faces += [tuple(range(N))[::-1], tuple(range(N, 2 * N))]
+    return verts, faces
+
+
+def tube_mesh(t, N=16):
+    """Tapered round tube from (x0, y0, r0) to (x1, y1, r1) on the centreline (bowsprit), capped."""
+    verts, faces = [], []
+    for x, y, r in ((t["x0"], t["y0"], t["r0"]), (t["x1"], t["y1"], t["r1"])):
+        verts += [(x, y + r * math.cos(2 * math.pi * j / N), r * math.sin(2 * math.pi * j / N)) for j in range(N)]
     faces += [(j, (j + 1) % N, N + (j + 1) % N, N + j) for j in range(N)]
     faces += [tuple(range(N))[::-1], tuple(range(N, 2 * N))]
     return verts, faces
@@ -198,13 +214,21 @@ def formula_hull(L, B, D, h, NS=64, NR=32, zc=0.0):
 
 
 # ---- scene -----------------------------------------------------------------------------------------------------------
-def material(name, rgb, rough):
+def material(name, rgb, rough, alpha=1.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get("Principled BSDF")
     if bsdf:
         bsdf.inputs["Base Color"].default_value = (*rgb, 1)
         bsdf.inputs["Roughness"].default_value = rough
+        if alpha < 1:                                                     # see-through trampoline net, both faces drawn
+            bsdf.inputs["Alpha"].default_value = alpha
+            m.use_backface_culling = False
+            for attr, val in (("surface_render_method", "BLENDED"), ("blend_method", "BLEND")):
+                try:
+                    setattr(m, attr, val)
+                except (AttributeError, TypeError):
+                    pass
     return m
 
 
@@ -235,7 +259,7 @@ def main():
     ln = None
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
-            v, f, ln = lines_hull(L, spec["lines"], rec, NS=100 if cat else 130, NB=18 if cat else 20, ND=22 if cat else 44, zc=s * zc)
+            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 130, NB=16 if cat else 20, ND=20 if cat else 44, zc=s * zc)
         else:
             v, f = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc)
         add_mesh(nm, v, f, gel, wl)
@@ -243,8 +267,29 @@ def main():
         v, f = bustle_mesh(ln, spec["bustle"])
         add_mesh("Bustle", v, f, carbon, wl)
     for i, cb in enumerate(spec.get("crossbeams", [])):
-        v, f = beam_mesh(cb["x"], cb["y"], zc, cb["chord"], cb["thick"])
+        v, f = beam_mesh(cb["x"], cb["y"], zc + cb.get("overhang", 0.0), cb["chord"], cb["thick"], N=48 if cb.get("shape") == "foil" else 20,
+                         foil=cb.get("shape") == "foil")
         add_mesh(f"Crossbeam_{i}", v, f, carbon, wl)
+    if spec.get("pod"):                                                   # centre spine / pod between the beams (AC50)
+        pd = spec["pod"]
+        v, f, _ = lines_hull(pd["length"], pd["lines"], NS=56, NB=10, ND=12, xc=pd["x"])
+        add_mesh("Pod", v, f, carbon, wl)
+    if spec.get("prod"):                                                  # bowsprit carrying the jib tack
+        v, f = tube_mesh(spec["prod"])
+        add_mesh("Bowsprit", v, f, carbon, wl)
+    for i, sb in enumerate(spec.get("slabs", [])):                        # thin flat parts: deck lips over the transom
+        for sz in ((1, -1) if sb.get("mirror") else (1,)):
+            z0, z1 = sorted((sz * sb["z0"], sz * sb["z1"]))
+            v = [(x, y, z) for x in (sb["x0"], sb["x1"]) for y in (sb["y0"], sb["y1"]) for z in (z0, z1)]
+            f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
+            add_mesh(f"Lip_{i}_{'s' if sz > 0 else 'p'}", v, f, gel, wl)
+    if spec.get("nets"):                                                  # trampolines: flat see-through panels
+        netm = material("Net", col.get("net", (0.08, 0.08, 0.09)), 0.9, alpha=0.6)
+        for i, n in enumerate(spec["nets"]):
+            for sz in ((1, -1) if n.get("mirror") else (1,)):
+                z0, z1 = sz * n["z0"], sz * n["z1"]
+                v = [(n["x0"], n["y"], z0), (n["x1"], n["y"], z0), (n["x1"], n["y"], z1), (n["x0"], n["y"], z1)]
+                add_mesh(f"Net_{i}_{'s' if sz > 0 else 'p'}", v, [(0, 1, 2, 3) if sz > 0 else (3, 2, 1, 0)], netm, wl)
     bpy.ops.export_scene.gltf(filepath=a.output, export_format="GLB", export_yup=True)
     print(f"parametric_hull: wrote {a.output}")
 

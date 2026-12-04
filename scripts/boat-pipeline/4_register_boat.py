@@ -35,7 +35,7 @@ def run(spec: dict, final_glb: Path, prep: dict, blend: Path | None = None, extr
         "modelPath": f"models/boats/{slug}/model.glb",
         **({"blendPath": blend_rel} if blend_rel else {}),
         **(extra or {}),
-        "spec": {k: v for k, v in spec.items() if k not in ("pivots", "hull", "lines", "deckRecess", "bustle", "crossbeams", "colors", "replace") and not k.startswith("_")},
+        "spec": {k: v for k, v in spec.items() if k not in ("pivots", "hull", "lines", "deckRecess", "bustle", "crossbeams", "pod", "prod", "nets", "slabs", "colors", "replace") and not k.startswith("_")},
         **({"replace": spec["replace"]} if spec.get("replace") else {}),
         "pivots": prep.get("pivots", {}),
         "bytes": size, "tris": prep.get("tris"),

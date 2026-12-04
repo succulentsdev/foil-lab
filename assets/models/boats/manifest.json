@@ -82,7 +82,8 @@
       "replace": [
         "hull_ac75",
         "hull_bustle",
-        "stripe_ac75"
+        "stripe_ac75",
+        "pad_ac75"
       ],
       "pivots": {
         "Pivot_Mast": [
@@ -106,9 +107,9 @@
           1.4
         ]
       },
-      "bytes": 445944,
-      "tris": 24519,
-      "updated": "2026-12-04T13:57:14Z"
+      "bytes": 392860,
+      "tris": 21613,
+      "updated": "2026-12-04T14:13:17Z"
     },
     "ac50": {
       "slug": "ac50",
@@ -136,6 +137,12 @@
         "hasJib": true,
         "slug": "ac50"
       },
+      "replace": [
+        "hull_ac50",
+        "beam_ac50",
+        "pod_ac50",
+        "net_ac50"
+      ],
       "pivots": {
         "Pivot_Mast": [
           1.005,
@@ -163,9 +170,9 @@
           3.5489
         ]
       },
-      "bytes": 428004,
-      "tris": 23484,
-      "updated": "2026-12-04T13:57:16Z"
+      "bytes": 418484,
+      "tris": 22986,
+      "updated": "2026-12-04T14:08:40Z"
     },
     "49er": {
       "slug": "49er",
