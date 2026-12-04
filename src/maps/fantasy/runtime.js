@@ -12,6 +12,8 @@ import { fxMaterial, skyMaterial, waterMaterial, applyWater, applyWaterUltra, po
 import * as V from './voyage.js';
 import { mixAtmosphere, mixObj } from './blend.js';
 import { createGorge } from './gorge.js';
+import { buildSetpieces } from './setpieces.js';
+import * as RAFT from './raft.js';
 
 const KT = 0.514444;
 const BASE_DIR = -Math.PI / 2;            // the slider's wind blows toward world −z
@@ -24,6 +26,7 @@ export function createFantasyHost(o) {
   const stylized = o.style === 'stylized' && quality !== 'low';   // stylized visual mode (stylized.js; never on mobile)
   const enhanced = ultra || stylized;   // both use ultra.js: depth pre-pass, sky lighting, hull foam
   const doc = o.document || (typeof document !== 'undefined' ? document : null);
+  const win = (doc && doc.defaultView) || (o.document === undefined && typeof window !== 'undefined' ? window : null);
   const U = createSharedUniforms();
   if (stylized) U.stylized = true;   // material builders add the STYLIZED (and enhanced ULTRA) shader path
   const root = new THREE.Group(); root.name = 'fantasy.root'; root.visible = false;
@@ -155,7 +158,7 @@ export function createFantasyHost(o) {
   }
 
   function teardownMap() {
-    if (voy) { disposeWorlds(); loadingVeil(null); clearFeature(); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
+    if (voy) { disposeWorlds(); loadingVeil(null); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
     if (built && typeof built.dispose === 'function') try { built.dispose(); } catch (e) { console.warn('[fantasy] map dispose', e); }
     built = null;
     if (tile) { root.remove(tile); tile = null; }
@@ -298,7 +301,7 @@ export function createFantasyHost(o) {
       let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       // a Kelvin V: each arm spreads at about 19.5° from the track, so the half-width grows with distance behind the boat
       const age = clamp((time - p.t) / life, 0, 1), dist = Math.max(0, sNow - p.s), w = Math.min(w0 * 0.5 + 0.354 * dist, 40);
-      const y = (typeof env.waterHeightAt === 'function' ? env.waterHeightAt(p.x, p.z) : 0) + 0.04 + (voy ? V.elevation(p.x, p.z) - voy.Y : 0);
+      const y = (typeof env.waterHeightAt === 'function' ? env.waterHeightAt(p.x, p.z) : 0) + 0.04 + (voy ? V.waterY(p.x, p.z) - voy.Y : 0);
       const k = i * 6;
       trPos[k] = p.x - dz * w; trPos[k + 1] = y; trPos[k + 2] = p.z + dx * w;
       trPos[k + 3] = p.x + dz * w; trPos[k + 4] = y; trPos[k + 5] = p.z - dx * w;
@@ -429,7 +432,6 @@ export function createFantasyHost(o) {
   // reach by a glowing seam (fx shaders, uSeam), parted out of the river channel (uRiv*), and its far backdrop fades by
   // weight. Sky, light, fog, water, particles and trail blend between the two reaches either side of a crossing.
   const VOY_NAME = 'The Dreaming River';
-  const AHEAD = quality === 'low' ? 1 : 2;   // reaches built ahead of the boat's
   const _lb = new THREE.Vector3(), _box = new THREE.Box3(), _sph = new THREE.Sphere();
   const mapName = (id) => { const e = fantasyEntry(id); return e ? e.name.replace(/^The /, '') : id; };
 
@@ -454,7 +456,9 @@ export function createFantasyHost(o) {
     if (ticket !== loading) return false;
     teardownMap();
     voy = { warm: 0, culled: null, worlds: new Map(), slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, fx: null, fxSpin: null, F: null, Y: 0 };
-    look.yaw = look.pitch = 0; look.camYaw = null; bindLook(); chrome(true);
+    look.yaw = look.pitch = 0; walk.px = walk.pz = 0; bindLook(); chrome(true);
+    voy.sp = new Map(); voy.rx = V.START_X;
+    voy.raft = RAFT.createRaft(); voy.raft.group.traverse((o) => o.layers.enable(FAR_LAYER)); root.add(voy.raft.group);
     voy.gorge = createGorge({ U, quality, FAR_LAYER }); root.add(voy.gorge.group);
     const sp = V.startPose();
     voy.worlds = new Map();
@@ -474,11 +478,12 @@ export function createFantasyHost(o) {
     entry = e; time = 0;
     def = {
       id: V.VOYAGE_ID, name: VOY_NAME, voyage: true, tile: 0, spawn: sp,
-      tagline: 'Float one endless river through every world: the next one sweeps toward you on a seam of light.',
+      tagline: 'Ride a raft down one endless river through every world. Drag to look around; WASD (or the left thumb pad) to walk the deck.',
       atmosphere: {}, waterUniforms: {}, particles: {}, trail: {},
       windField: voyField, distanceToShore: voyShore,
     };
-    for (const k of V.wantedReaches(sp.x, AHEAD)) placeSlot(k);
+    for (const k of V.wantedReaches(sp.x)) placeSlot(k);
+    voyageGui();
     blendTo(V.crossing(sp.x), true);
     if (!root.visible) enterWorld();
     if (ux && X) { ux.setMap(def, X); voy.bakeT = voy.lastT; }
@@ -552,12 +557,19 @@ export function createFantasyHost(o) {
     w.k = k; w.SU.uSeam.value.set(k * V.REACH, (k + 1) * V.REACH, 1, 1); w.SU.uRivO.value.x = zo;
     w.tile.position.z = zo; w.tile.visible = true;
     voy.slots.set(k, { k, id, def: w.def, T: w.T, zo, ch: w.ch, SU: w.SU, kit: w.kit, tile: w.tile, built: w.built, world: w });
+    if (!voy.sp.has(k)) { const sp = buildSetpieces(k, { U: w.SU, fxMaterial, quality, FAR_LAYER }); root.add(sp.group); voy.sp.set(k, sp); }
   }
   function freeSlot(k) {
     const s = voy && voy.slots.get(k); if (!s) return;
     s.tile.visible = false; s.world.k = null; voy.slots.delete(k);
+    const sp = voy.sp.get(k); if (sp) { root.remove(sp.group); sp.dispose(); voy.sp.delete(k); }
   }
   function disposeWorlds() {
+    for (const k of [...voy.slots.keys()]) freeSlot(k);
+    if (voy.raft) { root.remove(voy.raft.group); voy.raft.dispose(); voy.raft = null; }
+    if (voy.gui) { voy.gui.destroy(); voy.gui = null; }
+    if (walk.padEl && walk.padEl.parentNode) { walk.padEl.parentNode.removeChild(walk.padEl); walk.padEl = null; }
+    waterMat.uniforms.uLiftOn.value = 0;
     for (const w of voy.worlds.values()) {
       if (w.built && typeof w.built.dispose === 'function') try { w.built.dispose(); } catch (err) { console.warn('[voyage] dispose', err); }
       root.remove(w.tile); w.kit.dispose();
@@ -588,10 +600,10 @@ export function createFantasyHost(o) {
     if (voy.warm === 2) {
       voy.culled = [];
       for (const w of voy.worlds.values()) { w.tile.visible = true; w.tile.traverse((o) => { if (o.frustumCulled) { voy.culled.push(o); o.frustumCulled = false; } }); }
-      const sg = new THREE.PlaneGeometry(1, 1), sm = swirlMat(0xffffff, 0.01, 1), sw = new THREE.Mesh(sg, sm);   // the crossing features' shader too
-      sw.frustumCulled = false; sw.layers.enable(FAR_LAYER); root.add(sw); voy.warmMesh = sw;
+      voy.warmSp = [];   // and one set of set pieces per biome (their shader variants)
+      for (let i = 0; i < V.ORDER.length; i++) { const w = voy.worlds.get(V.ORDER[i]); if (!w) continue; const sp = buildSetpieces(i, { U: w.SU, fxMaterial, quality, FAR_LAYER }); sp.group.traverse((o) => { o.frustumCulled = false; }); root.add(sp.group); voy.warmSp.push(sp); }
     } else {
-      if (voy.warmMesh) { root.remove(voy.warmMesh); voy.warmMesh.geometry.dispose(); voy.warmMesh.material.dispose(); voy.warmMesh = null; }
+      for (const sp of voy.warmSp || []) { root.remove(sp.group); sp.dispose(); } voy.warmSp = null;
       for (const o of voy.culled) o.frustumCulled = true;
       for (const w of voy.worlds.values()) w.tile.visible = w.k != null;
       voy.culled = null; loadingVeil(null);
@@ -626,10 +638,14 @@ export function createFantasyHost(o) {
     const da = voy.defs.get(V.idOf(c.a)) || voy.defs.get(V.idOf(c.b)), db = voy.defs.get(V.idOf(c.b)) || da;
     if (!da) return;
     const key = `${c.a}:${c.b}`;
-    if (!force && key === voy.pairKey && Math.abs(c.t - voy.lastT) < 0.002) return;
-    voy.pairKey = key; voy.lastT = c.t;
-    const t = da === db ? 0 : c.t, trip = 0.12 + 0.88 * c.trip;
+    if (!force && key === voy.pairKey && Math.abs(c.t - voy.lastT) < 0.002 && Math.abs(c.mist - (voy.lastMist || 0)) < 0.01) return;
+    voy.pairKey = key; voy.lastT = c.t; voy.lastMist = c.mist;
+    const t = da === db ? 0 : c.t, trip = c.trip;   // (crossing() already holds the 0.12 floor)
     def.atmosphere = t > 0 ? mixAtmosphere(da.atmosphere || {}, db.atmosphere || {}, t) : (da.atmosphere || {});
+    if (c.mist > 0.01) {   // the transition scene: a mist bank round the boundary, lit with the blended colours
+      const F0 = def.atmosphere.fog || {}, dens = (F0.density ?? 0.0006) * (1 + 14 * c.mist) + 0.004 * c.mist;
+      def.atmosphere = { ...def.atmosphere, fog: { ...F0, density: dens } };
+    }
     const wOf = (d) => {   // ultra: the map's ultra.waterUniforms over its water block (as setMap does)
       const W0 = d.waterUniforms || {}, UW = ultra && d.ultra && d.ultra.waterUniforms;
       return UW ? { ...W0, ...UW, glow: { ...(W0.glow || {}), ...(UW.glow || {}) } } : W0;
@@ -656,7 +672,7 @@ export function createFantasyHost(o) {
       if (ux && X && !force) { ux.setMap(def, X); voy.bakeT = c.t; }   // the dominant map's hull wake, and a fresh sky environment
       voy.ptBright = def.particles.brightness ?? 1;
     }
-    ptMat.uniforms.uBright.value = (voy.ptBright ?? 1) * (1 - 0.55 * c.trip);
+    ptMat.uniforms.uBright.value = (voy.ptBright ?? 1) * (1 - 0.9 * Math.max(c.mist, 1 - Math.abs(2 * c.t - 1) * (c.t > 0 ? 1 : 0) - (c.t > 0 ? 0 : 1)));   // particles fade out and back in across the swap
     voy.trip = trip;
     if (ux && X && voy.bakeT != null && Math.abs(c.t - voy.bakeT) > 0.12) { ux.bake(); voy.bakeT = c.t; }   // the sky keeps blending: re-light now and then
     U.uBreath.value = (quality === 'low' ? 0.1 : 0.14) + (quality === 'low' ? 0.3 : 0.5) * c.trip;   // m: the world breathes, swelling on the seam
@@ -666,13 +682,14 @@ export function createFantasyHost(o) {
     const bx = S.position.x, bz = S.position.z, c = V.crossing(bx);
     voy.c = c;
     // slots: free what is out of range first (its world may be wanted again further on), then place what is wanted
-    const want = V.wantedReaches(bx, AHEAD);
+    const want = V.wantedReaches(bx);
     for (const k of [...voy.slots.keys()]) if (!want.includes(k)) freeSlot(k);
     for (const k of want) placeSlot(k);
     warmFrame();
     blendTo(c);
-    liftFrame(bx, bz);
-    boat.group.visible = false;   // first person: you are the boat
+    liftFrame(bx);
+    boat.group.visible = false;   // first person: you ride the raft, not the Hobie
+    if (voy.guiO) voy.guiO.progress = (bx - V.loopBase(bx)) / V.LOOP;
     for (const s of voy.slots.values()) {
       const T = s.T, lz = bz - s.zo, W = s.ch.width;
       for (const ch of s.tile.children) {
@@ -718,147 +735,175 @@ export function createFantasyHost(o) {
     veil.style.opacity = (Math.max(0, voy.trip - 0.12) * 0.7).toFixed(3);
   }
 
-  // ---- verticality: the world rides up and down round the boat (the boat stays at the physics' y ≈ 0) ----
+  // ---- elevation: the world rides up and down round the raft (the raft stays at y ≈ 0) ----
   const sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-  function swirlMat(tint, alpha, rainbow) {
-    return new THREE.ShaderMaterial({
-      name: 'voyage.swirl', uniforms: { uTime: U.uTime, uAlpha: { value: alpha }, uTint: { value: new THREE.Color(tint) }, uRainbow: { value: rainbow } },
-      vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
-      fragmentShader: /* glsl */`uniform float uTime; uniform float uAlpha; uniform vec3 uTint; uniform float uRainbow; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-vec3 hue(float h){ return clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
-void main(){
-  float s = sin(vUv.x * 6.2831 * 5.0 + vUv.y * 18.0 - uTime * 3.0), band = smoothstep(0.1, 1.0, s);
-  float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
-  vec3 c = mix(uTint, hue(fract(vUv.y * 0.6 + vUv.x - uTime * 0.08)), uRainbow);
-  gl_FragColor = vec4(c * (0.5 + band), uAlpha * (0.25 + 0.75 * band) * (0.35 + 0.65 * fr));
-  #include <colorspace_fragment>
-}`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    });
-  }
-  function clearFeature() {
-    if (!voy || !voy.fx) return;
-    root.remove(voy.fx.group); for (const x of voy.fx.res) x.dispose(); voy.fx = null;
-  }
-  // the meshes of the crossing nearest the boat: a tunnel (wormhole), a funnel (waterspout), glowing rails (flume)
-  function buildFeature(F) {
-    clearFeature();
-    const g = new THREE.Group(); g.name = `fantasy.voyage.feature.${F.s}`; const res = [];
-    const add = (geo, mat) => { res.push(geo, mat); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; g.add(m); return m; };
-    const { f, xs, La, Lb, z0, m } = F, yaw = -Math.atan(m);
-    if (f.type === 4) {   // wormhole: a spinning tube of light along the river
-      const geo = new THREE.CylinderGeometry(15, 15, f.span * 2, 48, 1, true); geo.rotateZ(Math.PI / 2);
-      const t = add(geo, swirlMat(0x9a7aff, 0.55, 0.85)); t.position.set(xs, La + 3, z0); t.rotation.y = yaw;
-      const geo2 = new THREE.TorusGeometry(16, 1.2, 12, 64); geo2.rotateY(Math.PI / 2);
-      for (const d of [-1, 1]) { const r = add(d < 0 ? geo2 : geo2.clone(), swirlMat(0xffffff, 0.9, 1)); r.position.set(xs + d * f.span * Math.cos(yaw), La + 3, z0 - d * f.span * Math.sin(yaw)); r.rotation.y = yaw; }
-    } else if (f.type === 3) {   // waterspout: a twisting funnel you ride up through
-      const top = Math.max(La, Lb) + f.H + 30, pts = [];
-      for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(f.span * (0.32 + 0.3 * t * t), Math.min(La, Lb) - 4 + t * (top - Math.min(La, Lb) + 4))); }
-      const geo = new THREE.LatheGeometry(pts, 48);
-      const c = add(geo, swirlMat(0xbfefff, 0.32, 0.35)); c.position.set(xs, 0, z0);
-      voy.fxSpin = c;
-    } else if (f.type === 2) {   // sky flume: two glowing rails along the raised band
-      for (const side of [-1, 1]) {
-        const pts = [];
-        for (let x = xs - f.span * 1.05; x <= xs + f.span * 1.05; x += 6) { const zc = z0 + m * (x - xs); pts.push(new THREE.Vector3(x, V.elevation(x, zc, F) + 1.2, zc + side * (BAND_W + 3))); }
-        add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 3, 0.55, 8, false), swirlMat(0xffe0a0, 0.95, 1));
-      }
+  function liftFrame(bx) {
+    const k = V.reachOf(bx), Y = V.pathY(bx), u = waterMat.uniforms;
+    voy.Y = Y;
+    u.uLiftOn.value = 1; u.uLiftX.value.set((k - 1) * V.REACH, V.REACH, V.TRANS_LEN, Y);
+    for (let i = 0; i < 3; i++) {
+      const r = k - 1 + i, c = V.channelOf(V.idOf(r));
+      u.uChA.value[i].set(...c.a); u.uChK.value[i].set(...c.k); u.uChP.value[i].set(...c.p); u.uChZ.value.setComponent(i, V.zOff(r));
     }
-    g.traverse((o) => o.layers.enable(FAR_LAYER));
-    root.add(g);
-    voy.fx = { s: F.s, group: g, res };
-  }
-  const BAND_W = V.BAND;
-
-  // per frame: the boat's height on the river, the world offset, the water's lift uniforms
-  function liftFrame(bx, bz) {
-    const F = V.featureAt(bx), Y = V.elevation(bx, bz, F);
-    voy.F = F; voy.Y = Y;
-    const u = waterMat.uniforms;
-    u.uLift.value.set(F.xs, F.La, F.Lb, F.f.span); u.uLift2.value.set(F.f.type, F.f.H, Y, BAND_W); u.uBandZ.value.set(F.z0, F.m);
+    for (let j = 0; j < 4; j++) {
+      const s = k - 1 + j, f = V.featureOf(s);
+      u.uBnd.value[j].set(s * V.REACH, V.level(s - 1), V.level(s), f.band); u.uBndF.value[j].set(f.before, f.after, f.n, f.pool);
+    }
     for (const s of voy.slots.values()) s.tile.position.y = V.level(s.k) - Y;
-    if (!voy.fx || voy.fx.s !== F.s) buildFeature(F);
-    voy.fx.group.position.y = -Y;
-    if (voy.gorge) { const k = V.reachOf(bx); voy.gorge.keep([k - 1, k, k + 1, k + 2].slice(0, AHEAD + 3)); voy.gorge.update(Y, def.atmosphere); }
-    if (voy.fxSpin && voy.fxSpin.parent) voy.fxSpin.rotation.y = time * 1.6;
-    // the flat mirror is wrong on a slope: fade it out round rapids, flumes and spouts
-    const near = F.f.type === 4 ? 1 : sst(F.f.span, F.f.span * 1.5, Math.abs(bx - F.xs));
-    u.uMirror.value = (def.waterUniforms.mirror || 0) * near;
+    for (const sp of voy.sp.values()) sp.group.position.y = -Y;
+    if (voy.gorge) { voy.gorge.keep([k - 1, k, k + 1]); voy.gorge.update(Y, def.atmosphere); }
+    // the flat mirror is wrong on a slope: fade it out on the chutes and ramps
+    u.uMirror.value = (def.waterUniforms.mirror || 0) * (1 - sst(0.01, 0.05, Math.abs(V.pathSlope(bx))));
   }
 
-  // the river current: carries the boat downstream on top of its own speed, and holds it on the river line
+  // ---- the raft: carried along the predetermined path; the Hobie sim only mirrors its position (for the trail) ----
   function carry(sim, dt) {
     if (!voy || !sim || !sim.st || !(dt > 0)) return;
-    const st = sim.st, m = V.riverSlope(st.px), n = Math.hypot(1, m);
-    st.px += V.CURRENT * dt / n; st.pz += V.CURRENT * dt * m / n;
-    st.pz += (V.riverZ(st.px) - st.pz) * Math.min(1, dt * 0.8);
+    if (!V.CFG.paused) voy.rx += V.raftSpeed(voy.rx) * dt;
+    const st = sim.st, x = voy.rx;
+    st.px = x; st.pz = V.riverZ(x); st.u = V.CFG.paused ? 0 : V.raftSpeed(x);
+    if ('psi' in st) st.psi = V.headingAt(x);
+  }
+  function teleport(x) {
+    if (!voy) return;
+    voy.rx = x; voy.pairKey = ''; look.yaw = 0; look.pitch = 0; walk.px = walk.pz = 0;
+  }
+  const _rq = new THREE.Quaternion(), _rq2 = new THREE.Quaternion(), _re = new THREE.Euler(0, 0, 0, "YZX"), _rv = new THREE.Vector3(), _yaxis = new THREE.Vector3(0, 1, 0), _xaxis = new THREE.Vector3(1, 0, 0);
+  // the raft's pose at its x: heading of the flow plus its wander, pitched with the slope, banked through the bends, bobbing
+  function raftPose(x) {
+    const yaw = V.headingAt(x) + V.raftYaw(x, time), v = V.raftSpeed(x);
+    const pitch = Math.atan(V.pathSlope(x)) * 0.9 + 0.025 * Math.sin(time * 1.1);
+    const roll = clamp(-V.riverCurv(x) * v * v * 0.02, -0.14, 0.14) + 0.035 * Math.sin(time * 1.37 + 0.5);
+    const heave = 0.1 * Math.sin(time * 1.7) + 0.05 * Math.sin(time * 2.9 + 1);
+    return { yaw, pitch, roll, heave };
   }
 
-  // first person: eye on the boat looking down the river (up the flumes, down the falls, round inside a spout);
-  // drag (mouse or touch) to look around, it eases back ahead ~2.5 s after letting go
-  const look = { yaw: 0, pitch: 0, drag: null, last: -1e9, camYaw: null, camPitch: 0, bound: null };
-  const _eye = new THREE.Vector3(), _dir = new THREE.Vector3();
+  // ---- first person on the deck: drag (mouse / touch) to look, WASD / arrows or the left-thumb pad (touch) to walk ----
+  const look = { yaw: 0, pitch: 0, drag: null, bound: null };
+  const walk = { px: 0, pz: 0, keys: {}, pad: null, padEl: null, bob: 0 };
   function bindLook() {
     const el = renderer.domElement;
     if (look.bound || !el || typeof el.addEventListener !== 'function') return;
-    const down = (e) => { if (!voy || (e.button != null && e.button > 0)) return; look.drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; };
-    const move = (e) => {
-      if (!look.drag || e.pointerId !== look.drag.id) return;
-      look.yaw -= (e.clientX - look.drag.x) * 0.0045; look.pitch = clamp(look.pitch - (e.clientY - look.drag.y) * 0.0035, -1.1, 1.1);
-      look.drag.x = e.clientX; look.drag.y = e.clientY; look.last = time;
+    const W = () => (win && win.innerWidth) || 1280, H = () => (win && win.innerHeight) || 720;
+    const down = (e) => {
+      if (!voy || (e.button != null && e.button > 0)) return;
+      if (e.pointerType === 'touch' && e.clientX < W() * 0.4 && e.clientY > H() * 0.45 && !walk.pad) {   // the walk pad (left thumb)
+        walk.pad = { id: e.pointerId, x0: e.clientX, y0: e.clientY, dx: 0, dy: 0 }; padShow(e.clientX, e.clientY, 0, 0); return;
+      }
+      if (!look.drag) look.drag = { x: e.clientX, y: e.clientY, id: e.pointerId };
     };
-    const up = () => { look.drag = null; look.last = time; };
+    const move = (e) => {
+      if (walk.pad && e.pointerId === walk.pad.id) {
+        const dx = e.clientX - walk.pad.x0, dy = e.clientY - walk.pad.y0, l = Math.hypot(dx, dy), m = Math.min(1, l / 60) / (l || 1);
+        walk.pad.dx = dx * m; walk.pad.dy = dy * m; padShow(walk.pad.x0, walk.pad.y0, walk.pad.dx * 60, walk.pad.dy * 60); return;
+      }
+      if (!look.drag || e.pointerId !== look.drag.id) return;
+      look.yaw -= (e.clientX - look.drag.x) * 0.0045; look.pitch = clamp(look.pitch - (e.clientY - look.drag.y) * 0.0035, -1.2, 1.2);
+      look.drag.x = e.clientX; look.drag.y = e.clientY;
+    };
+    const up = (e) => {
+      if (walk.pad && e.pointerId === walk.pad.id) { walk.pad = null; padShow(null); return; }
+      if (look.drag && (e.pointerId === look.drag.id || e.type === 'pointerleave')) look.drag = null;
+    };
+    const KEYS = { KeyW: 'f', ArrowUp: 'f', KeyS: 'b', ArrowDown: 'b', KeyA: 'l', ArrowLeft: 'l', KeyD: 'r', ArrowRight: 'r' };
+    const key = (on) => (e) => {
+      const tg = e.target && e.target.tagName;
+      if (!voy || !KEYS[e.code] || tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT') return;
+      walk.keys[KEYS[e.code]] = on;
+    };
+    const kd = key(true), ku = key(false);
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
     for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, up);
-    look.bound = () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.removeEventListener(k, up); };
+    if (doc && typeof doc.addEventListener === 'function') { doc.addEventListener('keydown', kd); doc.addEventListener('keyup', ku); }
+    look.bound = () => {
+      el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
+      for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.removeEventListener(k, up);
+      if (doc && typeof doc.removeEventListener === 'function') { doc.removeEventListener('keydown', kd); doc.removeEventListener('keyup', ku); }
+    };
   }
+  function padShow(x, y, dx, dy) {
+    if (!doc || typeof doc.createElement !== 'function' || !doc.body) return;
+    if (x == null) { if (walk.padEl) walk.padEl.style.display = 'none'; return; }
+    if (!walk.padEl) {
+      walk.padEl = doc.createElement('div'); walk.padEl.id = 'fl-voyage-pad';
+      walk.padEl.style.cssText = 'position:fixed;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);pointer-events:none;z-index:30';
+      walk.padEl.innerHTML = '<div style="position:absolute;left:40px;top:40px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.55)"></div>';
+      doc.body.appendChild(walk.padEl);
+    }
+    walk.padEl.style.display = 'block'; walk.padEl.style.left = `${x}px`; walk.padEl.style.top = `${y}px`;
+    walk.padEl.firstChild.style.transform = `translate(${dx}px,${dy}px)`;
+  }
+  // walk on the deck (in the raft's frame, relative to where you look), then put the camera at your eyes
   function cameraFP(cam, S, dt) {
     if (!voy || !cam) return false;
-    const bx = S.position.x, bz = S.position.z, F = V.featureAt(bx), Y = V.elevation(bx, bz, F);
-    _eye.set(bx, (S.position.y || 0) + 2.6, bz);   // eye height: seated high on the bow
-    const lx = bx + 34, lz = V.riverZ(lx), ly = V.elevation(lx, lz) - Y + 0.8;
-    _dir.set(lx - bx, ly - _eye.y, lz - bz).normalize();
-    let spin = 0;
-    if (F.f.type === 3) { const u = (bx - F.xs) / F.f.span; if (Math.abs(u) < 1) spin = 0.5 * Math.sin(Math.PI * (u + 1)); }   // swung round inside the spout, then ahead again
-    if (!look.drag && time - look.last > 2.5) { const k = Math.min(1, dt * 1.2); look.yaw -= wrapA(look.yaw) * k; look.pitch -= look.pitch * k; }
-    const ty = Math.atan2(-_dir.z, _dir.x) + spin + look.yaw, tp = Math.asin(clamp(_dir.y, -1, 1)) + look.pitch;
-    const k = look.camYaw == null ? 1 : Math.min(1, dt * 6);
-    look.camYaw = look.camYaw == null ? ty : look.camYaw + wrapA(ty - look.camYaw) * k; look.camPitch += (tp - look.camPitch) * k;
-    const cp = Math.cos(look.camPitch);
-    cam.position.copy(_eye);
-    cam.up.set(0, 1, 0);
-    cam.lookAt(_eye.x + Math.cos(look.camYaw) * cp, _eye.y + Math.sin(look.camPitch), _eye.z - Math.sin(look.camYaw) * cp);
+    const P = raftPose(voy.rx);
+    let f = (walk.keys.f ? 1 : 0) - (walk.keys.b ? 1 : 0), r = (walk.keys.r ? 1 : 0) - (walk.keys.l ? 1 : 0);
+    if (walk.pad) { f = -walk.pad.dy; r = walk.pad.dx; }
+    const mag = Math.min(1, Math.hypot(f, r));
+    if (mag > 0.05) {
+      const a = look.yaw, sp = RAFT.WALK.speed * dt / Math.max(1, Math.hypot(f, r));
+      walk.px = clamp(walk.px + (Math.cos(a) * f + Math.sin(a) * r) * sp, -RAFT.WALK.x, RAFT.WALK.x);
+      walk.pz = clamp(walk.pz + (-Math.sin(a) * f + Math.cos(a) * r) * sp, -RAFT.WALK.z, RAFT.WALK.z);
+      walk.bob += dt * 8 * mag;
+    }
+    // the raft
+    const rm = voy.raft.group;
+    rm.position.set(S.position.x, P.heave, S.position.z);
+    _re.set(P.roll, P.yaw, P.pitch, 'YZX'); rm.quaternion.setFromEuler(_re);   // (x: roll, y: yaw, z: pitch)
+    rm.updateMatrixWorld();
+    voy.raft.update(time, -V.raftYaw(voy.rx, time));
+    // eyes: on the deck, moving with the raft (pitch and roll at 70% — enough to feel it)
+    _rv.set(walk.px, RAFT.DECK.y + RAFT.WALK.eye + Math.sin(walk.bob) * 0.035, walk.pz).applyMatrix4(rm.matrixWorld);
+    cam.position.copy(_rv);
+    _rq2.setFromAxisAngle(_yaxis, P.yaw);
+    _rq.copy(_rq2).slerp(rm.quaternion, 0.7);
+    _rq2.setFromAxisAngle(_yaxis, -Math.PI / 2 + look.yaw); _rq.multiply(_rq2);   // camera −z onto the raft's +x, then your look
+    _rq2.setFromAxisAngle(_xaxis, look.pitch); _rq.multiply(_rq2);
+    cam.quaternion.copy(_rq); cam.up.set(0, 1, 0);
     cam.updateMatrixWorld();
     return true;
   }
-  const TAU_ = Math.PI * 2;
+
+  // ---- the Voyage dev tuner (lil-gui; desktop; ?gui=0 hides it) ----
+  async function voyageGui() {
+    if (quality === 'low' || !win || !doc || typeof doc.createElement !== 'function') return;
+    try { if (new URLSearchParams(win.location.search).get('gui') === '0') return; } catch (err) { /* no query */ }
+    let GUI; try { ({ GUI } = await import('three/addons/libs/lil-gui.module.min.js')); } catch (err) { return; }
+    if (!voy || voy.gui) return;
+    const gui = new GUI({ title: 'Voyage', autoPlace: false }); voy.gui = gui;   // placed by hand (not stacked with the other lil-gui panels)
+    gui.domElement.style.cssText += ';position:fixed;top:34px;left:10px;z-index:40';
+    doc.body.appendChild(gui.domElement);
+    const names = {}; V.ORDER.forEach((id, i) => { names[`${i + 1} · ${mapName(id)}`] = i; });
+    const o = { biome: 0, progress: 0 };
+    gui.add(o, 'biome', names).name('Jump to biome').onChange((i) => teleport(V.loopBase(voy.rx) + i * V.REACH + 20));
+    voy.guiProgress = gui.add(o, 'progress', 0, 1, 0.001).name('Voyage progress').onChange((p) => teleport(V.loopBase(voy.rx) + p * V.LOOP)).listen();
+    voy.guiO = o;
+    gui.add(V.CFG, 'fade', 20, 260, 1).name('Transition zone (m)').onChange(() => { voy.pairKey = ''; });
+    gui.add(V.CFG, 'speed', 0, 16, 0.1).name('Raft speed (m/s)');
+    gui.add(V.CFG, 'paused').name('Pause the river');
+  }
 
   // a float, not a sail: the sim's panels, bars and stats step aside while the river is up (the Menu button stays)
   function chrome(on) {
     if (!doc || !doc.body || !doc.body.classList) return;
     if (on && !doc.getElementById('fl-voyage-style') && typeof doc.createElement === 'function') {
       const st = doc.createElement('style'); st.id = 'fl-voyage-style';
-      st.textContent = 'body.fl-voyage .fl-top,body.fl-voyage .fl-hud,body.fl-voyage .fl-panel,body.fl-voyage .fl-dock>:not(:first-child){display:none!important}body.fl-voyage #fl-fantasy-hud{top:10px}';
+      st.textContent = 'body.fl-voyage .fl-top,body.fl-voyage .fl-hud,body.fl-voyage .fl-panel,body.fl-voyage .fl-dock>:not(:first-child),body.fl-voyage .fl-toast-wrap{display:none!important}body.fl-voyage #fl-fantasy-hud{top:10px}';
       doc.head.appendChild(st);
     }
     doc.body.classList.toggle('fl-voyage', !!on);
   }
   function voyHud() {
-    const S_x = lastBoat.x, c = voy.c || V.crossing(0), here = V.idOf(c.t < 0.5 ? c.a : c.b);
-    const head = c.a !== c.b ? `${mapName(V.idOf(c.a))} → ${mapName(V.idOf(c.b))}` : mapName(here);
-    const F = voy.F, feat = F && Math.abs(S_x - F.xs) < F.f.span * 1.3 ? ` · ${F.f.name}` : '';
-    return `${V.actOf(c.t < 0.5 ? c.a : c.b).replace(/^\S+ · /, '')} · ${head}${feat}`;
+    const x = voy.rx, c = voy.c || V.crossing(x), here = c.t < 0.5 ? c.a : c.b, feat = V.featureName(x);
+    const head = c.a !== c.b ? `${mapName(V.idOf(c.a))} → ${mapName(V.idOf(c.b))}` : mapName(V.idOf(here));
+    return `${V.biomeIndex(here) + 1}/10 · ${V.actOf(here)} · ${head}${feat ? ` · ${feat}` : ''}`;
   }
+
 
   // Drift mode: hold the bow down the river (starboard tack, TWA from voyage.js). Call before windBegin. A helm change
   // from the sailor (the TWA moved since the last drift step) hands the helm back.
-  function steer(sim) {
-    if (!voy || !sim || !sim.st) return;   // the river always has the helm (a float, not a sail)
-    const st = sim.st;
-    if (st.tackSide < 0 && typeof sim.setTackSide === 'function') sim.setTackSide(1);
-    sim.setControls({ twa: V.driftTwa(st.px, st.pz) });
-  }
+  function steer() { /* the raft follows the predetermined path (carry); nothing to steer */ }
+
 
   function cycle(step = 1) {
     const i = entry ? FANTASY_IDS.indexOf(entry.id) : (step > 0 ? -1 : 0);
@@ -881,7 +926,7 @@ void main(){
 
   return {
     setMap, clear, cycle, update, prepass, windBegin, distanceToShore, field, dispose,
-    steer, carry, camera: cameraFP, get voyage() { return voy ? { reach: voy.c ? voy.c.k : 0, crossing: voy.c || null, trip: voy.trip, drift: voy.drift, slots: [...voy.slots.keys()] } : null; },
+    steer, carry, camera: cameraFP, teleport, setLook(yaw, pitch) { look.yaw = yaw; look.pitch = pitch; }, get voyage() { return voy ? { x: voy.rx, reach: voy.c ? voy.c.k : 0, crossing: voy.c || null, trip: voy.trip, slots: [...voy.slots.keys()], setpieces: voy.sp.size, walk: { x: walk.px, z: walk.pz }, look: { yaw: look.yaw, pitch: look.pitch } } : null; },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     get active() { return !!(root.visible && def); }, get id() { return entry ? entry.id : null; }, get map() { return def; },
     get wind() { return wind; }, get counts() { return kit ? kit.counts : null; }, get sunDir() { return U.uSunDir.value; },

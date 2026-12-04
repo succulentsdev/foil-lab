@@ -1,4 +1,5 @@
-// gorge.js — the Dreaming River's canyon: one continuous gorge (think the forested Columbia River Gorge) that every world
+// gorge.js — the Dreaming River's gorges. Only some biomes are gorges (ENVELOPES: the Mirage hero gorge, the Trench abyss,
+// the Antarctic ice walls); the rest stay open. Originally one continuous gorge (think the forested Columbia River Gorge) every world
 // sits inside. Basalt walls 120–400 m tall follow the river on both sides, stepping down with its rapids and falls; mossy
 // benches and conifer forest on the ledges and rims; ribbon waterfalls pouring off the rim; and side-canyon notches where
 // the wall drops low and the world beyond shows through. Built per reach (cheap: a few thousand vertices and a few hundred
@@ -14,14 +15,23 @@ const PROFILE = [[-6, -0.04], [0, 0.0], [5, 0.34], [9, 0.42], [26, 0.47], [33, 0
 const BENCH = [2, 3, 4], RIM = [6, 7];   // profile rows with trees on them
 
 // half-width of the gorge floor and the wall height at x on one side (seeded, smooth, with side-canyon notches)
-export const gorgeW = (x, side) => 150 + 55 * fbm2(x * 0.004 + (side > 0 ? 3.1 : 8.7), side * 1.7, 3);
+// which biomes are gorges, and their walls: half-width w and height h ranges (m), style, forest, waterfalls a side
+export const ENVELOPES = {
+  'chromatic-mirage': { w: [95, 140], h: [260, 420], style: 'hero', trees: true, falls: 2 },
+  'bioluminescent-trench': { w: [100, 140], h: [200, 330], style: 'abyss', trees: false, falls: 0 },
+  'antarctic-labyrinth': { w: [115, 165], h: [90, 170], style: 'ice', trees: false, falls: 0 },
+};
+let ENV = ENVELOPES['chromatic-mirage'];
+export const gorgeW = (x, side) => ENV.w[0] + (ENV.w[1] - ENV.w[0]) * fbm2(x * 0.004 + (side > 0 ? 3.1 : 8.7), side * 1.7, 3);
 export function gorgeH(x, side) {
-  const s = side > 0 ? 0 : 50, base = 140 + 260 * Math.pow(fbm2(x * 0.0035 + s, 2.3 + s, 4), 1.4);
-  const notch = Math.max(0, Math.sin(x * TAU / 1270 + s * 0.37 + side)) ** 24;   // a side canyon every ~1.3 km a side
-  return Math.max(18, base * (1 - 0.88 * notch));
+  const s = side > 0 ? 0 : 50, base = ENV.h[0] + (ENV.h[1] - ENV.h[0]) * Math.pow(fbm2(x * 0.0035 + s, 2.3 + s, 4), 1.4);
+  const notch = Math.max(0, Math.sin(x * TAU / 1270 + s * 0.37 + side)) ** 24;   // side canyons
+  return Math.max(18, base * (1 - 0.8 * notch));
 }
-// the water level along the river without the flume / spout band (the gorge floor)
-const floorY = (x) => { const F = V.featureAt(x); return V.elevation(x, 1e9, F); };   // z far from the band: level only
+// walls rise out of the water at a gorge's mouth and sink back into it at its exit (no hard ends)
+const ends = (x, k) => { const a = x - k * V.REACH, b = (k + 1) * V.REACH - x; return Math.min(1, Math.max(0, a / 70)) ** 1.5 * Math.min(1, Math.max(0, (b - 10) / 80)) ** 1.5; };
+// the gorge floor: the path's water height (walls step down with the cascades)
+const floorY = (x) => V.pathY(x);
 
 const WALL_VS = /* glsl */`
 varying vec3 vW; varying vec3 vN; varying float vH;
@@ -30,7 +40,7 @@ void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normal
   gl_Position = projectionMatrix * viewMatrix * w; }`;
 const WALL_FS = /* glsl */`
 uniform vec3 uRock; uniform vec3 uRock2; uniform vec3 uMoss; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbSky; uniform vec3 uAmbGround;
-uniform float uTime; uniform float uLift;
+uniform float uTime; uniform float uLift; uniform vec3 uVein; uniform float uVeinAmt;
 ${FOG_GLSL}
 ${NOISE_GLSL}
 varying vec3 vW; varying vec3 vN; varying float vH;
@@ -47,6 +57,7 @@ void main(){
   float dif = max(dot(N, uSunDir), 0.0);
   vec3 amb = mix(uAmbGround, uAmbSky, 0.5 + 0.5 * N.y);
   vec3 col = base * (amb * 1.15 + uSunCol * dif * 0.9);
+  if (uVeinAmt > 0.0) col += uVein * uVeinAmt * smoothstep(0.9, 1.0, sin(p.y * 0.3 + fbm2g(p.xz * 0.02 + p.y * 0.01) * 9.0)) * (0.6 + 0.4 * sin(uTime * 0.7 + p.x * 0.01));   // glowing veins
   col = applyFog(col, vW, cameraPosition, uSunDir);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
@@ -71,15 +82,18 @@ void main(){
 export function createGorge({ U, quality = 'high', FAR_LAYER = 1 }) {
   const hi = quality !== 'low';
   const group = new THREE.Group(); group.name = 'fantasy.voyage.gorge';
-  const W = {   // shared by every segment; runtime.js tints them each frame
-    uRock: { value: new THREE.Color(0x3a3634) }, uRock2: { value: new THREE.Color(0x1c1a1c) }, uMoss: { value: new THREE.Color(0x3f6a2c) }, uLift: { value: 0 },
-  };
   const pick = (k) => U[k];
-  const wallMat = new THREE.ShaderMaterial({
-    name: 'gorge.wall', vertexShader: WALL_VS, fragmentShader: WALL_FS, side: THREE.DoubleSide,
-    uniforms: { ...W, uTime: pick('uTime'), uSunDir: pick('uSunDir'), uSunCol: pick('uSunCol'), uAmbSky: pick('uAmbSky'), uAmbGround: pick('uAmbGround'),
+  const LIFT = { value: 0 };
+  // one wall material per style (several styles can be in view at once)
+  const STY = { hero: [0x3a3634, 0x1c1a1c, 0x3f6a2c, 0x000000, 0], abyss: [0x15161c, 0x07080b, 0x1b2a2a, 0x37e6ff, 1.2], ice: [0xb9d4e6, 0x6f93ad, 0xf2f8ff, 0x9fd8ff, 0.15] };
+  const mats = {};
+  for (const [k, [r1, r2, m, v, va]] of Object.entries(STY)) mats[k] = new THREE.ShaderMaterial({
+    name: `gorge.wall.${k}`, vertexShader: WALL_VS, fragmentShader: WALL_FS, side: THREE.DoubleSide,
+    uniforms: { uRock: { value: new THREE.Color(r1) }, uRock2: { value: new THREE.Color(r2) }, uMoss: { value: new THREE.Color(m) }, uVein: { value: new THREE.Color(v) }, uVeinAmt: { value: va },
+      uLift: LIFT, uTime: pick('uTime'), uSunDir: pick('uSunDir'), uSunCol: pick('uSunCol'), uAmbSky: pick('uAmbSky'), uAmbGround: pick('uAmbGround'),
       uFogCol: pick('uFogCol'), uFogSun: pick('uFogSun'), uFogDen: pick('uFogDen'), uFogHeight: pick('uFogHeight') },
   });
+  const W = mats.hero.uniforms;
   const treeMat = new THREE.MeshLambertMaterial({ color: 0x1f3a22 });
   treeMat.name = 'gorge.trees';
   const fallMat = new THREE.ShaderMaterial({
@@ -100,6 +114,9 @@ export function createGorge({ U, quality = 'high', FAR_LAYER = 1 }) {
 
   function build(k) {
     if (segs.has(k)) return;
+    ENV = ENVELOPES[V.idOf(k)];
+    if (!ENV) { segs.set(k, { group: null, res: [] }); return; }   // an open biome: no walls
+    const wallMat = mats[ENV.style];
     const x0 = k * V.REACH, x1 = (k + 1) * V.REACH, n = Math.round((x1 - x0) / STEP) + 1, R = rng(9000 + k * 7919);
     const g = new THREE.Group(); g.name = `gorge.${k}`; const res = [];
     const trees = [];
@@ -108,12 +125,12 @@ export function createGorge({ U, quality = 'high', FAR_LAYER = 1 }) {
       for (let i = 0; i < n; i++) {
         const x = x0 + (x1 - x0) * i / (n - 1), zc = V.riverZ(x), m = V.riverSlope(x), nz = 1 / Math.hypot(1, m);
         const ox = -m * nz * side, oz = nz * side;   // outward normal of the river line on this side
-        const w = gorgeW(x, side), h = gorgeH(x, side), y0 = floorY(x);
+        const w = gorgeW(x, side), h = gorgeH(x, side) * ends(x, k), y0 = floorY(x);
         for (let j = 0; j < P; j++) {
           const [d, f] = PROFILE[j], jag = j > 1 && j < P - 1 ? (fbm2(x * 0.06 + j * 3.1, side * 5 + j) - 0.5) * 6 : 0;
           const r = w + d + jag, y = y0 + h * f;
           pos.push(x + ox * r, y, zc + oz * r); aH.push(f);
-          if (hi || i % 2 === 0) {
+          if (ENV.trees && (hi || i % 2 === 0) && h > 40) {
             if (BENCH.includes(j) && j === 3 && R() < 0.5) trees.push([x + ox * (r + R.range(2, 16)), y0 + h * PROFILE[4][1] - 1, zc + oz * (r + R.range(2, 16)), R.range(14, 30)]);
             if (RIM.includes(j) && j === 7 && R() < 0.9) for (let t = 0; t < 2; t++) { const rr = w + 42 + R.range(0, 90); trees.push([x + ox * rr + R.range(-3, 3), y0 + h * (1.0 + 0.06 * (rr - w - 42) / 98) - 1, zc + oz * rr, R.range(18, 36)]); }
           }
@@ -128,9 +145,9 @@ export function createGorge({ U, quality = 'high', FAR_LAYER = 1 }) {
       geo.setIndex(idx); geo.computeVertexNormals(); res.push(geo);
       const mesh = new THREE.Mesh(geo, wallMat); mesh.frustumCulled = false; mesh.name = 'gorge.wall'; g.add(mesh);
       // ribbon waterfalls off the rim (one or two a side per reach, where the wall is tall)
-      const nf = hi ? 2 : 1;
+      const nf = hi ? ENV.falls : Math.min(1, ENV.falls);
       for (let f = 0; f < nf; f++) {
-        const x = x0 + (f + 0.3 + 0.4 * R()) * (x1 - x0) / nf, h = gorgeH(x, side);
+        const x = x0 + (f + 0.3 + 0.4 * R()) * (x1 - x0) / nf, h = gorgeH(x, side) * ends(x, k);
         if (h < 160) continue;
         const zc = V.riverZ(x), m = V.riverSlope(x), nz = 1 / Math.hypot(1, m), ox = -m * nz * side, oz = nz * side, w = gorgeW(x, side), y0 = floorY(x);
         const top = y0 + h * 0.97, wd = R.range(6, 14), fg = new THREE.PlaneGeometry(wd, top - y0 + 4, 1, 8);
@@ -146,14 +163,14 @@ export function createGorge({ U, quality = 'high', FAR_LAYER = 1 }) {
     g.traverse((o) => o.layers.enable(FAR_LAYER));
     group.add(g); segs.set(k, { group: g, res });
   }
-  function free(k) { const s = segs.get(k); if (!s) return; group.remove(s.group); for (const r of s.res) r.dispose(); segs.delete(k); }
+  function free(k) { const s = segs.get(k); if (!s) return; if (s.group) group.remove(s.group); for (const r of s.res) r.dispose(); segs.delete(k); }
   return {
     group,
     // keep exactly these reaches built
     keep(ks) { for (const k of ks) build(k); for (const k of [...segs.keys()]) if (!ks.includes(k)) free(k); },
     // per frame: ride with the boat's height; take the blended world's palette
     update(Y, A) {
-      group.position.y = -Y; W.uLift.value = -Y;
+      group.position.y = -Y; LIFT.value = -Y;
       if (A) {
         const H = A.hemi || {}, S = A.sky || {}, F = A.fog || {}, c = (v, d) => new THREE.Color(v ?? d);
         const g0 = c(H.ground, 0x221a14), hz = c(S.horizon, 0x888888), sk = c(H.sky, 0x445566);
@@ -165,6 +182,6 @@ export function createGorge({ U, quality = 'high', FAR_LAYER = 1 }) {
       }
     },
     get count() { return segs.size; },
-    dispose() { for (const k of [...segs.keys()]) free(k); wallMat.dispose(); treeMat.dispose(); fallMat.dispose(); treeGeo.dispose(); },
+    dispose() { for (const k of [...segs.keys()]) free(k); for (const m of Object.values(mats)) m.dispose(); treeMat.dispose(); fallMat.dispose(); treeGeo.dispose(); },
   };
 }

@@ -1,131 +1,152 @@
-// voyage.js — The Dreaming River: every fantasy map strung along one endless river. Pure route maths, no three.js
-// scene state (runtime.js owns the map slots); this file says where the river runs, which world (reach) owns each stretch,
-// how far through a crossing the boat is, and how Drift mode steers.
+// voyage.js — The Dreaming River: route maths (no three.js scene state; runtime.js owns worlds, raft and camera).
 //
-// The river flows toward world +x (a beam reach in the default wind, which blows toward −z). Reach k covers
-// x ∈ [k·REACH, (k+1)·REACH) and shows map ORDER[k mod 10]. Each reach has a channel z = zOff(k) + Σ a·sin(k·x + p):
-// the map's own canyon where it has one (Mirage, Trench), otherwise a gentle meander. zOff chains the reaches so the
-// river is continuous; runtime.js shifts reach k's whole tile by zOff(k) in z, so a canyon map's canyon is the river.
+// The river flows toward world +x. Reach k covers x ∈ [k·REACH, (k+1)·REACH) and shows biome ORDER[k mod 10]; the
+// boundary into reach k sits at x = k·REACH and is a ~4 s "transition scene" (a mist bank + a portal landmark) inside
+// which the worlds swap. Each biome rides for ~45 s.
 //
-// A crossing spans ±CROSS m round each boundary: t goes 0 → 1 across it (sky, water, light and particles blend), and
-// trip = 4t(1−t) peaks on the line itself (the breath and the trip pass swell there).
+// Path: predetermined but winding — each biome has its own channel z = zOff(k) + Σ a·sin(2π/L·x + p) (the canyon maps use
+// their own canyon), and because x keeps growing the same biome bends differently on every loop. zOff chains the reaches.
+//
+// Elevation: every reach has a water level (LEVELS) and some boundaries carry a long, smooth feature (C²-smooth stairs
+// over 250–450 m) that takes the raft between levels — cascades out of the Mirage gorge, a parted-sea descent into the
+// Trench, a vent lift into the Caldera, a sky ramp up into the Cloud Sea, a long glide back down to the Coral sea. The
+// feature only shapes a band of water along the path (`band` m); the level of the open water steps inside the mist.
+// materials.js WATER_VS mirrors waterY() exactly.
 export const TAU = Math.PI * 2;
-
 export const VOYAGE_ID = 'dreaming-river';
-export const REACH = 360;      // m of river per world (≈25 s at the float speed: tuned short so the crossings come often)
-export const CROSS = 70;       // half-width of a crossing (m)
-export const CURRENT = 9;      // m/s: the river carries the boat this fast on top of its own speed (runtime.js carry)
 
-// the route (Act I awakening, II ascent, III astral night, IV fire & rebirth → back to the canopy dawn)
-export const ORDER = ['flooded-canopy', 'sunken-megacity', 'chromatic-mirage', 'clockwork-lotus', 'cloud-sea', 'antarctic-labyrinth',
-  'astral-coral-reverie', 'prismatic-salt-flats', 'bioluminescent-trench', 'volcanic-caldera'];
-export const ACTS = ['I · Awakening', 'I · Awakening', 'I · Awakening', 'II · Ascent', 'II · Ascent', 'II · Ascent',
-  'III · Astral night', 'III · Astral night', 'III · Astral night', 'IV · Fire & rebirth'];
+export const BIOME = 360;                 // m of a biome (~45 s at SPEED)
+export const TRANS_LEN = 32;              // m of the transition scene (~4 s)
+export const REACH = BIOME + TRANS_LEN;   // 392 m: one biome and its exit
+export const CFG = { speed: 8, fade: 110, paused: false };   // m/s; crossfade width (m); tunable from the Voyage GUI
 
-// channels: z = Σ a sin(k x + p) in the map's tile coordinates; width = half-width the props are parted to (0: the map keeps
-// its own channel clear). Canyon maps copy their centre line here (tests/_river.mjs checks they still match).
-const K = (T) => TAU / T;
-const MEANDER = { a: [110, 40, 15],   // a long, fairly straight gorge
-  k: [TAU / 3100, TAU / 1300, TAU / 560], p: [0, 1.3, 2.2], width: 110 };   // props rooted inside 2× this slide out toward the gorge walls
+// order and spatial character (the brief's compression vs release pacing)
+export const ORDER = ['astral-coral-reverie', 'chromatic-mirage', 'prismatic-salt-flats', 'sunken-megacity', 'flooded-canopy',
+  'clockwork-lotus', 'antarctic-labyrinth', 'bioluminescent-trench', 'volcanic-caldera', 'cloud-sea'];
+export const SPACE = ['Open sea', 'Hero gorge', 'Open expanse', 'Urban corridor', 'Overhead tunnel', 'Open basin',
+  'Channeled labyrinth', 'Abyssal gorge', 'Dramatic bowl', 'Boundless finale'];
+export const ACTS = SPACE;   // (HUD label)
+
+// channels: amplitudes a (m), wavelengths L (m), phases p; width = props rooted within 2× it slide out of the path
+const ch = (a, L, p, width) => ({ a, k: L.map((l) => (l ? TAU / l : 0)), p, width });
 export const CHANNELS = {
-  'chromatic-mirage': { a: [300, 110, 40], k: [K(2600), 2 * K(2600), 3 * K(2600)], p: [0, 0.7, 2], width: 0 },
-  'bioluminescent-trench': { a: [240, 80, 0], k: [K(2400), 2 * K(2400), 0], p: [0, 1, 0], width: 0 },
+  'astral-coral-reverie': ch([120, 45, 18], [820, 330, 150], [0.4, 2.1, 4.0], 110),
+  'chromatic-mirage': { a: [300, 110, 40], k: [TAU / 2600, 2 * TAU / 2600, 3 * TAU / 2600], p: [0, 0.7, 2], width: 0 },
+  'prismatic-salt-flats': ch([100, 50, 18], [700, 300, 140], [1.7, 0.3, 2.9], 110),
+  'sunken-megacity': ch([70, 26, 9], [430, 150, 75], [0.9, 2.6, 1.1], 90),
+  'flooded-canopy': ch([60, 30, 12], [380, 190, 95], [2.2, 0.5, 3.3], 80),
+  'clockwork-lotus': ch([140, 30, 10], [1100, 400, 160], [0.1, 1.9, 0.6], 110),
+  'antarctic-labyrinth': ch([80, 38, 14], [420, 200, 95], [3.0, 1.2, 0.2], 90),
+  'bioluminescent-trench': { a: [240, 80, 0], k: [TAU / 2400, 2 * TAU / 2400, 0], p: [0, 1, 0], width: 0 },
+  'volcanic-caldera': ch([130, 50, 16], [900, 340, 150], [1.4, 3.6, 2.4], 110),
+  'cloud-sea': ch([150, 60, 20], [1000, 380, 170], [2.7, 0.8, 1.6], 120),
 };
-export const channelOf = (id) => CHANNELS[id] || MEANDER;
+export const channelOf = (id) => CHANNELS[id];
 export const chanZ = (c, x) => c.a[0] * Math.sin(c.k[0] * x + c.p[0]) + c.a[1] * Math.sin(c.k[1] * x + c.p[1]) + c.a[2] * Math.sin(c.k[2] * x + c.p[2]);
 export const chanDZ = (c, x) => c.a[0] * c.k[0] * Math.cos(c.k[0] * x + c.p[0]) + c.a[1] * c.k[1] * Math.cos(c.k[1] * x + c.p[1]) + c.a[2] * c.k[2] * Math.cos(c.k[2] * x + c.p[2]);
+export const chanDDZ = (c, x) => -(c.a[0] * c.k[0] ** 2 * Math.sin(c.k[0] * x + c.p[0]) + c.a[1] * c.k[1] ** 2 * Math.sin(c.k[1] * x + c.p[1]) + c.a[2] * c.k[2] ** 2 * Math.sin(c.k[2] * x + c.p[2]));
 
 const mod = (a, n) => ((a % n) + n) % n;
 export const reachOf = (x) => Math.floor(x / REACH);
 export const idOf = (k) => ORDER[mod(k, ORDER.length)];
-export const actOf = (k) => ACTS[mod(k, ACTS.length)];
+export const biomeIndex = (k) => mod(k, ORDER.length);
+export const actOf = (k) => SPACE[mod(k, SPACE.length)];
 
-// z offsets that make the river continuous at every boundary (memoised both ways from reach 0)
 const zOffs = new Map([[0, 0]]);
 export function zOff(k) {
   if (zOffs.has(k)) return zOffs.get(k);
   let v;
   if (k > 0) { const xb = k * REACH; v = zOff(k - 1) + chanZ(channelOf(idOf(k - 1)), xb) - chanZ(channelOf(idOf(k)), xb); }
   else { const xb = (k + 1) * REACH; v = zOff(k + 1) - chanZ(channelOf(idOf(k)), xb) + chanZ(channelOf(idOf(k + 1)), xb); }
-  zOffs.set(k, v);
-  return v;
+  zOffs.set(k, v); return v;
 }
 export const riverZ = (x) => { const k = reachOf(x); return zOff(k) + chanZ(channelOf(idOf(k)), x); };
 export const riverSlope = (x) => chanDZ(channelOf(idOf(reachOf(x))), x);
+export const riverCurv = (x) => { const c = channelOf(idOf(reachOf(x))), m = chanDZ(c, x); return chanDDZ(c, x) / Math.pow(1 + m * m, 1.5); };
 
-// where the boat is in the voyage: the two reaches being blended (a, b; equal mid-reach), t 0..1 from a to b, trip 0..1
-export function crossing(x) {
-  const k = reachOf(x), u = x - k * REACH;
-  let a = k, b = k, s = 0;
-  if (u < CROSS) { a = k - 1; b = k; s = (u + CROSS) / (2 * CROSS); }
-  else if (u > REACH - CROSS) { a = k; b = k + 1; s = (u - (REACH - CROSS)) / (2 * CROSS); }
-  const t = a === b ? 0 : s * s * (3 - 2 * s);
-  return { k, u, a, b, t, trip: 4 * t * (1 - t) };
-}
-
-// the reaches that should be alive with the boat at x: its own, the next once it is 35% through (time to build it
-// before the crossing), the previous until it is well past the crossing behind
-// (ahead = 2 on desktop: the reach after next too, so the river never ends in empty water in view)
-export function wantedReaches(x, ahead = 1) {
-  const k = reachOf(x), u = x - k * REACH, out = [k, k + 1];
-  if (u < CROSS + 30) out.push(k - 1);
-  if (ahead > 1 && u > CROSS + 40) out.push(k + 2);
-  return out;
-}
-
-// ---- verticality: every crossing is a feature that changes the river's level (the levels sum to zero round the loop)
-// type: 1 rapids (a stepped cascade down), 2 sky flume (the river arcs up in a narrow band, lands on the new level),
-// 3 waterspout (a spinning column lifts you), 4 wormhole (a tunnel of light, level). dL: level change (m), H: arc height (m),
-// span: half-length (m). TRANS[i] is the crossing INTO reach i (mod 10): TRANS[0] = caldera → canopy.
-export const TRANS = [
-  { type: 1, name: 'falls', dL: -35, H: 0, span: 45 },          // caldera → canopy: down out of the fire into dawn
-  { type: 1, name: 'rapids', dL: -40, H: 0, span: 60 },         // canopy → megacity: tumbling down into the drowned streets
-  { type: 2, name: 'sky flume', dL: 30, H: 55, span: 120 },     // megacity → mirage: up the aqueduct's flume and over
-  { type: 4, name: 'wormhole', dL: 0, H: 0, span: 70 },         // mirage → lotus
-  { type: 3, name: 'waterspout', dL: 70, H: 35, span: 100 },    // lotus → cloud sea: lifted into the sky
-  { type: 1, name: 'falls', dL: -60, H: 0, span: 50 },          // cloud sea → antarctic: over the cloud's edge
-  { type: 4, name: 'wormhole', dL: 0, H: 0, span: 70 },         // antarctic → coral
-  { type: 2, name: 'sky flume', dL: 35, H: 50, span: 120 },     // coral → salt flats
-  { type: 1, name: 'rapids', dL: -45, H: 0, span: 60 },         // salt flats → trench: down into the dark
-  { type: 3, name: 'waterspout', dL: 45, H: 35, span: 100 },    // trench → caldera: a column of steam and fire
+// ---- elevation ----
+// water level of each biome (m). The loop closes: cloud → coral returns to 0.
+export const LEVELS = [0, 0, -30, -30, -30, -30, -30, -70, -55, 10];
+// the feature on the boundary INTO biome i: before / after (m of path either side of the boundary), n smooth steps with a
+// `pool` share of flat water between them, band (m half-width of the water that follows the path), spin (raft turns)
+export const FEATURES = [
+  { name: 'cloud glide', before: 120, after: 160, n: 1, pool: 0, band: 34, spin: 0 },        // cloud sea → coral: a long glide down
+  { name: 'sea gate', before: 0, after: 0, n: 1, pool: 0, band: 30, spin: 0 },               // between two sea stacks into the canyon
+  { name: 'cascades', before: 270, after: 40, n: 3, pool: 0.4, band: 150, spin: 0 },         // stepped pools out of the gorge
+  { name: 'crystal arch', before: 0, after: 0, n: 1, pool: 0, band: 30, spin: 0 },
+  { name: 'root arch', before: 0, after: 0, n: 1, pool: 0, band: 30, spin: 0 },
+  { name: 'torii gate', before: 0, after: 0, n: 1, pool: 0, band: 30, spin: 0 },
+  { name: 'snow veil', before: 0, after: 0, n: 1, pool: 0, band: 30, spin: 0 },
+  { name: 'parted sea', before: 160, after: 160, n: 1, pool: 0, band: 22, spin: 1 },         // down between walls of water, turning
+  { name: 'vent lift', before: 60, after: 100, n: 2, pool: 0.3, band: 26, spin: 0 },
+  { name: 'sky ramp', before: 220, after: 220, n: 2, pool: 0.25, band: 20, spin: 0 },        // a river climbing into the sky
 ];
-export const transOf = (s) => TRANS[mod(s, TRANS.length)];
-const levels = new Map([[0, 0]]);
-export function level(k) {   // the water level of reach k (m)
-  if (levels.has(k)) return levels.get(k);
-  const v = k > 0 ? level(k - 1) + transOf(k).dL : level(k + 1) - transOf(k + 1).dL;
-  levels.set(k, v); return v;
+const featOf = (s) => FEATURES[mod(s, FEATURES.length)];
+export const level = (k) => LEVELS[mod(k, LEVELS.length)];
+const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);   // C² ease (zero slope and curvature at both ends)
+export function stairs(t, n, pool) {
+  t = Math.min(1, Math.max(0, t)) * n; const i = Math.min(Math.floor(t), n - 1), f = t - i;
+  const u = pool > 0 ? Math.min(1, Math.max(0, (f - pool * 0.5) / (1 - pool))) : f;
+  return (i + smoother(u)) / n;
 }
-export const BAND = 18;   // half-width of a flume / spout's raised band (m), plus a 26 m edge
-const terr = (t) => { t = Math.min(1, Math.max(0, t)) * 3; const i = Math.min(Math.floor(t), 2), f = t - i; const s = Math.min(1, Math.max(0, (f - 0.62) / 0.38)); return (i + s * s * (3 - 2 * s)) / 3; };
+// the path's water height at x (m, absolute)
+export function pathY(x) {
+  const s1 = reachOf(x) + 1, s0 = s1 - 1, x1 = s1 * REACH, x0 = s0 * REACH, f1 = featOf(s1), f0 = featOf(s0);
+  if (f1.before > 0 && x >= x1 - f1.before) return level(s1 - 1) + (level(s1) - level(s1 - 1)) * stairs((x - (x1 - f1.before)) / (f1.before + f1.after), f1.n, f1.pool);
+  if (f0.after > 0 && x <= x0 + f0.after) return level(s0 - 1) + (level(s0) - level(s0 - 1)) * stairs((x - (x0 - f0.before)) / (f0.before + f0.after), f0.n, f0.pool);
+  return level(s0);
+}
+// the open water's level (steps inside the transition mist, smoothed over its length)
+export function baseY(x) {
+  const s = Math.round(x / REACH), xb = s * REACH, u = Math.min(1, Math.max(0, (x - xb) / TRANS_LEN + 0.5));
+  return level(s - 1) + (level(s) - level(s - 1)) * smoother(u);
+}
+// the band of water that follows the path round x (half-width; the feature's if inside one)
+export function bandAt(x) {
+  const s1 = reachOf(x) + 1, s0 = s1 - 1, f1 = featOf(s1), f0 = featOf(s0);
+  if (x >= s1 * REACH - f1.before - 30) return f1.band;
+  if (x <= s0 * REACH + f0.after + 30) return f0.band;
+  return 30;
+}
 const sst = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-// the feature round the boundary nearest x: seam index s, its x, the two levels, the band's centre line (z = z0 + m·(x − xs))
-export function featureAt(x) {
-  const s = Math.round(x / REACH), xs = s * REACH, f = transOf(s);
-  return { s, xs, f, La: level(s - 1), Lb: level(s), z0: riverZ(xs), m: riverSlope(xs) };
+export function waterY(x, z) {
+  const m = riverSlope(x), d = Math.abs(z - riverZ(x)) / Math.sqrt(1 + m * m), w = bandAt(x);
+  const b = 1 - sst(w, w + 26, d), base = baseY(x);
+  return base + (pathY(x) - base) * b;
 }
-// the water's height at x, z (m, absolute; runtime.js subtracts the boat's) — materials.js WATER_VS mirrors this exactly
-export function elevation(x, z, F = featureAt(x)) {
-  const { f, xs, La, Lb } = F, u = (x - xs) / f.span;
-  let e = La + (Lb - La) * (f.type === 1 ? terr((u + 1) * 0.5) : sst(-0.35, 0.35, u));
-  if ((f.type === 2 || f.type === 3) && Math.abs(u) < 1) {
-    const b = Math.cos(Math.PI / 2 * u) ** 2, dz = Math.abs(z - (F.z0 + F.m * (x - xs)));
-    e += f.H * b * (1 - sst(BAND, BAND + 26, dz));
-  }
-  return e;
-}
+export const pathSlope = (x) => (pathY(x + 0.5) - pathY(x - 0.5)) / Math.hypot(1, riverSlope(x));   // rise per m travelled
 
-// Drift mode: the TWA (starboard tack, so ψ = TWA − 90°) that points the bow down the river, pure pursuit onto the
-// centre line. ψ is the heading (bow = (cos ψ, −sin ψ) in x, z).
-export const DRIFT = { look: 60, twaMin: 50, twaMax: 145 };
-export function driftTwa(px, pz) {
-  const psiR = -Math.atan(riverSlope(px));                         // along the channel
-  const e = pz - riverZ(px);                                       // + : boat on the +z side → turn toward −z (ψ up)
-  const psi = psiR + Math.atan(e / DRIFT.look);
-  const twa = 90 + psi * 180 / Math.PI;
-  return Math.max(DRIFT.twaMin, Math.min(DRIFT.twaMax, twa));
+// ---- the raft ----
+// speed along the path: a little faster down a chute, slower up a ramp (never stalls)
+export const raftSpeed = (x) => { const g = pathSlope(x); return CFG.speed * Math.max(0.82, Math.min(1.6, 1 - 1.6 * g)); };
+// how far the raft has turned away from the flow (rad): a lazy wander, plus a full turn down the parted sea
+export function raftYaw(x, t) {
+  let y = 0.45 * Math.sin(0.11 * t) + 0.22 * Math.sin(0.27 * t + 1.3);
+  const s = Math.round(x / REACH), f = featOf(s);
+  if (f.spin) y += f.spin * TAU * sst(s * REACH - f.before, s * REACH + f.after, x);
+  return y;
 }
+export const headingAt = (x) => Math.atan2(-riverSlope(x), 1);   // ψ of the flow (bow = (cos ψ, −sin ψ) in x, z)
 
-// the start: a short way into the first reach, on the river
-export const START_X = 120;   // clear of the crossing behind
+// ---- crossings ----
+// the boundary nearest x; t: crossfade from a to b (most of it just before the mist); mist: 0..1 bell on the boundary
+export function crossing(x) {
+  const k = reachOf(x), s = Math.round(x / REACH), xb = s * REACH, F = CFG.fade;
+  const t = sst(xb - 0.7 * F, xb + 0.3 * F, x);
+  const a = s - 1, b = s;
+  const mist = Math.exp(-(((x - xb) / (TRANS_LEN * 0.75)) ** 2));
+  if (t <= 0) return { k, s, xb, a, b: a, t: 0, mist, trip: 0.12 + 0.88 * mist };
+  if (t >= 1) return { k, s, xb, a: b, b, t: 0, mist, trip: 0.12 + 0.88 * mist };
+  return { k, s, xb, a, b, t, mist, trip: 0.12 + 0.88 * Math.max(mist, 4 * t * (1 - t) * 0.6) };
+}
+// visible window: previous, current, next
+export const wantedReaches = (x) => { const k = reachOf(x); return [k - 1, k, k + 1]; };
+export const featureName = (x) => { const s = Math.round(x / REACH), f = featOf(s), xb = s * REACH; return x > xb - f.before - 40 && x < xb + f.after + 40 ? f.name : ''; };
+export const featureOf = featOf;
+
+// the start: a little way into the first biome
+export const START_X = 40;
 export const startPose = () => ({ x: START_X, z: riverZ(START_X) });
+// one loop of the voyage (m) and where a progress fraction / biome lands inside the loop the boat is on
+export const LOOP = REACH * ORDER.length;
+export const loopBase = (x) => Math.floor(x / LOOP) * LOOP;

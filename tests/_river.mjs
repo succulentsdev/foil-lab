@@ -1,7 +1,7 @@
-// _river.mjs — headless checks for the Dreaming River (src/maps/fantasy/voyage.js + runtime.js voyage mode). No GPU.
-// Route: continuous at every boundary; the canyon reaches' river line runs down their canyon. Blend: end points match
-// the maps. Drift: the real physics follows the river. Host: sails (then fast-forwards) through 4 crossings, checking
-// slots built / freed, the seam and blend uniforms, and that every geometry, material and render target is freed.
+// _river.mjs — headless checks for the Dreaming River (voyage.js route + runtime.js voyage mode: worlds, raft, set pieces,
+// gorges). No GPU. Route: continuous, the canyon biomes' river line runs down their canyon. Elevation: smooth (no
+// steps), the loop closes, gentle enough to ride. Pace: ~45 s a biome. Host: rides (then teleports) through every biome,
+// checking world reuse, set pieces, the raft camera on the deck, frame time, and that every GPU resource is freed.
 // Run:  node tests/_river.mjs          (exits non-zero if a check fails)
 import * as THREE from 'three';
 import * as V from '../src/maps/fantasy/voyage.js';
@@ -20,24 +20,30 @@ let jump = 0;
 for (let k = -12; k <= 12; k++) { const x = k * V.REACH; jump = Math.max(jump, Math.abs(V.riverZ(x - 1e-6) - V.riverZ(x))); }
 check(jump < 0.01, `route: river jumps ${jump.toFixed(3)} m at a boundary`);
 check(V.ORDER.length === 10 && new Set(V.ORDER).size === 10, 'route: ORDER is not the ten maps');
-for (const id of V.ORDER) check(!!fantasyEntry(id), `route: ${id} is not in the registry`);
+for (const id of V.ORDER) check(!!fantasyEntry(id) && !!V.channelOf(id), `route: ${id} missing`);
 check(fantasyEntry(V.VOYAGE_ID) && fantasyEntry(V.VOYAGE_ID).voyage, 'route: the voyage entry is missing');
-// elevation: continuous everywhere (incl. where the nearest crossing changes, mid-reach), levels close the loop
-{ let worst = 0, lo = Infinity, hi = -Infinity;
-  for (let x = -V.REACH * 12; x < V.REACH * 12; x += 0.5) { const z = V.riverZ(x), a = V.elevation(x, z), b = V.elevation(x + 0.5, V.riverZ(x + 0.5)); worst = Math.max(worst, Math.abs(b - a)); lo = Math.min(lo, a); hi = Math.max(hi, a); }
-  check(worst < 4, `elevation: jumps ${worst.toFixed(2)} m in 0.5 m`);
-  check(V.TRANS.reduce((s, t) => s + t.dL, 0) === 0 && V.level(10) === V.level(0), 'elevation: the loop does not close');
-  console.log(`elevation: ${lo.toFixed(0)}…${hi.toFixed(0)} m, steepest ${(worst / 0.5).toFixed(2)} m/m`); }
-let maxSlope = 0; for (let x = -20000; x < 20000; x += 7) maxSlope = Math.max(maxSlope, Math.abs(V.riverSlope(x)));
-console.log(`route: ${V.ORDER.length} reaches × ${V.REACH} m, steepest bend ${(Math.atan(maxSlope) * 180 / Math.PI).toFixed(0)}° off the wind's beam`);
-
-// canyon maps: the river line is in their water (the canyon centre), sampled along a whole tile
-for (const id of Object.keys(V.CHANNELS)) {
+for (const id of Object.keys(V.CHANNELS).filter((i) => V.CHANNELS[i].width === 0)) {
   const def = (await fantasyEntry(id).load()).default, T = def.tile, c = V.channelOf(id);
   let wet = 0, n = 0;
   for (let i = 0; i < 400; i++) { const x = -T / 2 + (i + 0.5) * T / 400; n++; if (def.distanceToShore(x, V.chanZ(c, x)) > 15) wet++; }
   check(wet / n > 0.9, `${id}: river line out of the canyon (${(100 * wet / n).toFixed(0)}% clear)`);
-  console.log(`${id}: river line ${(100 * wet / n).toFixed(0)}% inside the canyon`);
+}
+
+// ---- elevation & pace ----
+{
+  let worstJump = 0, worstSlope = 0, lo = Infinity, hi = -Infinity;
+  for (let x = -V.LOOP; x < V.LOOP; x += 0.5) {
+    const a = V.waterY(x, V.riverZ(x)), b = V.waterY(x + 0.5, V.riverZ(x + 0.5));
+    worstJump = Math.max(worstJump, Math.abs(b - a)); worstSlope = Math.max(worstSlope, Math.abs(V.pathSlope(x))); lo = Math.min(lo, a); hi = Math.max(hi, a);
+  }
+  check(worstSlope < 0.5, `elevation: steepest ${worstSlope.toFixed(2)} m/m (too steep to ride smoothly)`);
+  check(worstJump < 0.3, `elevation: jumps ${worstJump.toFixed(2)} m in 0.5 m`);
+  check(V.level(10) === V.level(0), 'elevation: the loop does not close');
+  // time per biome (integrating the raft's speed)
+  const secs = [];
+  for (let k = 0; k < 10; k++) { let t = 0; for (let x = k * V.REACH; x < (k + 1) * V.REACH; x += 0.5) t += 0.5 / V.raftSpeed(x); secs.push(t); }
+  check(Math.min(...secs) > 35 && Math.max(...secs) < 60, `pace: ${secs.map((t) => t.toFixed(0)).join(' ')} s a biome`);
+  console.log(`elevation: ${lo.toFixed(0)}…${hi.toFixed(0)} m, steepest ${worstSlope.toFixed(2)} m/m · pace ${secs.map((t) => t.toFixed(0)).join(' ')} s a biome`);
 }
 
 // ---- blend ----
@@ -46,25 +52,7 @@ for (const id of Object.keys(V.CHANNELS)) {
   const m0 = mixAtmosphere(a.atmosphere, b.atmosphere, 0), m1 = mixAtmosphere(a.atmosphere, b.atmosphere, 1);
   const same = (c, hex) => c.getHex() === new THREE.Color(hex).getHex();
   check(same(m0.sky.zenith, a.atmosphere.sky.zenith) && same(m1.sky.horizon, b.atmosphere.sky.horizon), 'blend: end points do not match the maps');
-  const mh = mixAtmosphere(a.atmosphere, b.atmosphere, 0.5), w = mixObj(a.waterUniforms, b.waterUniforms, 0.5);
-  check(Number.isFinite(mh.fog.density) && Number.isFinite(w.reflectivity) && w.glow && w.glow.a.isColor, 'blend: half-way mix is broken');
-}
-
-// ---- drift on the real physics (no host: steer straight from voyage.js) ----
-{
-  const sim = createSim({ ...DEFAULTS });
-  const sp = V.startPose();
-  sim.reset({ ...sim.ctl, tws: 14, twa: 90, u0: 5, px: sp.x, pz: sp.z, tackSide: 1 });
-  const dt = 1 / 30; let worst = 0, sum = 0, n = 0;
-  for (let f = 0; f < 30 * 150; f++) {
-    sim.setControls({ twa: V.driftTwa(sim.st.px, sim.st.pz) });
-    sim.advance(dt);
-    if (f > 30 * 20) { const e = Math.abs(sim.st.pz - V.riverZ(sim.st.px)); worst = Math.max(worst, e); sum += e; n++; }
-  }
-  const run = sim.st.px - sp.x;
-  check(run > 500, `drift: only ${run.toFixed(0)} m down the river in 150 s`);
-  check(worst < 60, `drift: strays ${worst.toFixed(0)} m off the river line`);
-  console.log(`drift: ${run.toFixed(0)} m in 150 s, off the line ${(sum / n).toFixed(1)} m mean / ${worst.toFixed(0)} m worst`);
+  check(Number.isFinite(mixObj(a.waterUniforms, b.waterUniforms, 0.5).reflectivity), 'blend: half-way mix is broken');
 }
 
 // ---- host ----
@@ -95,7 +83,7 @@ const ok = await host.setMap(V.VOYAGE_ID);
 check(ok && host.active && host.id === V.VOYAGE_ID && host.voyage, 'host: voyage did not start');
 const sp = host.map.spawn;
 sim.reset({ ...sim.ctl, tws: 14, twa: 90, u0: 5, px: sp.x, pz: sp.z, tackSide: 1 });
-const tick = () => new Promise((r) => setImmediate(r));   // let module loads resolve between frames, as a browser would
+const tick = () => new Promise((r) => setImmediate(r));
 const frame = (dt) => {
   waves.update(dt, sim.ctl.tws * KT, -Math.PI / 2);
   host.steer(sim);
@@ -104,49 +92,44 @@ const frame = (dt) => {
   if (restore) restore();
   host.carry(sim, dt);
   const st = sim.st; S.t += dt; S.position.set(st.px, 0.5, st.pz);
-  host.camera(camera, S, dt);
   const t0 = performance.now();
+  host.camera(camera, S, dt);
   host.update(S, camera, dt, {});
   host.prepass(camera);
   track(host.root);
   return performance.now() - t0;
 };
-// sail 40 s on drift
-let nan = false;
-for (let f = 0; f < 30 * 40; f++) { frame(1 / 30); await tick(); if (![sim.st.px, sim.st.pz, sim.st.u].every(Number.isFinite)) nan = true; }
-check(!nan, 'host: physics went NaN');
-check(camera.position.distanceTo(S.position) < 3 && Number.isFinite(camera.quaternion.w), 'host: the camera is not first person');
-check(Math.abs(sim.st.pz - V.riverZ(sim.st.px)) < 60, 'host: drift left the river');
-// fast-forward down the river through four crossings (teleporting the boat; the sim carries on from each spot)
-const x0 = sim.st.px, x1 = V.REACH * 4.6;
-let worstAny = 0, maxSlots = 0, seen = new Set(), worstMs = 0, builds = 0, lastSlots = '', peakTrip = 0, minTrip = 1, seamOk = true, breathMax = 0;
-for (let x = x0; x < x1; x += 9) {
+// ride 30 s
+let nan = false; const x0 = sim.st.px;
+for (let f = 0; f < 30 * 30; f++) { frame(1 / 30); await tick(); if (![sim.st.px, sim.st.pz, camera.position.y].every(Number.isFinite)) nan = true; }
+check(!nan, 'host: NaN while riding');
+const run = sim.st.px - x0;
+check(run > 150 && run < 400, `host: the raft covered ${run.toFixed(0)} m in 30 s`);
+check(Math.abs(sim.st.pz - V.riverZ(sim.st.px)) < 0.5, 'host: the raft left the path');
+const eyeUp = camera.position.y;
+check(eyeUp > 1.8 && eyeUp < 3.6 && Math.hypot(camera.position.x - S.position.x, camera.position.z - S.position.z) < 4, `host: the camera is not on the deck (eye ${eyeUp.toFixed(2)} m)`);
+// teleport-ride through the whole loop (frames along the path)
+let worstAny = 0, maxSlots = 0, seen = new Set();
+for (let x = sim.st.px; x < V.LOOP + 200; x += 6) {
+  host.voyage && null;
   sim.reset({ ...sim.ctl, u0: 6, px: x, pz: V.riverZ(x), tackSide: 1 });
+  host.teleport(x);
   const ms = frame(1 / 30); await tick();
   worstAny = Math.max(worstAny, ms);
-  const v = host.voyage, key = v.slots.join(',');
-  if (key !== lastSlots) { if (v.slots.length > lastSlots.split(',').filter(Boolean).length) { builds++; worstMs = Math.max(worstMs, ms); } lastSlots = key; }
-  maxSlots = Math.max(maxSlots, v.slots.length); seen.add(v.crossing.k);
-  peakTrip = Math.max(peakTrip, v.trip); minTrip = Math.min(minTrip, v.trip);
-  breathMax = Math.max(breathMax, host.uniforms.uBreath.value);
-  if (!v.slots.includes(V.reachOf(x))) seamOk = false;
+  const v = host.voyage; maxSlots = Math.max(maxSlots, v.slots.length); seen.add(V.biomeIndex(V.reachOf(x)));
+  if (!v.slots.includes(V.reachOf(x))) check(false, `host: no world at x ${x.toFixed(0)}`);
 }
-check(worstAny < 60, `host: a ride frame took ${worstAny.toFixed(0)} ms (a world was built mid-ride?)`);
-check(maxSlots <= 4, `host: ${maxSlots} maps alive at once`);
-check(seen.size >= 4, `host: only reached ${seen.size} reaches`);
-check(seamOk, 'host: the boat sailed into a reach with no map built');
-check(peakTrip > 0.9 && minTrip < 0.2, `host: trip range ${minTrip.toFixed(2)}–${peakTrip.toFixed(2)}`);
-check(breathMax > 0.4 && breathMax < 0.8, `host: breath ${breathMax.toFixed(2)} m`);
-// the helm: a sailor's TWA change hands the helm back
-sim.setControls({ twa: sim.ctl.twa + 30 }); frame(1 / 30);
-check(Math.abs(sim.ctl.twa - V.driftTwa(sim.st.px, sim.st.pz)) < 3 && toasts.length === 0, 'host: the river did not keep the helm');
-console.log(`host: reaches ${[...seen].sort((a, b) => a - b).join(' ')} · up to ${maxSlots} maps alive · ${builds} slot changes, worst ride frame ${worstAny.toFixed(0)} ms · trip ${minTrip.toFixed(2)}–${peakTrip.toFixed(2)} · breath ≤ ${breathMax.toFixed(2)} m`);
+check(seen.size === 10, `host: only reached ${seen.size} biomes`);
+check(maxSlots <= 3, `host: ${maxSlots} worlds placed at once`);
+check(worstAny < 60, `host: a ride frame took ${worstAny.toFixed(0)} ms`);
+check(host.voyage.setpieces >= 2, 'host: no set pieces along the river');
+console.log(`host: ${run.toFixed(0)} m in 30 s · all ${seen.size} biomes · ≤ ${maxSlots} worlds placed · worst ride frame ${worstAny.toFixed(0)} ms · eye ${eyeUp.toFixed(2)} m`);
 
 // a plain map after the river, then back to the lake: everything freed
 check(await host.setMap('clockwork-lotus') && !host.voyage, 'host: plain map after the river failed');
 track(host.root);
 host.clear();
-check(lake.visible && renderer.toneMapping === THREE.NoToneMapping, 'host: lake not restored');
+check(lake.visible && boat.group.visible, 'host: lake / boat not restored');
 host.dispose();
 const leaked = [...made].filter((x) => !freed.has(x));
 check(leaked.length === 0, `dispose: ${leaked.length} not freed (${leaked.slice(0, 6).map((x) => x.name || x.type).join(', ')})`);

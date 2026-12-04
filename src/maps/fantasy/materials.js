@@ -29,6 +29,7 @@ const FX_VS = /* glsl */`
 uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway; uniform vec3 uWind;
 // Dreaming River (voyage.js): the slot's river line (z = o.x + Σ a sin(k x + p)), half-width o.y (0: no parting), breath (m)
 uniform vec3 uRivA; uniform vec3 uRivK; uniform vec3 uRivP; uniform vec2 uRivO; uniform float uBreath;
+uniform vec4 uSeam;   // the reach's x range: props sink into the water over the last 55 m at either end (no hard cut)
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
 void main(){
   vec3 p = position; vec3 n = normal; float seed = 0.0; vec3 swayOff = vec3(0.0);
@@ -57,6 +58,14 @@ void main(){
 #endif
 #ifndef FAR
   if (uBreath > 0.0) w.xyz += normalize(n) * uBreath * sin(uTime * 0.85 + dot(w.xz, vec2(0.013, 0.017)) + w.y * 0.045);
+  if (uSeam.w > 0.5) {
+    float baseY = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).y;
+#ifdef USE_INSTANCING
+    baseY = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).y;
+#endif
+    float din = min(w.x - uSeam.x, uSeam.y - w.x);
+    w.y = baseY + (w.y - baseY) * mix(0.02, 1.0, smoothstep(0.0, 55.0, din));
+  }
 #endif
 #ifdef USE_INSTANCING_COLOR
   vIC = instanceColor;
@@ -93,7 +102,7 @@ float seamEdge(){
   if (h > uSeam.z) discard;
   return 1.0 - smoothstep(0.0, 0.05, uSeam.z - h);
 #else
-  float nz = (fbm2g(vW.zy * 0.018 + vec2(uTime * 0.025, 0.0)) - 0.5) * 120.0 + 10.0 * sin(vW.y * 0.08 + uTime * 0.7);
+  float nz = (fbm2g(vW.zy * 0.05) - 0.5) * 6.0;
   float s = min(vW.x - uSeam.x, uSeam.y - vW.x) + nz;
   if (s < 0.0) discard;
   return 1.0 - smoothstep(0.0, 9.0, s);
@@ -406,7 +415,6 @@ void main(){
 #else
   col += emi;
 #endif
-  if (seam > 0.0) col += thinFilm(0.5 + 0.5 * sin(dot(vW, vec3(0.02, 0.05, 0.03)) + uTime * 0.6), ndv) * seam * seam * 2.2;   // iridescent seam
   float ff = fogFactor(vW, cameraPosition);
 #ifdef ULTRA
   hdrAdd = emi * uUltra.x + glint * min(uUltra.x * 1.4, 1.5);   // true emitters and sun glints only
@@ -489,20 +497,38 @@ const WATER_VS = /* glsl */`
 uniform vec4 uWaveA[${NWAVES}]; uniform vec4 uWaveB[${NWAVES}]; uniform float uWaveT; uniform vec2 uCenter; uniform float uDispFade;
 uniform mat4 uReflMatrix;
 varying vec3 vW; varying float vR; varying vec4 vRefl; varying float vSlope;
-// Dreaming River verticality (voyage.js elevation): uLift = (seam x, level before, level after, half-length),
-// uLift2 = (type 0 off / 1 rapids / 2 flume / 3 spout / 4 wormhole, arc height, the boat's height (subtracted), band half-width),
-// uBandZ = the band's centre line z = x0 + y·(x − seam)
-uniform vec4 uLift; uniform vec4 uLift2; uniform vec2 uBandZ;
-float liftTerr(float t){ t = clamp(t, 0.0, 1.0) * 3.0; float i = min(floor(t), 2.0); return (i + smoothstep(0.62, 1.0, t - i)) / 3.0; }
+// Dreaming River elevation (voyage.js waterY, mirrored exactly) for the three visible reaches k−1, k, k+1:
+// uLiftOn (0 off / 1 on), uLiftX = (x of reach k−1's start, REACH, transition length, the boat's height — subtracted),
+// uChA/K/P[i] = reach i's channel (3 sines), uChZ = their z offsets, uBnd[j] = (x, level before, level after, band) of the
+// boundaries j = 0..3 (into reaches k−1 .. k+2), uBndF[j] = (before, after, steps, pool)
+uniform float uLiftOn; uniform vec4 uLiftX; uniform vec3 uChA[3]; uniform vec3 uChK[3]; uniform vec3 uChP[3]; uniform vec3 uChZ;
+uniform vec4 uBnd[4]; uniform vec4 uBndF[4];
+float lSmoother(float t){ return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
+float lStairs(float t, float n, float pool){
+  t = clamp(t, 0.0, 1.0) * n; float i = min(floor(t), n - 1.0), f = t - i;
+  float u = pool > 0.0 ? clamp((f - pool * 0.5) / (1.0 - pool), 0.0, 1.0) : f;
+  return (i + lSmoother(u)) / n;
+}
 float liftE(vec2 p){
-  if (uLift2.x < 0.5) return 0.0;
-  float u = (p.x - uLift.x) / uLift.w;
-  float e = mix(uLift.y, uLift.z, uLift2.x < 1.5 ? liftTerr((u + 1.0) * 0.5) : smoothstep(-0.35, 0.35, u));
-  if (uLift2.x > 1.5 && uLift2.x < 3.5 && abs(u) < 1.0) {
-    float c = cos(1.5707963 * u), dz = abs(p.y - (uBandZ.x + uBandZ.y * (p.x - uLift.x)));
-    e += uLift2.y * c * c * (1.0 - smoothstep(uLift2.w, uLift2.w + 26.0, dz));
-  }
-  return e - uLift2.z;
+  if (uLiftOn < 0.5) return 0.0;
+  float R = uLiftX.y, fi = clamp(floor((p.x - uLiftX.x) / R), 0.0, 2.0); int i = int(fi);
+  vec4 b0 = uBnd[0], b1 = uBnd[1], f0 = uBndF[0], f1 = uBndF[1];
+  if (i == 1) { b0 = uBnd[1]; b1 = uBnd[2]; f0 = uBndF[1]; f1 = uBndF[2]; }
+  else if (i == 2) { b0 = uBnd[2]; b1 = uBnd[3]; f0 = uBndF[2]; f1 = uBndF[3]; }
+  // the path's height
+  float py = b1.y, band = 30.0;
+  if (f1.x > 0.0 && p.x >= b1.x - f1.x) py = b1.y + (b1.z - b1.y) * lStairs((p.x - (b1.x - f1.x)) / (f1.x + f1.y), f1.z, f1.w);
+  else if (f0.y > 0.0 && p.x <= b0.x + f0.y) py = b0.y + (b0.z - b0.y) * lStairs((p.x - (b0.x - f0.x)) / (f0.x + f0.y), f0.z, f0.w);
+  if (p.x >= b1.x - f1.x - 30.0) band = b1.w; else if (p.x <= b0.x + f0.y + 30.0) band = b0.w;
+  // the open water's level: steps inside the transition, at the nearest boundary
+  vec4 bn = (p.x - b0.x) < (b1.x - p.x) ? b0 : b1;
+  float base = bn.y + (bn.z - bn.y) * lSmoother(clamp((p.x - bn.x) / uLiftX.z + 0.5, 0.0, 1.0));
+  // the band of water along the path
+  vec3 A = uChA[0], K = uChK[0], P = uChP[0]; float zo = uChZ.x;
+  if (i == 1) { A = uChA[1]; K = uChK[1]; P = uChP[1]; zo = uChZ.y; } else if (i == 2) { A = uChA[2]; K = uChK[2]; P = uChP[2]; zo = uChZ.z; }
+  float zc = zo + dot(A, sin(K * p.x + P)), m = dot(A * K, cos(K * p.x + P));
+  float d = abs(p.y - zc) / sqrt(1.0 + m * m);
+  return base + (py - base) * (1.0 - smoothstep(band, band + 26.0, d)) - uLiftX.w;
 }
 void main(){
   vec2 xz = position.xz + uCenter; float r = length(position.xz);
@@ -824,7 +850,9 @@ export function waterMaterial(U, reflTex, ultra = false) {
     uGlowA: { value: new THREE.Color(0x00ffff) }, uGlowB: { value: new THREE.Color(0xff00ff) }, uGlowC: { value: new THREE.Color(0x7a3cff) },
     uLook: { value: new THREE.Vector4(1, 5, 0, 0.3) }, uFx: { value: new THREE.Vector4() }, uFx2: { value: new THREE.Vector4() },
     uLanes: { value: new THREE.Vector4(0, 200, 0.08, 1) }, uRing: { value: new THREE.Vector4(0, 0, 40, 1) },
-    uLift: { value: new THREE.Vector4(0, 0, 0, 50) }, uLift2: { value: new THREE.Vector4() }, uBandZ: { value: new THREE.Vector2() },
+    uLiftOn: { value: 0 }, uLiftX: { value: new THREE.Vector4(0, 392, 32, 0) }, uChZ: { value: new THREE.Vector3() },
+    uChA: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uChK: { value: [0, 1, 2].map(() => new THREE.Vector3()) }, uChP: { value: [0, 1, 2].map(() => new THREE.Vector3()) },
+    uBnd: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uBndF: { value: [0, 1, 2, 3].map(() => new THREE.Vector4(0, 0, 1, 0)) },
     uMirror: { value: 0 }, uSpecPow: { value: 400 }, uFoamAmt: { value: 1 }, uR0: { value: 0.02 }, uSalt: { value: 0 },
     // ultra
     uUltraW: { value: new THREE.Vector4(1, 0.06, 1.4, 0.85) }, uAbsorb: { value: new THREE.Vector3(0.45, 0.12, 0.08) }, uBed: { value: new THREE.Color(0x6a9a90) },
