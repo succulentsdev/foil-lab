@@ -12,7 +12,8 @@ import { TAU, rng, wrapD, organicTube, rockGeometry, jaggedColumn, facetedPrism,
 const T = 2400;
 const K1 = TAU / T;
 const CENTRE = { x: 0, z: 0 };
-const SPAWN = { x: 0, z: 330 };
+const SPAWN = { x: -700, z: 320 };   // out past the great torii, west of the centre: the default starboard reach (bow toward +x) frames the astrolabe dead ahead
+const ASTRO_Y = 150;   // the astrolabe's centre: low enough to fill the sky over the bow from the start line
 const RING_WL = 46;   // metres between the pulse rings on the water (and in the wind)
 const dist = (ax, az, bx, bz) => Math.hypot(wrapD(ax - bx, T), wrapD(az - bz, T));
 
@@ -125,9 +126,9 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x5a4a8e, mid: 0xd89ab4, horizon: 0xffd2a2, below: 0xc8a08a, sunColor: 0xffe2b0, sunSize: 2.2, glow: 0.6, glowPower: 8, halo: 0.35, stars: 0.15,
+    sky: { zenith: 0x3a3a7e, mid: 0xc08aa8, horizon: 0xffc898, below: 0xc8a08a, sunColor: 0xffe2b0, sunSize: 2.2, glow: 0.6, glowPower: 8, halo: 0.35, stars: 0.15,
       clouds: { lit: 0xffd8c0, dark: 0xb07a9a, amount: 0.35, scale: 0.8, speed: 0.005, top: 0.3 } },
-    fog: { color: 0xd8a89a, density: 0.0007, height: 55, sunGlow: 0xffc080 },
+    fog: { color: 0xc8a090, density: 0.00034, height: 55, sunGlow: 0xffc080 },
     sun: { dir: [-0.5, 0.16, -0.85], color: 0xffd8a8, intensity: 1.05 },
     hemi: { sky: 0xe8b8c8, ground: 0x5a8a6a, intensity: 1.0 },
     exposure: 1.0,
@@ -135,10 +136,10 @@ export default {
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x0a3a30, shallow: 0x3a9a7a, foam: 0xfff4e0,
-    reflectivity: 0.95, fresnelPower: 5, r0: 0.02, clarity: 0.45, chop: 0.05, mirror: 0.75, specPower: 1200,
+    deep: 0x06322a, shallow: 0x1e9a78, foam: 0xfff4e0,
+    reflectivity: 0.5, fresnelPower: 5, r0: 0.02, clarity: 0.3, chop: 0.05, mirror: 0.42, specPower: 1200,
     waveHeight: 0.12, foamAmount: 0.05,
-    glow: { a: 0xffc060, b: 0xff8ab0, rings: 0.55 },
+    glow: { a: 0xffc060, b: 0x6affc0, rings: 0.9 },
     ring: { x: CENTRE.x, z: CENTRE.z, wavelength: RING_WL, speed: 1.6 },
   },
   particles: { count: 700, color: 0xffb0c8, color2: 0xffe0a0, size: 0.22, shape: 'petal', box: [100, 18, 100], y: [0.3, 18], rise: 0.02, brightness: 1.0 },
@@ -230,11 +231,11 @@ export default {
 
     // the astrolabe over the centre: rings turning on different axes, a glowing core and a shaft of light to the water
     const astro = new THREE.Group(); astro.name = 'lotus.astrolabe'; astro.position.set(CENTRE.x, 0, CENTRE.z);
-    const rings = astrolabeParts(hi).map((g, k) => { const m = kit.mesh(g, goldMat, `lotus.astrolabe.ring${k}`); m.position.y = 200; astro.add(m); return m; });
+    const rings = astrolabeParts(hi).map((g, k) => { const m = kit.mesh(g, goldMat, `lotus.astrolabe.ring${k}`); m.position.y = ASTRO_Y; astro.add(m); return m; });
     const glyphs = (() => { const parts = []; for (let i = 0; i < 24; i++) { const a = (i / 24) * TAU, b = bevelBox(5, 9, 0.6, 0.4, 1); b.translate(0, -4.5, 0); b.rotateZ(-Math.PI / 2 + a); b.translate(Math.cos(a) * 118, Math.sin(a) * 118, 0); parts.push(b); } return mergeFree(parts); })();
     const gm = kit.mesh(glyphs, glyphMat, 'lotus.astrolabe.glyphs'); rings[0].add(gm);
-    const core = kit.mesh(new THREE.IcosahedronGeometry(14, hi ? 4 : 2), podMat, 'lotus.astrolabe.core'); core.position.y = 200; astro.add(core);
-    const shaft = kit.mesh(new THREE.CylinderGeometry(10, 26, 186, hi ? 32 : 18, 1, true).translate(0, 93, 0), beamMat, 'lotus.astrolabe.beam'); shaft.rotation.z = Math.PI; shaft.position.y = 186; astro.add(shaft);
+    const core = kit.mesh(new THREE.IcosahedronGeometry(14, hi ? 4 : 2), podMat, 'lotus.astrolabe.core'); core.position.y = ASTRO_Y; astro.add(core);
+    const shaft = kit.mesh(new THREE.CylinderGeometry(10, 26, ASTRO_Y - 14, hi ? 32 : 18, 1, true).translate(0, (ASTRO_Y - 14) / 2, 0), beamMat, 'lotus.astrolabe.beam'); shaft.rotation.z = Math.PI; shaft.position.y = ASTRO_Y - 14; astro.add(shaft);
     const plinth = kit.mesh(mergeFree([rockGeometry({ radius: 26, detail: hi ? 4 : 3, rough: 0.2, seed: 9, squashY: 0.35, flatBottom: true }), new THREE.CylinderGeometry(18, 22, 3, hi ? 48 : 24).translate(0, 7, 0)]), greatMat, 'lotus.plinth');
     plinth.position.y = -2; astro.add(plinth);
     group.add(astro);
