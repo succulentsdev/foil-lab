@@ -3,7 +3,7 @@
 Run:  blender -b --python scripts/boat-pipeline/build_hobie-16.py
   or  bash scripts/boat-pipeline/bpy_blender.sh --python scripts/boat-pipeline/build_hobie-16.py
 Writes build/hobie-16.blend, build/hobie-16_hull.blend (rig hidden, for hull render sheets)
-and assets/hobie-16.glb (+Y up).
+and assets/hobie-16.glb (+Y up), copied to assets/models/boats/hobie-16/ for the sim.
 
 Sources: LOA 5.04, beam 2.41, mast 8.08, LWL 4.64, draft 0.25 rudders up, floor-to-bow 0.597,
 floor-to-stern 0.610 (hobie.com, Wikipedia, boat-specs.com). Profile from the hobie.com line drawing.
@@ -322,7 +322,7 @@ def teardrop(chord, width, n=24):
 
 
 def build_mast(mats, parent):
-    piv = bpy.data.objects.new("Mast_Pivot", bpy.data.meshes.new("Mast_Pivot"))
+    piv = bpy.data.objects.new("Pivot_Mast", bpy.data.meshes.new("Pivot_Mast"))
     rings, n_st = [], 32
     for k in range(n_st):
         t = k / (n_st - 1)
@@ -352,7 +352,7 @@ def build_mast(mats, parent):
         sc = 1.0 - 0.25 * t ** 2
         rings.append([(-0.06 - L * t, a * sc, b * sc) for a, b in sec])
     v, f, uv, _ = loft(rings)
-    boom = new_obj("Boom_Pivot", v, f, uv, [mats["hardware"]], parent=piv)
+    boom = new_obj("Pivot_Boom", v, f, uv, [mats["hardware"]], parent=piv)
     boom.location = (0, 0, gz)
     boom.rotation_euler = (0, MAST_RAKE, 0)            # boom level with the waterline
     return piv
@@ -431,8 +431,8 @@ def main():
     build_frame(mats, root)
     build_trampoline(mats, root)
     build_mast(mats, root)
-    build_rudder("Rudder_Port", 1, mats, root)
-    build_rudder("Rudder_Stbd", -1, mats, root)
+    build_rudder("Pivot_Rudder_Port", 1, mats, root)
+    build_rudder("Pivot_Rudder_Stbd", -1, mats, root)
     build_tillerbar(mats, root)
 
     import bmesh
@@ -446,8 +446,14 @@ def main():
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "build", f"{SLUG}.blend"))
     bpy.ops.export_scene.gltf(filepath=os.path.join(ROOT, "assets", f"{SLUG}.glb"), export_format='GLB',
                               export_apply=True, export_yup=True)
+    # the sim loads boats from assets/models/boats/<slug>/ (boatAssetLoader.js, Pivot_* names)
+    import shutil
+    sim_dir = os.path.join(ROOT, "assets", "models", "boats", SLUG)
+    os.makedirs(sim_dir, exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "assets", f"{SLUG}.glb"), os.path.join(sim_dir, "model.glb"))
+    shutil.copyfile(os.path.join(ROOT, "build", f"{SLUG}.blend"), os.path.join(sim_dir, "master.blend"))
     # hull-only sheet: drop the rig so the diagnostic cameras frame the hulls
-    for n in ("Boom_Pivot", "Mast_Pivot"):
+    for n in ("Pivot_Boom", "Pivot_Mast"):
         bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
     # mid-tone clay so curvature reads against the light render-sheet background
     for name, rgb in (("Livery_Hull", (0.42, 0.47, 0.52)), ("Deck_NonSkid", (0.62, 0.55, 0.45)), ("Rudder_Blade", (0.55, 0.42, 0.40))):
