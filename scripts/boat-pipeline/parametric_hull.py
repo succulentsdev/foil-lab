@@ -8,6 +8,7 @@ With spec.lines (a lines table, like a designer's offsets) each station u (-1 tr
   flare        topside angle out from vertical (deg) fullness  0 slack V/round .. 1 hard, boxy bilge
   crown        deck camber at the centreline (m)   shoulder  rounded gunwale: deck rise just inboard of the edge (m)
   spine / spineWidth  raised centre spine on the deck: height (m) and half width (m)
+  chine / chineFlare  blend (0..1) toward a crisp hard-chine section, and how far (m) the chine is pushed out (foil-arm flare)
 Values between stations are monotone-cubic interpolated. Each section is a cubic from the keel (leaving at the
 deadrise angle) to the deck edge (arriving at the flare angle), then a cambered deck back to the centreline.
 Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats; shape "foil"
@@ -74,7 +75,8 @@ def bezier(p0, p1, p2, p3, t):
 
 # ---- lines-table hull ------------------------------------------------------------------------------------------------
 class Lines:
-    KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown", "shoulder", "spine", "spineWidth")
+    KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown", "shoulder", "spine", "spineWidth",
+            "chine", "chineFlare")
 
     def __init__(self, L, table):
         self.half = L / 2
@@ -98,6 +100,24 @@ def recess_depth(x, z, deck_y, recesses):
     return drop
 
 
+def chine_section(hb, k, s, d, fl, out, NB, r=0.05):
+    """Hard-chine section, keel -> deck edge: straight bottom at the deadrise, a tight fillet at the chine (pushed out by
+    `out` m), straight topside at the flare. Same point count as the Bezier section so the two can be blended."""
+    td, tf = math.tan(d), math.tan(fl)
+    zc = min(max((hb - (s - k) * tf) / (1 - td * tf), 0.3 * hb), 0.98 * hb)
+    P0, C, P3 = (0.0, k), (zc + out, k + zc * td), (hb, s)
+    lb, ls = math.dist(P0, C), math.dist(C, P3)
+    r = min(r, 0.3 * lb, 0.3 * ls)
+    A = (C[0] - (C[0] - P0[0]) / lb * r, C[1] - (C[1] - P0[1]) / lb * r)
+    B = (C[0] + (P3[0] - C[0]) / ls * r, C[1] + (P3[1] - C[1]) / ls * r)
+    lerp = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+    nb, nc = round(NB * 0.45), round(NB * 0.2)
+    ns = NB - nb - nc
+    pts = [lerp(P0, A, i / nb) for i in range(nb)]
+    pts += [lerp(lerp(A, C, i / nc), lerp(C, B, i / nc), i / nc) for i in range(nc)]
+    return pts + [lerp(B, P3, i / ns) for i in range(ns + 1)]
+
+
 def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
     ln = Lines(L, table)
     verts, faces = [], []
@@ -112,6 +132,10 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
         P1 = (min(full * hb * 1.1 * math.cos(d), 0.95 * hb), k + full * hb * 1.1 * math.sin(d))
         P2 = (max(hb - full * H * math.sin(fl), 0.25 * hb), s - full * H * math.cos(fl))
         side = [bezier(P0, P1, P2, P3, (i / NB) ** 1.15) for i in range(NB + 1)]   # keel -> deck edge
+        if p["chine"] > 0:                                                 # blend toward a crisp hard chine
+            c = min(p["chine"], 1.0)
+            side = [(a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c)
+                    for a, b in zip(side, chine_section(hb, k, s, d, fl, p["chineFlare"], NB))]
         pts = [(x, y, -z) for z, y in reversed(side)] + [(x, y, z) for z, y in side[1:]]   # port edge -> keel -> stbd edge
         for j in range(1, ND):                                            # deck: stbd edge -> port edge (dense at the edges)
             z = hb * math.cos(math.pi * j / ND)
