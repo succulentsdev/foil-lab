@@ -168,7 +168,7 @@ export function start(opts = {}) {
 
   const sunLight = env.lights ? (env.lights.sun || env.lights.moon) : null;
   const hemiLight = env.lights ? env.lights.hemi : null;
-  const fw = installFirewatch({ renderer, scene, env, FAR_LAYER, exclude: boat.group });   // firewatch prototype
+  const fw = installFirewatch({ renderer, scene, env, FAR_LAYER, exclude: boat.group, mobile: tier === 'mobile' });   // firewatch prototype
   if (fw && fw.enabled) { dayTM = THREE.ACESFilmicToneMapping; renderer.toneMapping = dayTM; }
 
   // ---------- optional modules (loaded in the background) ----------

@@ -1926,7 +1926,8 @@ void main() {
 // [water] phones: the short wind waves every other one (6 of 12; applyMicro makes them sqrt 2 steeper)
 const MICRO_LOOP = 'for (int i = 0; i < NM; i++) {\n    vec4 A = uMicroA[i];';
 if (WATER_FS.split(MICRO_LOOP).length !== 2) throw new Error('env.js: micro-wave loop not found');
-const WATER_FS_LOW = WATER_FS.replace(MICRO_LOOP, 'for (int j = 0; j < ' + (NM / 2) + '; j++) {\n    int i = 2 * j;\n    vec4 A = uMicroA[i];');
+const WATER_FS_LOW = WATER_FS.replace(MICRO_LOOP, 'for (int j = 0; j < ' + (NM / 2) + '; j++) {\n    int i = 2 * j;\n    vec4 A = uMicroA[i];')
+  .replace('#define NL_MAX 24', '#define NL_MAX 8');   // perf audit: phones loop over the 8 nearest night lights (was 24, with atans, per water pixel)
 // look 39: the water shader sources, for tests/_water_optics.mjs (GLSL parser check)
 export const WATER_SHADERS = Object.freeze({ vs: WATER_VS, fs: WATER_FS, fsLow: WATER_FS_LOW });
 
@@ -3601,9 +3602,13 @@ export function createEnvironment(renderer, scene, opts = {}) {
     for (let i = 0; i < 2; i++) { waterU.uNavP.value[i].copy(navSrc.uNavP.value[i]); waterU.uNavC.value[i].copy(navSrc.uNavC.value[i]); }
   }
   function setNightLights(list, shift = { x: 0, z: 0 }) {
-    const n = Math.min(Array.isArray(list) ? list.length : 0, 24);
+    // perf audit: 'low' compiles NL_MAX 8, so it keeps the 8 nearest the boat (re-sorted on every scenery slide)
+    const cap = LOW ? 8 : 24, sx = shift.x || 0, sz = shift.z || 0, bp = waterU.uBoatPos.value;
+    let src = Array.isArray(list) ? list : [];
+    if (src.length > cap) src = src.map((l) => [l, (l.x + sx - bp.x) ** 2 + (l.z + sz - bp.y) ** 2]).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+    const n = Math.min(src.length, cap);
     for (let i = 0; i < n; i++) {
-      const l = list[i];
+      const l = src[i];
       waterU.uNLA.value[i].set(l.x + (shift.x || 0), l.z + (shift.z || 0), Math.max(l.hw || 1, 0.5), l.y0 ?? 0);
       waterU.uNLB.value[i].set(l.r ?? 1, l.g ?? 0.7, l.b ?? 0.4, l.y1 ?? (l.y0 ?? 0) + 3);
     }

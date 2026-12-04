@@ -8,7 +8,7 @@
 // ?fw=0 disables the pass. ?tod=0..3 picks the start time of day. ?gui=0 hides the lil-gui panel.
 
 import * as THREE from 'three';
-import { P, PU, PALETTE_GLSL, PRESETS, PRESET_ORDER, setTimeOfDay } from './palette.js';
+import { P, PU, PALETTE_GLSL, PRESETS, PRESET_ORDER, setTimeOfDay, setCpuGrade } from './palette.js';
 import { FOG_GLSL, installFogChunks, attachFog } from './fog.js';
 import { makeSky } from './sky.js';
 import { makeClouds } from './clouds.js';
@@ -166,8 +166,25 @@ async function makeGUI() {
   return gui;
 }
 
-export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null } = {}) {
+// mobile (perf audit): no composer on phones, so the grade runs on the palette colours (palette.js setCpuGrade),
+// the vignette is a CSS overlay, and by day the PMREM sky map is left off scene.environment (the matte Firewatch
+// materials barely show it, and Standard samples it per pixel even at envMapIntensity 0); the hemisphere fill is
+// raised by MOBILE_HEMI_BOOST to make up the lost sky fill.
+const MOBILE_HEMI_BOOST = 1.35;
+export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude = null, mobile = false } = {}) {
   if (!ON) return { update() {}, enabled: false };
+  if (mobile) setCpuGrade(true);
+  let vignetteEl = null;
+  if (mobile && typeof document !== 'undefined' && renderer && renderer.domElement && renderer.domElement.parentNode) {
+    vignetteEl = document.createElement('div');
+    vignetteEl.className = 'fw-vignette';
+    vignetteEl.setAttribute('aria-hidden', 'true');
+    vignetteEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1;'
+      + 'background:radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,1) 100%);opacity:0';
+    const host = renderer.domElement.parentNode;
+    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+    renderer.domElement.insertAdjacentElement('afterend', vignetteEl);
+  }
   // toggle stays visible so lab mode can be switched off
   const sky = makeSky();
   sky.layers.set(FAR_LAYER);
@@ -215,7 +232,9 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     const day = mode === 'day';
     sky.visible = day;
     clouds.update(performance.now() * 0.001, day);
+    if (vignetteEl) vignetteEl.style.opacity = day ? String(Math.min(1, (P.n.vignette || 0) * 1.6)) : '0';
     if (!day) return;
+    if (mobile && scene.environment) scene.environment = null;   // see MOBILE_HEMI_BOOST (env.js re-bakes into it)
     if (renderer.toneMapping !== THREE.ACESFilmicToneMapping) renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = P.n.exposure;
     if (atm) {
@@ -235,7 +254,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
       if (sun.target) sun.position.copy(sun.target.position).addScaledVector(P.sunDir, 40);
       if (env.moonDir && env.moonDir.isVector3) env.moonDir.copy(P.sunDir);
     }
-    if (L && L.hemi) { L.hemi.color.copy(P.c.skyMid); L.hemi.groundColor.copy(P.c.bounce); L.hemi.intensity = P.n.hemiIntensity; }
+    if (L && L.hemi) { L.hemi.color.copy(P.c.skyMid); L.hemi.groundColor.copy(P.c.bounce); L.hemi.intensity = P.n.hemiIntensity * (mobile ? MOBILE_HEMI_BOOST : 1); }
 
     // terrain runs its own haze (fog:false) under ours: hand it the far colour, nearly off
     if (terrain && typeof terrain.setFog === 'function' && !terrain.__fwFog) {
