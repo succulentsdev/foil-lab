@@ -119,10 +119,11 @@ check(camera.position.distanceTo(S.position) < 3 && Number.isFinite(camera.quate
 check(Math.abs(sim.st.pz - V.riverZ(sim.st.px)) < 60, 'host: drift left the river');
 // fast-forward down the river through four crossings (teleporting the boat; the sim carries on from each spot)
 const x0 = sim.st.px, x1 = V.REACH * 4.6;
-let maxSlots = 0, seen = new Set(), worstMs = 0, builds = 0, lastSlots = '', peakTrip = 0, minTrip = 1, seamOk = true, breathMax = 0;
+let worstAny = 0, maxSlots = 0, seen = new Set(), worstMs = 0, builds = 0, lastSlots = '', peakTrip = 0, minTrip = 1, seamOk = true, breathMax = 0;
 for (let x = x0; x < x1; x += 9) {
   sim.reset({ ...sim.ctl, u0: 6, px: x, pz: V.riverZ(x), tackSide: 1 });
   const ms = frame(1 / 30); await tick();
+  worstAny = Math.max(worstAny, ms);
   const v = host.voyage, key = v.slots.join(',');
   if (key !== lastSlots) { if (v.slots.length > lastSlots.split(',').filter(Boolean).length) { builds++; worstMs = Math.max(worstMs, ms); } lastSlots = key; }
   maxSlots = Math.max(maxSlots, v.slots.length); seen.add(v.crossing.k);
@@ -130,6 +131,7 @@ for (let x = x0; x < x1; x += 9) {
   breathMax = Math.max(breathMax, host.uniforms.uBreath.value);
   if (!v.slots.includes(V.reachOf(x))) seamOk = false;
 }
+check(worstAny < 60, `host: a ride frame took ${worstAny.toFixed(0)} ms (a world was built mid-ride?)`);
 check(maxSlots <= 4, `host: ${maxSlots} maps alive at once`);
 check(seen.size >= 4, `host: only reached ${seen.size} reaches`);
 check(seamOk, 'host: the boat sailed into a reach with no map built');
@@ -138,7 +140,7 @@ check(breathMax > 0.4 && breathMax < 0.8, `host: breath ${breathMax.toFixed(2)} 
 // the helm: a sailor's TWA change hands the helm back
 sim.setControls({ twa: sim.ctl.twa + 30 }); frame(1 / 30);
 check(Math.abs(sim.ctl.twa - V.driftTwa(sim.st.px, sim.st.pz)) < 3 && toasts.length === 0, 'host: the river did not keep the helm');
-console.log(`host: reaches ${[...seen].sort((a, b) => a - b).join(' ')} · up to ${maxSlots} maps alive · ${builds} slot changes, worst frame with a build ${worstMs.toFixed(0)} ms · trip ${minTrip.toFixed(2)}–${peakTrip.toFixed(2)} · breath ≤ ${breathMax.toFixed(2)} m`);
+console.log(`host: reaches ${[...seen].sort((a, b) => a - b).join(' ')} · up to ${maxSlots} maps alive · ${builds} slot changes, worst ride frame ${worstAny.toFixed(0)} ms · trip ${minTrip.toFixed(2)}–${peakTrip.toFixed(2)} · breath ≤ ${breathMax.toFixed(2)} m`);
 
 // a plain map after the river, then back to the lake: everything freed
 check(await host.setMap('clockwork-lotus') && !host.voyage, 'host: plain map after the river failed');

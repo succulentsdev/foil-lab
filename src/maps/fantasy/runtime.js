@@ -155,7 +155,7 @@ export function createFantasyHost(o) {
   }
 
   function teardownMap() {
-    if (voy) { for (const k of [...voy.slots.keys()]) freeSlot(k); clearFeature(); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
+    if (voy) { disposeWorlds(); loadingVeil(null); clearFeature(); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
     if (built && typeof built.dispose === 'function') try { built.dispose(); } catch (e) { console.warn('[fantasy] map dispose', e); }
     built = null;
     if (tile) { root.remove(tile); tile = null; }
@@ -453,11 +453,23 @@ export function createFantasyHost(o) {
     if (enhanced) await uxReady;
     if (ticket !== loading) return false;
     teardownMap();
-    voy = { slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, fx: null, fxSpin: null, F: null, Y: 0 };
+    voy = { warm: 0, culled: null, worlds: new Map(), slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, fx: null, fxSpin: null, F: null, Y: 0 };
     look.yaw = look.pitch = 0; look.camYaw = null; bindLook(); chrome(true);
     voy.gorge = createGorge({ U, quality, FAR_LAYER }); root.add(voy.gorge.group);
     const sp = V.startPose();
-    await Promise.all(V.wantedReaches(sp.x, AHEAD).map((k) => loadDef(V.idOf(k))));
+    voy.worlds = new Map();
+    loadingVeil('Gathering the worlds…');
+    await Promise.all(V.ORDER.map((id) => loadDef(id)));
+    if (ticket !== loading || !voy) { loadingVeil(null); return false; }
+    // build every world now, one per tick so the veil can count (the ride itself never builds)
+    for (let i = 0; i < V.ORDER.length; i++) {
+      loadingVeil(`Gathering the worlds · ${i + 1} / ${V.ORDER.length}`);
+      await nextTick();
+      if (ticket !== loading || !voy) { loadingVeil(null); return false; }
+      buildWorld(V.ORDER[i]);
+    }
+    loadingVeil('Waking them up…');
+    voy.warm = 2;   // the veil stays up until warmFrame has drawn everything once
     if (ticket !== loading || !voy) return false;
     entry = e; time = 0;
     def = {
@@ -466,7 +478,7 @@ export function createFantasyHost(o) {
       atmosphere: {}, waterUniforms: {}, particles: {}, trail: {},
       windField: voyField, distanceToShore: voyShore,
     };
-    for (const k of V.wantedReaches(sp.x, AHEAD)) buildSlot(k);
+    for (const k of V.wantedReaches(sp.x, AHEAD)) placeSlot(k);
     blendTo(V.crossing(sp.x), true);
     if (!root.visible) enterWorld();
     if (ux && X) { ux.setMap(def, X); voy.bakeT = voy.lastT; }
@@ -504,19 +516,21 @@ export function createFantasyHost(o) {
   // a slot's map coordinates: x wraps on its tile, z also loses the reach's offset
   const slotXZ = (s, x, z) => [wrapD(x, s.T), wrapD(z - s.zo, s.T)];
 
-  function buildSlot(k) {
-    if (!voy || voy.slots.has(k)) return;
-    const id = V.idOf(k), d = voy.defs.get(id);
-    if (!d) { loadDef(id).then(() => { if (voy && !voy.queue.includes(k)) voy.queue.push(k); }); return; }
-    const T = d.tile || 2400, zo = V.zOff(k), ch = V.channelOf(id);
+  // Worlds are built ONCE per voyage (all ten, behind the loading veil) and kept: a reach just borrows its map's world,
+  // which is moved to that stretch of river (tile offset, seam range, river offset) and shown; leaving a reach hides it.
+  // So nothing is built while you ride: no hitch at a crossing, and later loops cost nothing.
+  function buildWorld(id) {
+    if (!voy || voy.worlds.has(id)) return voy && voy.worlds.get(id);
+    const d = voy.defs.get(id); if (!d) return null;
+    const T = d.tile || 2400, ch = V.channelOf(id);
     const SU = Object.assign({}, U, {
       uWrapT: { value: T },
-      uSeam: { value: new THREE.Vector4(k * V.REACH, (k + 1) * V.REACH, 1, 1) },
+      uSeam: { value: new THREE.Vector4(0, 0, 1, 1) },
       uRivA: { value: new THREE.Vector3(...ch.a) }, uRivK: { value: new THREE.Vector3(...ch.k) }, uRivP: { value: new THREE.Vector3(...ch.p) },
-      uRivO: { value: new THREE.Vector2(zo, ch.width) },
+      uRivO: { value: new THREE.Vector2(0, ch.width) },
     });
     const sk = createKit({ U: SU, T, quality, fxMaterial });
-    const g = new THREE.Group(); g.name = `fantasy.voyage.${k}.${id}`; g.position.z = zo; root.add(g);
+    const g = new THREE.Group(); g.name = `fantasy.voyage.${id}`; g.visible = false; root.add(g);
     let b = {};
     try { b = d.buildScene(g, sk) || {}; } catch (err) { console.warn('[voyage] build', id, err); }
     g.traverse((ob) => { ob.layers.enable(FAR_LAYER); if (ob.isMesh || ob.isPoints) { ob.castShadow = false; ob.receiveShadow = false; } });
@@ -524,14 +538,67 @@ export function createFantasyHost(o) {
       if (c.userData.noWrap) continue;
       _box.setFromObject(c); c.userData.partR = _box.isEmpty() ? Infinity : _box.getBoundingSphere(_sph).radius;
     }
-    voy.slots.set(k, { k, id, def: d, T, zo, ch, SU, kit: sk, tile: g, built: b });
+    const w = { id, def: d, T, ch, SU, kit: sk, tile: g, built: b, k: null };
+    voy.worlds.set(id, w);
+    return w;
   }
-
+  function placeSlot(k) {
+    if (!voy || voy.slots.has(k)) return;
+    const id = V.idOf(k);
+    if (!voy.defs.has(id)) { loadDef(id); return; }
+    const w = voy.worlds.get(id) || buildWorld(id);   // (only if the pre-build missed it)
+    if (!w || (w.k != null && w.k !== k)) return;
+    const zo = V.zOff(k);
+    w.k = k; w.SU.uSeam.value.set(k * V.REACH, (k + 1) * V.REACH, 1, 1); w.SU.uRivO.value.x = zo;
+    w.tile.position.z = zo; w.tile.visible = true;
+    voy.slots.set(k, { k, id, def: w.def, T: w.T, zo, ch: w.ch, SU: w.SU, kit: w.kit, tile: w.tile, built: w.built, world: w });
+  }
   function freeSlot(k) {
     const s = voy && voy.slots.get(k); if (!s) return;
-    if (s.built && typeof s.built.dispose === 'function') try { s.built.dispose(); } catch (err) { console.warn('[voyage] dispose', err); }
-    root.remove(s.tile); s.kit.dispose(); voy.slots.delete(k);
+    s.tile.visible = false; s.world.k = null; voy.slots.delete(k);
   }
+  function disposeWorlds() {
+    for (const w of voy.worlds.values()) {
+      if (w.built && typeof w.built.dispose === 'function') try { w.built.dispose(); } catch (err) { console.warn('[voyage] dispose', err); }
+      root.remove(w.tile); w.kit.dispose();
+    }
+    voy.worlds.clear(); voy.slots.clear();
+  }
+
+  // the loading veil while the worlds are built and warmed
+  function loadingVeil(text) {
+    if (!doc || !doc.body || typeof doc.createElement !== 'function') return null;
+    let el = doc.getElementById('fl-voyage-loading');
+    if (text == null) { if (el && el.parentNode) el.parentNode.removeChild(el); return null; }
+    if (!el) {
+      el = doc.createElement('div'); el.id = 'fl-voyage-loading';
+      el.style.cssText = 'position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;'
+        + 'background:radial-gradient(ellipse at 50% 60%,#2a1648 0%,#0a0614 70%);color:#f3ecff;font:500 15px/1.4 ui-sans-serif,system-ui,sans-serif;letter-spacing:.04em;pointer-events:none';
+      doc.body.appendChild(el);
+    }
+    el.innerHTML = `<div style="font-size:22px;font-weight:600">The Dreaming River</div><div style="opacity:.8">${text}</div>`;
+    return el;
+  }
+  const nextTick = () => new Promise((r) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => r()) : setTimeout(r, 0)));
+  // warm-up: for the first frames after the build, every world is drawn (all visible, none culled) through the real
+  // pipeline — same camera, composer, fog and passes as the ride — so every shader variant is compiled and every buffer
+  // uploaded now, behind the veil, not on first sight. Frame 1 draws everything; frame 2 puts the worlds back.
+  function warmFrame() {
+    if (!voy.warm) return;
+    if (voy.warm === 2) {
+      voy.culled = [];
+      for (const w of voy.worlds.values()) { w.tile.visible = true; w.tile.traverse((o) => { if (o.frustumCulled) { voy.culled.push(o); o.frustumCulled = false; } }); }
+      const sg = new THREE.PlaneGeometry(1, 1), sm = swirlMat(0xffffff, 0.01, 1), sw = new THREE.Mesh(sg, sm);   // the crossing features' shader too
+      sw.frustumCulled = false; sw.layers.enable(FAR_LAYER); root.add(sw); voy.warmMesh = sw;
+    } else {
+      if (voy.warmMesh) { root.remove(voy.warmMesh); voy.warmMesh.geometry.dispose(); voy.warmMesh.material.dispose(); voy.warmMesh = null; }
+      for (const o of voy.culled) o.frustumCulled = true;
+      for (const w of voy.worlds.values()) w.tile.visible = w.k != null;
+      voy.culled = null; loadingVeil(null);
+    }
+    voy.warm--;
+  }
+
 
   // the field at a world point: the two reaches of the crossing, blended (direction on the circle)
   function slotField(k, x, z, t) {
@@ -598,14 +665,11 @@ export function createFantasyHost(o) {
   function voyFrame(S, camera, dt, ctx) {
     const bx = S.position.x, bz = S.position.z, c = V.crossing(bx);
     voy.c = c;
-    // slots: build at most one a frame (a build is synchronous), free what is out of range
+    // slots: free what is out of range first (its world may be wanted again further on), then place what is wanted
     const want = V.wantedReaches(bx, AHEAD);
-    for (const k of want) if (!voy.slots.has(k) && !voy.queue.includes(k)) voy.queue.push(k);
-    voy.queue = voy.queue.filter((k) => want.includes(k) && !voy.slots.has(k));
-    const nextK = voy.queue.find((k) => voy.defs.has(V.idOf(k)));
-    if (nextK !== undefined) buildSlot(nextK); else for (const k of voy.queue) loadDef(V.idOf(k));
     for (const k of [...voy.slots.keys()]) if (!want.includes(k)) freeSlot(k);
-    for (const k of [c.b + 1]) loadDef(V.idOf(k));   // fetch the module after next early (cheap; nothing is built)
+    for (const k of want) placeSlot(k);
+    warmFrame();
     blendTo(c);
     liftFrame(bx, bz);
     boat.group.visible = false;   // first person: you are the boat
