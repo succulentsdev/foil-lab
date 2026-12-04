@@ -162,10 +162,11 @@ function breakGeometry(hi) {
   for (const s of [-1, 1]) { const p = facetedPrism({ height: DECK - 2.5, radius: 2.3, sides: 8, chamfer: 0.25, tip: 0, topBevel: 0.4 }); p.translate(-SPAN / 2, -6, s * 10); parts.push(p); }
   return mergeFree(parts);
 }
-// a waterfall: a curved sheet hanging from y = 0 down (BEAM shades it: local +y runs down the fall)
+// a waterfall: a curved sheet from the spout at y = 0 to y = DECK (BEAM fades it out toward +y); each instance is
+// turned upside down (rz = π) so it hangs from the spout and spreads as it falls
 function fallGeometry(hi) {
   const g = new THREE.CylinderGeometry(4.2, 3.0, DECK, hi ? 20 : 12, hi ? 10 : 6, true, -Math.PI / 2, Math.PI);
-  g.translate(0, DECK / 2, 0); g.rotateZ(Math.PI); g.translate(0, DECK - 1, 0);   // top at the deck, foot at the water
+  g.translate(0, DECK / 2, 0);
   return g;
 }
 // hanging vines: a curtain card hanging down from y = 0 (STRAND: uv.y = 0 at the top)
@@ -281,7 +282,7 @@ export default {
     const falls = kit.instanced(fallGeo, fallMat, Math.max(1, FALLS.length), 'city.waterfalls');
     const splashGeo = new THREE.PlaneGeometry(22, 22); splashGeo.rotateX(-Math.PI / 2);
     const splashes = kit.instanced(splashGeo, splashMat, Math.max(1, FALLS.length), 'city.splash');
-    FALLS.forEach((f, i) => { setInst(falls, i, f.x, 0, f.z, f.ry + Math.PI / 2, 1); setInst(splashes, i, f.x, 0.12, f.z, r() * TAU, 1); });
+    FALLS.forEach((f, i) => { setInst(falls, i, f.x, DECK - 1, f.z, f.ry + Math.PI / 2, 1, 0, Math.PI); setInst(splashes, i, f.x, 0.12, f.z, r() * TAU, 1); });
     falls.renderOrder = splashes.renderOrder = 6;
     group.add(falls, splashes);
 
