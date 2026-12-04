@@ -28,9 +28,9 @@ const ALL = [
   { id: 'antarctic-labyrinth', name: 'Antarctic Iceberg Labyrinth', category: 'fantasy', load: () => import('./antarctic-labyrinth.js') },
   { id: 'flooded-canopy', name: 'The Flooded Canopy', category: 'psychedelic', load: () => import('./flooded-canopy.js') },
   { id: 'prismatic-salt-flats', name: 'The Prismatic Salt Flats', category: 'psychedelic', load: () => import('./prismatic-salt-flats.js') },
-  { id: 'astral-coral-reverie', name: 'The Astral Coral Reverie', category: 'psychedelic', load: () => import('./astral-coral-reverie.js'), soon: true },
-  { id: 'clockwork-lotus', name: 'The Clockwork Lotus Sanctuary', category: 'psychedelic', load: () => import('./clockwork-lotus.js'), soon: true },
-  { id: 'chromatic-mirage', name: 'The Chromatic Mirage Canyon', category: 'psychedelic', load: () => import('./chromatic-mirage.js'), soon: true },
+  { id: 'astral-coral-reverie', name: 'The Astral Coral Reverie', category: 'psychedelic', load: () => import('./astral-coral-reverie.js') },
+  { id: 'clockwork-lotus', name: 'The Clockwork Lotus Sanctuary', category: 'psychedelic', load: () => import('./clockwork-lotus.js') },
+  { id: 'chromatic-mirage', name: 'The Chromatic Mirage Canyon', category: 'psychedelic', load: () => import('./chromatic-mirage.js') },
 ];
 // soon: listed for later, kept out of the picker and the [ / ] keys until its file lands
 export const FANTASY_MAPS = ALL.filter((m) => !m.soon);

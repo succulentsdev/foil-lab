@@ -209,7 +209,7 @@ export default {
   buildScene(group, kit) {
     const r = rng(9), hi = kit.hi;
     // cold basalt with veins of light that fade up from the water; bone; living things that glow
-    const rockMat = kit.fx({ name: 'trench.rock', features: ['DETAIL', 'VEINS'], color: 0x12151e, emissive: 0x00d8ff, emissive2: 0x9a40ff, params: [0.03, 0.055, 26, 0.7], detail: [0.35, 0.18, 0.5, 0.55], rim: 0x0a3a4a, rimPow: 3, spec: 0.35 });
+    const rockMat = kit.fx({ name: 'trench.rock', features: ['DETAIL', 'VEINS'], color: 0x12151e, emissive: 0x0090b8, emissive2: 0x6a2ad0, params: [0.03, 0.055, 26, 0.7], detail: [0.35, 0.18, 0.5, 0.55], rim: 0x0a3a4a, rimPow: 3, spec: 0.35 });
     const boneMat = kit.fx({ name: 'trench.bone', features: ['DETAIL'], color: 0x9e988a, detail: [0.7, 0.03, 0.4, 0.5], rim: 0x26c4ff, rimPow: 2.6, spec: 0.3 });
     const kelpMat = kit.fx({ name: 'trench.kelp', features: ['GRAD', 'SWAY'], color: 0x06140f, color2: 0x1d5440, params: [1, 1, 0, 1], sway: [1.6, 0.45, 1], rim: 0x0f6a54, rimPow: 2.5, spec: 0.2, side: THREE.DoubleSide });
     const floatMat = kit.fx({ name: 'trench.floats', features: ['GLOW', 'PULSE', 'SWAY'], color: 0x0a3a3a, emissive: 0x40ffcc, params2: [0, 1, 1.3, 30], sway: [1.6, 0.45, 1] });
@@ -262,7 +262,7 @@ export default {
       jelly.push({ x, z: zc(x) + o, y: giant ? r.range(45, 85) : r.range(8, 34), s: giant ? r.range(10, 17) : r.range(1.6, 5), ph: r() * TAU, sp: r.range(0.5, 1.1), drift: r.range(-0.6, 0.6), c: new THREE.Color(hues[i % hues.length]) });
     }
     const bells = kit.instanced(jg.bell, jellyMat, JN, 'trench.jelly'), cores = kit.instanced(jg.core, coreMat, JN, 'trench.jelly.core'), tents = kit.instanced(jg.tent, tentMat, JN, 'trench.jelly.tentacles');
-    jelly.forEach((j, i) => { bells.setColorAt(i, j.c.clone().multiplyScalar(0.55)); cores.setColorAt(i, j.c); tents.setColorAt(i, j.c.clone().multiplyScalar(0.45)); });
+    jelly.forEach((j, i) => { bells.setColorAt(i, j.c.clone().multiplyScalar(0.55)); cores.setColorAt(i, j.c.clone().multiplyScalar(0.6)); tents.setColorAt(i, j.c.clone().multiplyScalar(0.45)); });
     bells.renderOrder = tents.renderOrder = 6;
     const placeJellies = (time) => {
       for (let i = 0; i < JN; i++) {

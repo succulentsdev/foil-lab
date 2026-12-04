@@ -186,11 +186,11 @@ export default {
   tile: T,
   spawn: SPAWN,
   atmosphere: {
-    sky: { zenith: 0x1c3656, mid: 0x5a6d8a, horizon: 0xd8946a, below: 0x6a5a58, sunColor: 0xffd29a, sunSize: 1.6, glow: 0.5, glowPower: 10, halo: 0.18, stars: 0,
-      clouds: { lit: 0xffc08a, dark: 0x4a4e66, amount: 0.5, scale: 0.6, speed: 0.008, top: 0.32 } },
-    fog: { color: 0x8a7e80, density: 0.00034, height: 110, sunGlow: 0xff9a50 },
-    sun: { dir: [-0.62, 0.13, -0.77], color: 0xffc890, intensity: 1.15 },
-    hemi: { sky: 0x8aa0c0, ground: 0x4a4238, intensity: 0.8 },
+    sky: { zenith: 0x14183e, mid: 0x5a3a72, horizon: 0xe0705a, below: 0x2a3a46, sunColor: 0xffa070, sunSize: 1.6, glow: 0.5, glowPower: 10, halo: 0.18, stars: 0,
+      clouds: { lit: 0xff9a7a, dark: 0x3a2e52, amount: 0.5, scale: 0.6, speed: 0.008, top: 0.32 } },
+    fog: { color: 0x2e5862, density: 0.0004, height: 110, sunGlow: 0xc85a50 },
+    sun: { dir: [-0.62, 0.1, -0.77], color: 0xff9a70, intensity: 0.8 },
+    hemi: { sky: 0x5a7aa0, ground: 0x2a2a34, intensity: 0.75 },
     exposure: 1.0,
     bloom: { strength: 0.45, threshold: 0.8, radius: 0.55 },
     shafts: { color: 0xffc080, gain: 0.35 },
@@ -199,7 +199,7 @@ export default {
     deep: 0x0a2c30, shallow: 0x23605a, foam: 0xe8f4ec,
     reflectivity: 0.85, fresnelPower: 5, r0: 0.03, clarity: 0.35, chop: 0.35, mirror: 0.7, specPower: 700,
     waveHeight: 0.5, foamAmount: 0.2,
-    glow: { a: 0x8af0c0, b: 0x2a5a40, caustics: 0.5 },
+    glow: { a: 0x3ae0d0, b: 0x7a2a6a, caustics: 0.15 },
   },
   particles: { count: 500, color: 0xffd8a0, color2: 0xfff0d0, size: 0.12, shape: 'dot', box: [90, 20, 90], y: [0.5, 25], rise: 0.02, brightness: 0.55 },
   trail: { mode: 'foam', width: 1.1, life: 12, brightness: 0.9 },
@@ -235,14 +235,14 @@ export default {
     // weathered concrete and brick with moss on the ledges and a dark wet band at the waterline; glass towers reflect
     // the sky; windows come on at random, warm and cool
     const common = { params2: [10, 30, 2.4, -1], rim: 0x3a2a20, rimPow: 3 };
-    const concreteMat = kit.fx({ name: 'city.concrete', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x75736c, color2: 0x3e5a2a, emissive: 0xffb064, emissive2: 0xffe0a0, params: [1 / 3.6, 44, 0.8, 0], detail: [0.5, 0.025, 0.5, 0.75], spec: 0.25, ...common });
+    const concreteMat = kit.fx({ name: 'city.concrete', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x55534e, color2: 0x3e5a2a, emissive: 0xffa050, emissive2: 0xff4ab0, params: [1 / 3.6, 44, 0.8, 0], detail: [0.5, 0.025, 0.5, 0.75], spec: 0.25, ...common });
     const brickMat = kit.fx({ name: 'city.brick', features: ['WINDOWS', 'MOSS', 'WET', 'DETAIL'], color: 0x8a5e48, color2: 0x48642c, emissive: 0xffa458, emissive2: 0xffd090, params: [1 / 3.4, 36, 0.9, 0], detail: [0.9, 0.02, 0.4, 0.8], spec: 0.2, ...common });
-    const glassMat = kit.fx({ name: 'city.glass', features: ['METAL', 'WINDOWS', 'WET', 'DETAIL'], color: 0x2e4652, color2: 0x3e5a2a, emissive: 0xffc078, emissive2: 0x9adcff, params: [1 / 3.8, 64, 0.82, 0], detail: [0.08, 0.0, 0.4, 0.22], spec: 0.9, ...common });
+    const glassMat = kit.fx({ name: 'city.glass', features: ['METAL', 'WINDOWS', 'WET', 'DETAIL'], color: 0x2e4652, color2: 0x3e5a2a, emissive: 0xffb060, emissive2: 0x3af0ff, params: [1 / 3.8, 64, 0.82, 0], detail: [0.08, 0.0, 0.4, 0.22], spec: 0.9, ...common });
     const deckMat = kit.fx({ name: 'city.viaduct', features: ['MOSS', 'WET', 'DETAIL'], color: 0x8a867a, color2: 0x48642c, params2: [14, 40, 2.4, 6], detail: [0.6, 0.03, 0.5, 0.8], rim: 0x3a2a20, rimPow: 3, spec: 0.2 });
     const fallMat = kit.fx({ name: 'city.waterfall', features: ['BEAM'], color: 0xd8f4f0, params: [1.6, 1, 1, DECK], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const splashMat = kit.fx({ name: 'city.splash', features: ['RIPPLE'], color: 0xe8fff8, params: [0.12, 7, 1.4, 1.1], additive: true, transparent: true, depthWrite: false });
     const vineMat = kit.fx({ name: 'city.vines', features: ['STRAND', 'SWAY'], color: 0x23401c, color2: 0x86a44a, params: [16, 1, 1, 1], sway: [0.5, 0.5, -9], side: THREE.DoubleSide, rim: 0x2a3a10, rimPow: 2 });
-    const farMat = kit.fx({ name: 'city.far', features: ['FAR', 'WINDOWS'], color: 0x3a3a46, emissive: 0xffb060, emissive2: 0xffe8b0, params: [1 / 6, 30, 0.86, 0], rim: 0x6a5060, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
+    const farMat = kit.fx({ name: 'city.far', features: ['FAR', 'WINDOWS'], color: 0x22263a, emissive: 0xffa050, emissive2: 0x4af0ff, params: [1 / 6, 30, 0.86, 0], rim: 0x6a5060, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const MAT = { concrete: concreteMat, brick: brickMat, glass: glassMat };
 
     // near and mid: every block, merged per material (each block wraps on its own, so nothing pops near the boat)

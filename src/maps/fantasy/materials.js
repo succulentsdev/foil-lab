@@ -378,11 +378,11 @@ void main(){
   vec3 glow = vec3(0.0);
   float bd = length(xz - uBoat.xz); float spd = length(uBoatVel);
   if (uFx.x > 0.0) {   // bioluminescence: boat disturbance + wind puffs
-    float puff = smoothstep(0.62, 0.9, fbm2g(xz * 0.03 + vec2(uTime * 0.05, uTime * 0.09)));
+    float puff = smoothstep(0.66, 0.95, fbm2g(xz * 0.03 + vec2(uTime * 0.05, uTime * 0.09)));
     float spark = smoothstep(0.82, 1.0, vn2(xz * 2.2 + uTime * 0.8)) * (puff + 0.15);
     float hull = exp(-bd * 0.18) * clamp(spd * 0.15, 0.0, 1.5);
     vec3 bc = mix(uGlowA, uGlowB, vn2(xz * 0.07 + uTime * 0.1)); bc = mix(bc, uGlowC, smoothstep(0.6, 0.9, vn2(xz * 0.21 - uTime * 0.07)));
-    glow += bc * (puff * 0.25 + spark * 0.9 + hull * 1.6 + abs(crest) * 0.6) * uFx.x;
+    glow += bc * (puff * (0.06 + 0.5 * spark) + spark * 0.9 + hull * 1.6 + abs(crest) * 0.6) * uFx.x;   // puffs show as sparkle, not flat paint
   }
   if (uFx2.y > 0.0) {   // wind lanes (glowing boost corridors)
     vec2 dir = vec2(cos(uLanes.x), sin(uLanes.x)); vec2 per = vec2(-dir.y, dir.x);

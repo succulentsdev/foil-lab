@@ -304,7 +304,7 @@ export default {
   atmosphere: {
     sky: { zenith: 0x3d6e58, mid: 0x7fa56a, horizon: 0xc9c27a, sunColor: 0xffd38a, sunSize: 1.2, glow: 0.6, glowPower: 18, halo: 0.25,
       clouds: { lit: 0xf4e6b0, dark: 0x6d8a5c, amount: 0.35, scale: 0.7, speed: 0.004, top: 0.45 } },
-    fog: { color: 0x8fa86a, density: 0.0028, height: 80, sunGlow: 0x5a4a20 },
+    fog: { color: 0x7aa88a, density: 0.0021, height: 80, sunGlow: 0x6a5a24 },
     sun: { dir: SUN.toArray(), color: 0xffd38a, intensity: 1.15 },
     hemi: { sky: 0x7fb38a, ground: 0x2a3a1a, intensity: 0.9 },
     exposure: 1.05,

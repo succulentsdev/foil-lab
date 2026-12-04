@@ -201,6 +201,8 @@ export function createFantasyHost(o) {
       ch.position.x = h.x - Tt * Math.round((h.x - bx) / Tt);
       ch.position.z = h.z - Tt * Math.round((h.z - bz) / Tt);
     }
+    { const W = def.waterUniforms || {};   // keep a ring-ripple centre on the copy of the tile nearest the boat
+      if (W.ring) { const cx = W.ring.x ?? 0, cz = W.ring.z ?? 0; waterMat.uniforms.uRing.value.x = cx + Tt * Math.round((bx - cx) / Tt); waterMat.uniforms.uRing.value.y = cz + Tt * Math.round((bz - cz) / Tt); } }
     if (built.update) built.update(dt, time, S.position);
     updateTrail(S, dt);
     updateParticles(S, camera, dt);
