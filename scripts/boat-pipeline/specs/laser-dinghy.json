@@ -1,0 +1,66 @@
+{
+  "name": "Laser Dinghy",
+  "aliases": ["laser", "laser dinghy", "ilca", "ilca 7", "ilca7"],
+  "classId": "ilca",
+  "replace": ["hull_ilca", "cockpit_ilca"],
+  "type": "monohull",
+  "loa": 4.19,
+  "beam": 1.39,
+  "hullDepth": 0.4,
+  "mastHeight": 6.45,
+  "draft": 0.92,
+  "waterlineOffsetY": 0.12,
+  "hasFoils": false,
+  "foilType": "centerboard",
+  "rudderCount": 1,
+  "sailType": "soft_main",
+  "hasJib": false,
+  "_lines": "Approximate ILCA lines: wide flat run aft into a ~1.0 m transom, max beam just aft of midships, fine raked entry with a high forefoot, sheer rising forward, crowned foredeck, flat aft deck, cockpit well aft of the mast.",
+  "lines": {
+    "u": [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 0.9, 1],
+    "halfBreadth": [0.52, 0.62, 0.675, 0.695, 0.69, 0.655, 0.57, 0.4, 0.24, 0.006],
+    "keel": [0.06, 0.03, 0.01, 0.0, 0.005, 0.03, 0.08, 0.17, 0.25, 0.32],
+    "sheer": [0.335, 0.35, 0.365, 0.38, 0.395, 0.415, 0.445, 0.485, 0.515, 0.535],
+    "deadrise": [3, 4, 6, 8, 11, 16, 24, 34, 42, 50],
+    "flare": [8, 10, 12, 12, 12, 12, 12, 14, 16, 18],
+    "fullness": [0.85, 0.8, 0.75, 0.72, 0.68, 0.62, 0.55, 0.45, 0.38, 0.3],
+    "crown": [0.02, 0.025, 0.03, 0.035, 0.05, 0.06, 0.06, 0.055, 0.045, 0.0]
+  },
+  "deckRecess": [
+    {
+      "_what": "cockpit well",
+      "x0": -1.33,
+      "x1": -0.18,
+      "z0": -0.31,
+      "z1": 0.31,
+      "floor": 0.22,
+      "edge": 0.07
+    }
+  ],
+  "hull": {
+    "rockerBow": 0.16,
+    "rockerStern": 0.03,
+    "transom": 0.78,
+    "bowP": 1.6,
+    "flat": 0.55,
+    "sheerBow": 0.04,
+    "sheerStern": -0.04
+  },
+  "pivots": {
+    "Pivot_Mast": {
+      "x": 0.179,
+      "y": 0.28,
+      "z": 0
+    },
+    "Pivot_Rudder": {
+      "x": -0.506,
+      "y": 0.22,
+      "z": 0
+    },
+    "Pivot_Centerboard": {
+      "x": 0.072,
+      "y": 0.0,
+      "z": 0
+    }
+  }
+}

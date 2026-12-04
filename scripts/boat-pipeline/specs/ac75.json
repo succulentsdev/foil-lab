@@ -1,0 +1,114 @@
+{
+  "name": "AC75",
+  "aliases": ["ac75", "ac 75", "america's cup 75"],
+  "classId": "ac75",
+  "replace": ["hull_ac75", "hull_bustle", "stripe_ac75"],
+  "type": "foiling_monohull",
+  "loa": 20.7,
+  "beam": 5.0,
+  "hullDepth": 1.8,
+  "mastHeight": 28.5,
+  "draft": 4.05,
+  "waterlineOffsetY": 0.55,
+  "hasFoils": true,
+  "foilType": "T-foil",
+  "rudderCount": 1,
+  "sailType": "twin_skin",
+  "hasJib": true,
+  "colors": {
+    "hull": [0.11, 0.12, 0.13],
+    "carbon": [0.035, 0.035, 0.04]
+  },
+  "_lines": "Approximate AC75 lines: broad scow-like planform with a blunt rounded bow, max beam aft of midships into a wide transom, strongly flared topsides over a narrower waterline, big forward rocker, low crowned deck with sunken crew pods, and a deep centreline bustle that seals the deck-sweeper main to the water.",
+  "lines": {
+    "u": [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 0.88, 0.95, 0.985, 1],
+    "halfBreadth": [1.95, 2.25, 2.4, 2.45, 2.42, 2.3, 2.05, 1.6, 1.15, 0.8, 0.45, 0.05],
+    "keel": [0.55, 0.35, 0.18, 0.05, 0.0, 0.05, 0.22, 0.55, 0.85, 1.05, 1.13, 1.16],
+    "sheer": [1.74, 1.76, 1.79, 1.8, 1.81, 1.84, 1.92, 2.03, 2.1, 2.12, 2.11, 2.1],
+    "deadrise": [2, 3, 5, 8, 12, 16, 20, 24, 26, 26, 26, 26],
+    "flare": [20, 22, 24, 25, 25, 25, 26, 28, 30, 32, 34, 35],
+    "fullness": [0.85, 0.85, 0.8, 0.78, 0.75, 0.72, 0.7, 0.68, 0.66, 0.65, 0.65, 0.65],
+    "crown": [0.06, 0.08, 0.1, 0.11, 0.12, 0.14, 0.16, 0.17, 0.16, 0.12, 0.06, 0.0]
+  },
+  "deckRecess": [
+    {
+      "_what": "crew pod",
+      "x0": 3.55,
+      "x1": 5.45,
+      "z0": 1.12,
+      "z1": 1.98,
+      "floor": 1.81,
+      "edge": 0.14,
+      "mirror": true
+    },
+    {
+      "_what": "crew pod",
+      "x0": 0.55,
+      "x1": 2.45,
+      "z0": 1.12,
+      "z1": 1.98,
+      "floor": 1.81,
+      "edge": 0.14,
+      "mirror": true
+    },
+    {
+      "_what": "crew pod",
+      "x0": -2.75,
+      "x1": -0.85,
+      "z0": 1.12,
+      "z1": 1.98,
+      "floor": 1.81,
+      "edge": 0.14,
+      "mirror": true
+    },
+    {
+      "_what": "crew pod",
+      "x0": -6.15,
+      "x1": -4.25,
+      "z0": 1.12,
+      "z1": 1.98,
+      "floor": 1.81,
+      "edge": 0.14,
+      "mirror": true
+    }
+  ],
+  "bustle": {
+    "x0": -10.3,
+    "x1": 3.6,
+    "depth": 0.55,
+    "halfWidth": 0.42,
+    "aftRatio": 0.75,
+    "fadeFwd": 0.3
+  },
+  "hull": {
+    "rockerBow": 0.9,
+    "rockerStern": 0.12,
+    "transom": 0.85,
+    "bowP": 1.5,
+    "flat": 0.65,
+    "sheerBow": 0.2,
+    "sheerStern": -0.1
+  },
+  "pivots": {
+    "Pivot_Mast": {
+      "x": 0.087,
+      "y": 1.25,
+      "z": 0
+    },
+    "Pivot_Rudder": {
+      "x": -0.512,
+      "y": -0.15,
+      "z": 0
+    },
+    "Pivot_Foil_Port": {
+      "x": 0.024,
+      "y": 0.65,
+      "z": -0.28
+    },
+    "Pivot_Foil_Stbd": {
+      "x": 0.024,
+      "y": 0.65,
+      "z": 0.28
+    }
+  }
+}
