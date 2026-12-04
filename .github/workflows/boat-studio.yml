@@ -1,0 +1,59 @@
+# Boat Studio in the cloud: runs scripts/boat-pipeline/add_boat.py --auto on GitHub's machines
+# (Blender as the pip "bpy" module, free Hugging Face image-to-3D), then commits the boat back to the branch.
+# Trigger: edit boat-request.txt (first line = boat name, rest of the line = extra add_boat flags) and push,
+# or Actions > Boat Studio > Run workflow once this file is on main.
+# Optional repo secret HF_TOKEN (Settings > Secrets and variables > Actions) for the larger Hugging Face quota.
+name: Boat Studio
+on:
+  push:
+    paths: [boat-request.txt]
+  workflow_dispatch:
+    inputs:
+      boat:
+        description: Boat name (e.g. Nacra 17)
+        required: true
+      args:
+        description: Extra add_boat flags (e.g. --no-ai, --loa 5.25 --beam 2.59)
+        required: false
+permissions:
+  contents: write
+concurrency: boat-studio-${{ github.ref }}
+jobs:
+  add-boat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install bpy gradio_client
+      - name: Generate
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          BLENDER_PATH: ${{ github.workspace }}/scripts/boat-pipeline/bpy_blender.sh
+          IN_BOAT: ${{ inputs.boat }}
+          IN_ARGS: ${{ inputs.args }}
+        run: |
+          if [ -n "$IN_BOAT" ]; then boat="$IN_BOAT"; args="$IN_ARGS"
+          else line=$(grep -v '^#' boat-request.txt | grep -m1 .); boat="${line%%--*}"; args="${line#"$boat"}"; fi
+          boat="$(echo "$boat" | xargs)"
+          echo "boat=[$boat] args=[$args]"
+          start=$(date +%s)
+          python scripts/boat-pipeline/add_boat.py "$boat" --auto $args 2>&1 | grep -v '^@@EVENT' | tee add-boat.log
+          echo "elapsed $(( $(date +%s) - start ))s" | tee -a add-boat.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: boat-studio-work
+          path: |
+            add-boat.log
+            scripts/boat-pipeline/work/
+      - name: Commit boat
+        run: |
+          git config user.name "boat-studio[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/models/boats
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -m "Boat Studio: $(tail -n 3 add-boat.log | grep -o 'registered [^:]*' || echo 'new boat')"
+          git push

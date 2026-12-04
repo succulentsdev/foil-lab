@@ -169,6 +169,51 @@
       "bytes": 25348,
       "tris": 15079,
       "updated": "2026-12-04T12:13:52Z"
+    },
+    "49er": {
+      "slug": "49er",
+      "name": "49er",
+      "classId": null,
+      "modelPath": "models/boats/49er/model.glb",
+      "blendPath": "models/boats/49er/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "49er",
+        "classId": null,
+        "type": "monohull",
+        "loa": 4.99,
+        "beam": 1.93,
+        "hullDepth": 0.47,
+        "mastHeight": 8.1,
+        "draft": 1.5,
+        "waterlineOffsetY": 0.14,
+        "hasFoils": false,
+        "foilType": "centerboard",
+        "rudderCount": 1,
+        "sailType": "soft_main",
+        "hasJib": true,
+        "slug": "49er"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.5988,
+          0.33,
+          0.0
+        ],
+        "Pivot_Rudder": [
+          -2.495,
+          0.16,
+          0.0
+        ],
+        "Pivot_Centerboard": [
+          0.3493,
+          0.0,
+          0.0
+        ]
+      },
+      "bytes": 76536,
+      "tris": 4160,
+      "updated": "2026-12-04T13:13:05Z"
     }
   }
 }
