@@ -22,7 +22,7 @@ import { resolveQuality, saveChoice } from './quality.js';
 import { createWaves } from './waves.js';
 import { KT, HULL } from './constants.js';
 import { LOOK } from './look.js';
-import { installFirewatch } from './firewatchAtmosphere.js';   // firewatch prototype
+import { installFirewatch, FW_ON } from './firewatchAtmosphere.js';   // firewatch prototype
 import { AREA, AREA_ID, IS_CDA } from './areas.js';   // ?lake= sailing area (CdA default)
 import { applyPreset, setWaterLook } from './palette.js';
 import { createPerfMeter, devFlags } from './devtools.js';
@@ -156,7 +156,9 @@ export function start(opts = {}) {
   // one wave model for the water you see and the water the boat sails through
   const waves = createWaves({ mode: 'calm' });
   const quality = Q.quality;   // what the modules take: 'high' | 'low'
-  const env = createEnvironment(renderer, scene, { waves, quality, ...(opts.envOptions || {}) });
+  // perf audit: phones with the Firewatch pass on get the lite water (?water=full keeps the full mobile water)
+  const waterLite = tier === 'mobile' && FW_ON && !/[?&]water=full\b/.test((win.location && win.location.search) || '');
+  const env = createEnvironment(renderer, scene, { waves, quality, waterLite, ...(opts.envOptions || {}) });
   const boat = createBoat();
   scene.add(boat.group);
   if (env.tintUnderwater) env.tintUnderwater(boat.group);
@@ -1410,7 +1412,7 @@ export function start(opts = {}) {
       // env.js re-evaluated from source with its imports pinned to the live modules (waterOptics fresh), only to read the new shader text
       const src = (await (await fetch('./env.js', { cache: 'reload' })).text()).replace(/from '\.\/([\w.]+)'/g, (_m, f) => `from '${O}/${f}${f === 'waterOptics.js' ? '?t=' + t : ''}'`);
       const mod = await import(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
-      const m = env.waterMat, fs = m.defines.WATER_LOW !== undefined ? mod.WATER_SHADERS.fsLow : mod.WATER_SHADERS.fs;
+      const m = env.waterMat, fs = m.defines.WATER_LITE !== undefined ? mod.WATER_SHADERS.fsLite : m.defines.WATER_LOW !== undefined ? mod.WATER_SHADERS.fsLow : mod.WATER_SHADERS.fs;
       if (m.fragmentShader !== fs || m.vertexShader !== mod.WATER_SHADERS.vs) { m.fragmentShader = fs; m.vertexShader = mod.WATER_SHADERS.vs; m.needsUpdate = true; }
       env.refreshLook(); applyLook(mode);
       return true;

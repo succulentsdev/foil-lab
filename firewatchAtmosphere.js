@@ -16,6 +16,7 @@ import { makeClouds } from './clouds.js';
 const GRADE_SUN = typeof location !== 'undefined' && /[?&]gradesun=1\b/.test(location.search);   // perf audit: grade sun halo (untuned) opt-in
 const SHAFTS_ON = typeof location !== 'undefined' && /[?&]shafts=1\b/.test(location.search);   // ShaftsPass off until restyled (?shafts=1 to test)
 const ON = typeof location === 'undefined' || !/[?&]fw=0\b/.test(location.search);
+export const FW_ON = ON;   // perf audit: app.js picks the Firewatch-lite water on phones only when the pass is on
 if (ON) installFogChunks();
 
 // ---- water toggle: 'firewatch' (palette-flattened water) or 'classic' (the DW Beer-Lambert body).
