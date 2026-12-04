@@ -214,6 +214,65 @@
       "bytes": 76536,
       "tris": 4160,
       "updated": "2026-12-04T13:13:05Z"
+    },
+    "hobie-16": {
+      "slug": "hobie-16",
+      "name": "Hobie 16",
+      "classId": null,
+      "modelPath": "models/boats/hobie-16/model.glb",
+      "blendPath": "models/boats/hobie-16/master.blend",
+      "meshSource": "parametric",
+      "reference": {
+        "url": "https://upload.wikimedia.org/wikipedia/commons/2/24/St-Vaast_Catamaran_Wikimedia_Commons.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled",
+        "title": "wikipedia lead image Hobie 16",
+        "source": "wikipedia",
+        "bg": "border-flood",
+        "input": "ref_input.png"
+      },
+      "lookup": {
+        "wikiTitle": "Hobie Cat",
+        "wikiUrl": "https://en.wikipedia.org/wiki/Hobie_Cat",
+        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/2/24/St-Vaast_Catamaran_Wikimedia_Commons.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
+      },
+      "spec": {
+        "name": "Hobie 16",
+        "classId": null,
+        "type": "catamaran",
+        "loa": 5.04,
+        "beam": 2.41,
+        "hullDepth": 0.44,
+        "mastHeight": 8.08,
+        "draft": 0.76,
+        "waterlineOffsetY": 0.13,
+        "hasFoils": false,
+        "foilType": "centerboard",
+        "rudderCount": 2,
+        "sailType": "soft_main",
+        "hasJib": true,
+        "hullBeam": 0.35,
+        "hullCenterOffset": 0.427,
+        "slug": "hobie-16"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.6048,
+          0.31,
+          0.0
+        ],
+        "Pivot_Rudder_Port": [
+          -2.52,
+          0.15,
+          -1.0291
+        ],
+        "Pivot_Rudder_Stbd": [
+          -2.52,
+          0.15,
+          1.0291
+        ]
+      },
+      "bytes": 151044,
+      "tris": 8286,
+      "updated": "2026-12-04T13:15:58Z"
     }
   }
 }
