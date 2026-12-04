@@ -13,7 +13,7 @@ const STORE = 'foillab.menu';
 const IMG = (n) => `assets/menu/${n}.jpg`;
 const GAMES = {
   lake: { name: 'Lake Sim', sub: "Coeur d'Alene and four more real lakes, in the Firewatch look.", img: 'lake-cda', where: 'Lake' },
-  fantasy: { name: 'Fantasy Voyages', sub: 'Ten impossible seas: glowing trenches, sky islands, a caldera.', img: 'fantasy-cover', where: 'Map' },
+  fantasy: { name: 'Fantasy Voyages', sub: 'Ten impossible seas, and one river through them all.', img: 'fantasy-cover', where: 'Map' },
 };
 const LAKE_SUB = { cda: 'Idaho, home water' };
 const MAP_SUB = {
@@ -27,8 +27,9 @@ const MAP_SUB = {
   'astral-coral-reverie': 'Clear swells over a glowing reef',
   'clockwork-lotus': 'Lotus, torii, a golden astrolabe',
   'chromatic-mirage': 'An opal slot canyon',
+  'dreaming-river': 'All ten worlds on one endless river',
 };
-const CAT = { fantasy: 'Fantasy', psychedelic: 'Mystical' };
+const CAT = { voyage: 'Voyage', fantasy: 'Fantasy', psychedelic: 'Mystical' };
 const GFX = {
   high: { name: 'Firewatch', sub: 'Full look: reflections, bloom, sharp shadows' },
   mobile: { name: 'Lite', sub: 'Same style, runs smoother on phones' },
@@ -95,11 +96,11 @@ function whereTiles(game, p, compact) {
   const tile = (kind, id, name, sub, img) => `<button type="button" class="fm-tile${compact ? ' is-compact' : ''}" data-${kind}="${id}" role="radio" aria-checked="${(kind === 'lake' ? p.lake : p.map) === id}">
       ${thumb(img, 'fm-tile-img')}<span class="fm-tile-text"><span class="fm-tile-name">${esc(name)}</span><span class="fm-tile-sub">${esc(sub)}</span></span></button>`;
   if (game === 'lake') return `<div class="fm-tiles" role="radiogroup" aria-label="Lake">${Object.keys(AREAS).map((id) => tile('lake', id, lakeName(id), lakeSub(id), `lake-${id}`)).join('')}</div>`;
-  if (compact) return `<div class="fm-tiles" role="radiogroup" aria-label="Map">${FANTASY_MAPS.map((m) => tile('map', m.id, mapName(m), MAP_SUB[m.id] || '', `map-${m.id}`)).join('')}</div>`;
+  if (compact) return `<div class="fm-tiles" role="radiogroup" aria-label="Map">${FANTASY_MAPS.map((m) => tile('map', m.id, mapName(m), MAP_SUB[m.id] || '', m.img || `map-${m.id}`)).join('')}</div>`;
   return Object.keys(CAT).map((c) => {
     const maps = FANTASY_MAPS.filter((m) => m.category === c);
     if (!maps.length) return '';
-    return `<h4 class="fm-subh">${CAT[c]}</h4><div class="fm-tiles" role="radiogroup" aria-label="${CAT[c]} maps">${maps.map((m) => tile('map', m.id, mapName(m), MAP_SUB[m.id] || '', `map-${m.id}`)).join('')}</div>`;
+    return `<h4 class="fm-subh">${CAT[c]}</h4><div class="fm-tiles" role="radiogroup" aria-label="${CAT[c]} maps">${maps.map((m) => tile('map', m.id, mapName(m), MAP_SUB[m.id] || '', m.img || `map-${m.id}`)).join('')}</div>`;
   }).join('');
 }
 function gfxOpts(sel) {

@@ -18,6 +18,8 @@ const TAIL = /* glsl */`
 // params / params2: per-feature numbers (see each block). SWAY leans with the shared wind (uWind).
 const FX_VS = /* glsl */`
 uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway; uniform vec3 uWind;
+// Dreaming River (voyage.js): the slot's river line (z = o.x + Σ a sin(k x + p)), half-width o.y (0: no parting), breath (m)
+uniform vec3 uRivA; uniform vec3 uRivK; uniform vec3 uRivP; uniform vec2 uRivO; uniform float uBreath;
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
 void main(){
   vec3 p = position; vec3 n = normal; float seed = 0.0; vec3 swayOff = vec3(0.0);
@@ -37,7 +39,15 @@ void main(){
 #endif
   w = modelMatrix * w; n = mat3(modelMatrix) * n; w.xyz += swayOff;
 #ifdef USE_INSTANCING
-  if (uWrapT > 0.0) { vec3 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; w.xz -= uWrapT * floor((o.xz - uWrapC) / uWrapT + 0.5); }
+  { vec3 o = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+    if (uWrapT > 0.0) { vec2 sh = uWrapT * floor((o.xz - uWrapC) / uWrapT + 0.5); w.xz -= sh; o.xz -= sh; }
+    if (uRivO.y > 0.0) {   // part the river: props whose root lands in the channel slide out to its banks (order kept)
+      float d = o.z - (uRivO.x + dot(uRivA, sin(uRivK * o.x + uRivP))), ad = abs(d);
+      w.z += sign(d) * (ad < 2.0 * uRivO.y ? uRivO.y - 0.5 * ad : 0.0);
+    } }
+#endif
+#ifndef FAR
+  if (uBreath > 0.0) w.xyz += normalize(n) * uBreath * sin(uTime * 0.85 + dot(w.xz, vec2(0.013, 0.017)) + w.y * 0.045);
 #endif
 #ifdef USE_INSTANCING_COLOR
   vIC = instanceColor;
@@ -53,14 +63,31 @@ uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uA
 uniform vec3 uColor; uniform vec3 uColor2; uniform vec3 uEmissive; uniform vec3 uEmissive2; uniform vec3 uRim;
 uniform vec4 uParams; uniform vec4 uParams2; uniform vec4 uDetail; uniform float uRimPow; uniform float uAlpha; uniform float uSpec;
 uniform vec2 uWrapC; uniform float uWrapT;
+uniform vec4 uSeam;   // Dreaming River: x, y = the slot's reach (world x), z = its weight (FAR backdrops), w = 1 on
 ${FOG_GLSL}
 ${NOISE_GLSL}
 varying vec3 vW; varying vec3 vN; varying vec3 vL; varying vec2 vUv; varying vec3 vIC; varying float vSeed;
+// the seam between two worlds: noisy edge (discard past it) and how near this pixel is to it (0..1) for a thin-film glow
+float seamEdge(){
+  if (uSeam.w < 0.5) return 0.0;
+#ifdef FAR
+  vec3 v = normalize(vW - cameraPosition);
+  float h = fbm2g(v.xz * 5.0 + vec2(v.y * 9.0, uTime * 0.02));
+  if (h > uSeam.z) discard;
+  return 1.0 - smoothstep(0.0, 0.05, uSeam.z - h);
+#else
+  float nz = (fbm2g(vW.zy * 0.018 + vec2(uTime * 0.025, 0.0)) - 0.5) * 120.0 + 10.0 * sin(vW.y * 0.08 + uTime * 0.7);
+  float s = min(vW.x - uSeam.x, uSeam.y - vW.x) + nz;
+  if (s < 0.0) discard;
+  return 1.0 - smoothstep(0.0, 9.0, s);
+#endif
+}
 // bump from a scalar height (metres) without tangents: screen-space derivatives (Mikkelsen)
 vec3 bumpN(vec3 N, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h), hy = dFdy(h);
   vec3 r1 = cross(dy, N), r2 = cross(N, dx); float det = dot(dx, r1); vec3 g = sign(det) * (hx * r1 + hy * r2);
   return normalize(abs(det) * N - g); }
 void main(){
+  float seam = seamEdge();
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vW); float ndv = clamp(dot(N, V), 0.0, 1.0);
   vec3 base = uColor * vIC; vec3 emi = uEmissive; float alpha = uAlpha; float spec = uSpec; float rough = uDetail.w;
@@ -250,6 +277,7 @@ void main(){
 #else
   col += emi;
 #endif
+  if (seam > 0.0) col += thinFilm(0.5 + 0.5 * sin(dot(vW, vec3(0.02, 0.05, 0.03)) + uTime * 0.6), ndv) * seam * seam * 2.2;   // iridescent seam
   float ff = fogFactor(vW, cameraPosition);
 #ifndef FAR
   if (uWrapT > 0.0) { vec2 e = abs(vW.xz - uWrapC); ff = max(ff, smoothstep(0.36 * uWrapT, 0.49 * uWrapT, max(e.x, e.y))); }   // hide the wrap seam
@@ -263,6 +291,9 @@ void main(){
   ${TAIL}
 }`;
 
+// Dreaming River uniforms when a map runs on its own: no seam, no parting, no breath (read-only, shared)
+const VOY_OFF = { uSeam: { value: new THREE.Vector4(0, 0, 1, 0) }, uRivA: { value: new THREE.Vector3() }, uRivK: { value: new THREE.Vector3() },
+  uRivP: { value: new THREE.Vector3() }, uRivO: { value: new THREE.Vector2() }, uBreath: { value: 0 } };
 export function fxMaterial(U, o = {}) {
   const c = (v, d) => new THREE.Color(v ?? d);
   const defines = {}; for (const f of o.features || []) defines[f] = ''; if (o.additive) defines.ADDITIVE = '';
@@ -273,6 +304,8 @@ export function fxMaterial(U, o = {}) {
       uTime: U.uTime, uSunDir: U.uSunDir, uSunCol: U.uSunCol, uAmbSky: U.uAmbSky, uAmbGround: U.uAmbGround,
       uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uWrapC: U.uWrapC, uWrapT: U.uWrapT,
       uWind: U.uWind || { value: new THREE.Vector3() },
+      uSeam: U.uSeam || VOY_OFF.uSeam, uRivA: U.uRivA || VOY_OFF.uRivA, uRivK: U.uRivK || VOY_OFF.uRivK, uRivP: U.uRivP || VOY_OFF.uRivP,
+      uRivO: U.uRivO || VOY_OFF.uRivO, uBreath: U.uBreath || VOY_OFF.uBreath,
       uColor: { value: c(o.color, 0x888888) }, uColor2: { value: c(o.color2, o.color ?? 0x888888) },
       uEmissive: { value: c(o.emissive, 0x000000) }, uEmissive2: { value: c(o.emissive2, o.emissive ?? 0x000000) },
       uRim: { value: c(o.rim, 0x000000) }, uRimPow: { value: o.rimPow ?? 3 },

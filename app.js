@@ -461,7 +461,7 @@ export function start(opts = {}) {
   // ---- fantasy maps: loaded on first use (Scene ▸ Lake picker, [ / ] keys, ?map=<id>), switched without a reload ----
   function loadFantasy() {
     return fantasyP || (fantasyP = import('./src/maps/fantasy/runtime.js')
-      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws })))
+      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws, toast: (m) => ui.toast(m) })))
       .catch((e) => { warn('fantasy maps unavailable', e); fantasyP = null; return null; }));
   }
   function setMapParam(id) {
@@ -477,7 +477,7 @@ export function start(opts = {}) {
         if (helm === 'auto' || pendingAuto) setHelm('manual', { quiet: true });
         cancelCourseManoeuvre();
         const sp = (h.map && h.map.spawn) || { x: 0, z: 0 };
-        sim.reset({ ...sim.ctl, u0: Math.max(sim.st.u || 0, 3), px: sp.x, pz: sp.z, tackSide: sim.st.tackSide });
+        sim.reset({ ...sim.ctl, ...(h.map.voyage ? { twa: 90 } : {}), u0: Math.max(sim.st.u || 0, 3), px: sp.x, pz: sp.z, tackSide: h.map.voyage ? 1 : sim.st.tackSide });   // the river: starboard, bow downstream (+x)
         rig.setPreset('follow', { instant: true }); ui.setCamera('follow');
         if (isFn(ui, 'setScene')) ui.setScene('lake', `fantasy:${id}`);
         setMapParam(id);
@@ -1140,6 +1140,13 @@ export function start(opts = {}) {
       if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
       gybeNow();
     });
+    // V: Dreaming River drift on / off
+    doc.addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'v' && e.key !== 'V') || !fantasyOn() || !fantasy.voyage) return;
+      const tg = e.target && e.target.tagName;
+      if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      fantasy.setDrift(!fantasy.voyage.drift);
+    });
     // [ / ]: previous / next fantasy map; \: back to the lake
     doc.addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key !== '[' && e.key !== ']' && e.key !== '\\')) return;
@@ -1202,6 +1209,7 @@ export function start(opts = {}) {
     manualStep(dt);   // pass 5: WASD + auto-trim
     if (LAB) { const st = sim.st; st.px = LAB.x; st.pz = LAB.z; st.u = 0; st.w = 0; }   // shortcut: a mooring that just holds x/z, waves still heave/pitch/roll it
     // course.update is a no-op in Manual unless a one-off gybe ('G') is in progress
+    if (fantasyOn() && !demoActive && isFn(fantasy, 'steer')) fantasy.steer(sim);   // Dreaming River Drift mode: the river has the helm
     const fwind = fantasyOn() ? fantasy.windBegin(sim, dt) : null;   // fantasy maps: the map's wind field → this step's TWS / TWA
     const o = sim.advance(dt, demoActive ? demo.tick : course && !courseBroken && isFn(course, 'update') ? courseStep : null);
     if (fwind) fwind();
@@ -1535,7 +1543,7 @@ export function start(opts = {}) {
     get course() { return course; }, get helm() { return helm; }, get mode() { return mode; },
     get demoActive() { return demoActive; },
     get perf() { return perf; }, debug: dbg, jumpView, releaseView, get view() { return VIEW.key; },
-    get post() { return post; }, get shadowRig() { return shadowRig; }, get buoys() { return buoys; },
+    get post() { return post; }, get shadowRig() { return shadowRig; }, get buoys() { return buoys; }, get fantasy() { return fantasy; },
     quality: Q.choice, tier, assetsReady, get assets() { return assets; },
   };
   if (browserRun) win.__FOILLAB_APP = handle;

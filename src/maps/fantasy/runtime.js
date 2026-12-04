@@ -9,6 +9,8 @@ import * as THREE from 'three';
 import { fantasyEntry, FANTASY_IDS } from './index.js';
 import { createSharedUniforms, applyAtmosphere, createKit, wrapD, clamp } from './core.js';
 import { fxMaterial, skyMaterial, waterMaterial, applyWater, polarGrid, particleMaterial, trailMaterial } from './materials.js';
+import * as V from './voyage.js';
+import { mixAtmosphere, mixObj } from './blend.js';
 
 const KT = 0.514444;
 const BASE_DIR = -Math.PI / 2;            // the slider's wind blows toward world −z
@@ -83,13 +85,15 @@ export function createFantasyHost(o) {
   const wind = { mult: 1, dir: BASE_DIR, turb: 0, up: 0, drag: 0, gust: 0, init: false, effTws: 0, effTwa: 0 };
   const listeners = new Set();
   const lastBoat = new THREE.Vector3(), boatVel = new THREE.Vector3();
+  let voy = null;                            // the Dreaming River (voyage.js): its map slots and blend state, when it is up
+  let tripPass = null, tripP = null, veil = null;
 
   const T = () => (def && def.tile) || 2400;
   const tileXZ = (x, z) => [wrapD(x, T()), wrapD(z, T())];
 
   function field(x, z) {
     if (!def || typeof def.windField !== 'function') return { speed: 1, direction: BASE_DIR, turbulence: 0, updraft: 0, drag: 0 };
-    const [a, b] = tileXZ(x, z);
+    const [a, b] = voy ? [x, z] : tileXZ(x, z);   // the voyage's field takes world x, z (each slot wraps its own)
     const f = def.windField(a, b, time) || {};
     return { speed: Number.isFinite(f.speed) ? Math.max(0, f.speed) : 1, direction: Number.isFinite(f.direction) ? f.direction : BASE_DIR,
       turbulence: clamp(f.turbulence || 0, 0, 1), updraft: f.updraft || 0, drag: clamp(f.drag || 0, 0, 1) };
@@ -101,6 +105,7 @@ export function createFantasyHost(o) {
     if (!e) { clear(); return false; }
     if (entry && entry.id === id && def) return true;
     const ticket = ++loading;
+    if (e.voyage) return startVoyage(e, ticket);
     const mod = await e.load();
     if (ticket !== loading) return false;    // a newer pick won
     const d = mod && (mod.default || mod.map);
@@ -129,6 +134,7 @@ export function createFantasyHost(o) {
   }
 
   function teardownMap() {
+    if (voy) { for (const k of [...voy.slots.keys()]) freeSlot(k); voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
     if (built && typeof built.dispose === 'function') try { built.dispose(); } catch (e) { console.warn('[fantasy] map dispose', e); }
     built = null;
     if (tile) { root.remove(tile); tile = null; }
@@ -195,15 +201,16 @@ export function createFantasyHost(o) {
     water.position.set(0, 0, 0);
     if (waves && typeof waves.fillUniforms === 'function') waves.fillUniforms(waterMat.uniforms.uWaveA.value, waterMat.uniforms.uWaveB.value);
     const Tt = T();
-    for (const ch of tile.children) {
+    if (voy) voyFrame(S, camera, dt, ctx);
+    else for (const ch of tile.children) {
       if (ch.userData.noWrap) continue;
       const h = ch.userData.home || (ch.userData.home = ch.position.clone());
       ch.position.x = h.x - Tt * Math.round((h.x - bx) / Tt);
       ch.position.z = h.z - Tt * Math.round((h.z - bz) / Tt);
     }
-    { const W = def.waterUniforms || {};   // keep a ring-ripple centre on the copy of the tile nearest the boat
+    if (!voy) { const W = def.waterUniforms || {};   // keep a ring-ripple centre on the copy of the tile nearest the boat
       if (W.ring) { const cx = W.ring.x ?? 0, cz = W.ring.z ?? 0; waterMat.uniforms.uRing.value.x = cx + Tt * Math.round((bx - cx) / Tt); waterMat.uniforms.uRing.value.y = cz + Tt * Math.round((bz - cz) / Tt); } }
-    if (built.update) built.update(dt, time, S.position);
+    if (built && built.update) built.update(dt, time, S.position);
     updateTrail(S, dt);
     updateParticles(S, camera, dt);
 
@@ -245,7 +252,8 @@ export function createFantasyHost(o) {
         p.enabled = false;
       }
     }
-    if (hud) {
+    if (hud && voy) hud.textContent = voyHud();
+    else if (hud) {
       const s = wind;
       hud.textContent = `${def.name} · wind ×${s.mult.toFixed(2)} · shift ${s.shiftDeg >= 0 ? '+' : ''}${(s.shiftDeg || 0).toFixed(0)}°${s.turb > 0.25 ? ' · gusty' : ''}${s.up > 0.5 ? ' · updraft' : ''}${s.drag > 0.2 ? ' · slush' : ''}`;
     }
@@ -385,8 +393,219 @@ export function createFantasyHost(o) {
 
   function distanceToShore(x, z) {
     if (!def || typeof def.distanceToShore !== 'function') return Infinity;
-    const [a, b] = tileXZ(x, z), d = def.distanceToShore(a, b);
+    const [a, b] = voy ? [x, z] : tileXZ(x, z), d = def.distanceToShore(a, b);
     return Number.isFinite(d) ? d : Infinity;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------
+  // The Dreaming River (voyage.js): up to three maps alive at once (usually two), each in a slot = one reach of the river.
+  // A slot's tile is shifted by zOff(k) in z and wraps round the boat like a lone map; its props are clipped to its
+  // reach by a glowing seam (fx shaders, uSeam), parted out of the river channel (uRiv*), and its far backdrop fades by
+  // weight. Sky, light, fog, water, particles and trail blend between the two reaches either side of a crossing.
+  const VOY_NAME = 'The Dreaming River';
+  const _lb = new THREE.Vector3(), _box = new THREE.Box3(), _sph = new THREE.Sphere();
+  const mapName = (id) => { const e = fantasyEntry(id); return e ? e.name.replace(/^The /, '') : id; };
+
+  function loadDef(id) {
+    if (!voy) return Promise.resolve(null);
+    if (voy.defs.has(id)) return Promise.resolve(voy.defs.get(id));
+    if (voy.loads.has(id)) return voy.loads.get(id);
+    const e = fantasyEntry(id);
+    const p = (e ? e.load() : Promise.reject(new Error(`no map ${id}`))).then((mod) => {
+      const d = mod && (mod.default || mod.map);
+      if (!d || typeof d.buildScene !== 'function') throw new Error(`fantasy map ${id}: no MapDefinition`);
+      if (voy) voy.defs.set(id, d);
+      return d;
+    });
+    voy.loads.set(id, p);
+    p.catch((err) => { console.warn('[voyage] load', id, err); if (voy) voy.loads.delete(id); });
+    return p;
+  }
+
+  async function startVoyage(e, ticket) {
+    teardownMap();
+    voy = { slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, driftTwa: null };
+    const sp = V.startPose();
+    await Promise.all(V.wantedReaches(sp.x).map((k) => loadDef(V.idOf(k))));
+    if (ticket !== loading || !voy) return false;
+    entry = e; time = 0;
+    def = {
+      id: V.VOYAGE_ID, name: VOY_NAME, voyage: true, tile: 0, spawn: sp,
+      tagline: 'Float one endless river through every world: the next one sweeps toward you on a seam of light.',
+      atmosphere: {}, waterUniforms: {}, particles: {}, trail: {},
+      windField: voyField, distanceToShore: voyShore,
+    };
+    for (const k of V.wantedReaches(sp.x)) buildSlot(k);
+    blendTo(V.crossing(sp.x), true);
+    if (!root.visible) enterWorld();
+    for (const ob of [water, trail, points]) ob.layers.enable(FAR_LAYER);
+    wind.init = false;
+    if (hud) hud.hidden = false;
+    for (const f of listeners) try { f(e.id); } catch (err) { console.warn('[fantasy] listener', err); }
+    return true;
+  }
+
+  // a slot's map coordinates: x wraps on its tile, z also loses the reach's offset
+  const slotXZ = (s, x, z) => [wrapD(x, s.T), wrapD(z - s.zo, s.T)];
+
+  function buildSlot(k) {
+    if (!voy || voy.slots.has(k)) return;
+    const id = V.idOf(k), d = voy.defs.get(id);
+    if (!d) { loadDef(id).then(() => { if (voy && !voy.queue.includes(k)) voy.queue.push(k); }); return; }
+    const T = d.tile || 2400, zo = V.zOff(k), ch = V.channelOf(id);
+    const SU = Object.assign({}, U, {
+      uWrapT: { value: T },
+      uSeam: { value: new THREE.Vector4(k * V.REACH, (k + 1) * V.REACH, 1, 1) },
+      uRivA: { value: new THREE.Vector3(...ch.a) }, uRivK: { value: new THREE.Vector3(...ch.k) }, uRivP: { value: new THREE.Vector3(...ch.p) },
+      uRivO: { value: new THREE.Vector2(zo, ch.width) },
+    });
+    const sk = createKit({ U: SU, T, quality, fxMaterial });
+    const g = new THREE.Group(); g.name = `fantasy.voyage.${k}.${id}`; g.position.z = zo; root.add(g);
+    let b = {};
+    try { b = d.buildScene(g, sk) || {}; } catch (err) { console.warn('[voyage] build', id, err); }
+    g.traverse((ob) => { ob.layers.enable(FAR_LAYER); if (ob.isMesh || ob.isPoints) { ob.castShadow = false; ob.receiveShadow = false; } });
+    for (const c of g.children) {   // props small enough to slide out of the channel on the CPU (the big merged ones stay put)
+      if (c.userData.noWrap) continue;
+      _box.setFromObject(c); c.userData.partR = _box.isEmpty() ? Infinity : _box.getBoundingSphere(_sph).radius;
+    }
+    voy.slots.set(k, { k, id, def: d, T, zo, ch, SU, kit: sk, tile: g, built: b });
+  }
+
+  function freeSlot(k) {
+    const s = voy && voy.slots.get(k); if (!s) return;
+    if (s.built && typeof s.built.dispose === 'function') try { s.built.dispose(); } catch (err) { console.warn('[voyage] dispose', err); }
+    root.remove(s.tile); s.kit.dispose(); voy.slots.delete(k);
+  }
+
+  // the field at a world point: the two reaches of the crossing, blended (direction on the circle)
+  function slotField(k, x, z, t) {
+    const s = voy && voy.slots.get(k), d = s ? s.def : voy && voy.defs.get(V.idOf(k));
+    if (!d || typeof d.windField !== 'function') return { speed: 1, direction: BASE_DIR, turbulence: 0, updraft: 0, drag: 0 };
+    const T = d.tile || 2400, [a, b] = [wrapD(x, T), wrapD(z - V.zOff(k), T)];
+    return d.windField(a, b, t) || {};
+  }
+  function voyField(x, z, t) {
+    const c = V.crossing(x), fa = slotField(c.a, x, z, t);
+    if (c.a === c.b || c.t <= 0) return fa;
+    const fb = slotField(c.b, x, z, t), m = (p, q, d) => (p ?? d) + ((q ?? d) - (p ?? d)) * c.t;
+    const da = fa.direction ?? BASE_DIR, db = fb.direction ?? BASE_DIR;
+    return { speed: m(fa.speed, fb.speed, 1), direction: da + wrapA(db - da) * c.t, turbulence: m(fa.turbulence, fb.turbulence, 0),
+      updraft: m(fa.updraft, fb.updraft, 0), drag: m(fa.drag, fb.drag, 0) };
+  }
+  function voyShore(x, z) {
+    const s = voy && voy.slots.get(V.reachOf(x));
+    if (!s || typeof s.def.distanceToShore !== 'function') return Infinity;
+    const [a, b] = slotXZ(s, x, z); return s.def.distanceToShore(a, b);
+  }
+
+  // sky / light / fog / water / particles / trail for the boat's place in the crossing
+  function blendTo(c, force = false) {
+    const da = voy.defs.get(V.idOf(c.a)) || voy.defs.get(V.idOf(c.b)), db = voy.defs.get(V.idOf(c.b)) || da;
+    if (!da) return;
+    const key = `${c.a}:${c.b}`;
+    if (!force && key === voy.pairKey && Math.abs(c.t - voy.lastT) < 0.002) return;
+    voy.pairKey = key; voy.lastT = c.t;
+    const t = da === db ? 0 : c.t, trip = 0.12 + 0.88 * c.trip;
+    def.atmosphere = t > 0 ? mixAtmosphere(da.atmosphere || {}, db.atmosphere || {}, t) : (da.atmosphere || {});
+    const W = t > 0 ? mixObj(da.waterUniforms || {}, db.waterUniforms || {}, t) : { ...(da.waterUniforms || {}) };
+    W.iridescence = (W.iridescence || 0) + 0.1 * c.trip * c.trip;   // the water shimmers on the seam (kept faint: it carries far)
+    def.waterUniforms = W;
+    applyAtmosphere(U, def.atmosphere); applyWater(waterMat, W);
+    const A = def.atmosphere;
+    fog.color.set((A.fog && A.fog.color) ?? (A.sky && A.sky.horizon) ?? 0x888888); fog.density = (A.fog && A.fog.density) ?? 0.0006;
+    if (waves && typeof waves.setAmpScale === 'function') waves.setAmpScale(W.waveHeight ?? 1);
+    // particles and trail change over half-way across (dimmed round the swap)
+    const dom = t < 0.5 ? da : db, domId = t < 0.5 ? V.idOf(c.a) : V.idOf(c.b);
+    if (domId !== voy.domId) {
+      voy.domId = domId; def.particles = dom.particles || {}; def.trail = dom.trail || {};
+      trailMat.dispose(); trailMat = trailMaterial(U, def.trail); trail.material = trailMat;
+      ptMat.dispose(); ptMat = particleMaterial(U, def.particles); points.material = ptMat;
+      ptCount = Math.min(PT_MAX, Math.round((def.particles.count || 900) * (quality === 'low' ? 0.5 : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
+      voy.ptBright = def.particles.brightness ?? 1;
+    }
+    ptMat.uniforms.uBright.value = (voy.ptBright ?? 1) * (1 - 0.55 * c.trip);
+    voy.trip = trip;
+    U.uBreath.value = (quality === 'low' ? 0.1 : 0.14) + (quality === 'low' ? 0.3 : 0.5) * c.trip;   // m: the world breathes, swelling on the seam
+  }
+
+  function voyFrame(S, camera, dt, ctx) {
+    const bx = S.position.x, bz = S.position.z, c = V.crossing(bx);
+    voy.c = c;
+    // slots: build at most one a frame (a build is synchronous), free what is out of range
+    const want = V.wantedReaches(bx);
+    for (const k of want) if (!voy.slots.has(k) && !voy.queue.includes(k)) voy.queue.push(k);
+    voy.queue = voy.queue.filter((k) => want.includes(k) && !voy.slots.has(k));
+    const nextK = voy.queue.find((k) => voy.defs.has(V.idOf(k)));
+    if (nextK !== undefined) buildSlot(nextK); else for (const k of voy.queue) loadDef(V.idOf(k));
+    for (const k of [...voy.slots.keys()]) if (!want.includes(k)) freeSlot(k);
+    for (const k of [c.b + 1]) loadDef(V.idOf(k));   // fetch the module after next early (cheap; nothing is built)
+    blendTo(c);
+    for (const s of voy.slots.values()) {
+      const T = s.T, lz = bz - s.zo, W = s.ch.width;
+      for (const ch of s.tile.children) {
+        if (ch.userData.noWrap) continue;
+        const h = ch.userData.home || (ch.userData.home = ch.position.clone());
+        const x = h.x - T * Math.round((h.x - bx) / T); let z = h.z - T * Math.round((h.z - lz) / T);
+        if (W > 0 && ch.userData.partR < 220) { const d0 = z - V.chanZ(s.ch, x), ad = Math.abs(d0); if (ad < 2 * W) z += Math.sign(d0) * (W - 0.5 * ad); }
+        ch.position.x = x; ch.position.z = z;
+      }
+      // far backdrops fade by the slot's share of the crossing; near props are clipped to the reach by the seam
+      const w = c.a === c.b ? (s.k === c.k ? 1 : 0) : s.k === c.a ? 1 - c.t : s.k === c.b ? c.t : 0;
+      s.SU.uSeam.value.z = w * 1.1 - 0.05;
+      _lb.set(bx, S.position.y, lz);
+      if (s.built && s.built.update) try { s.built.update(dt, time, _lb); } catch (err) { console.warn('[voyage] update', s.id, err); s.built.update = null; }
+    }
+    const dom = voy.slots.get(c.t < 0.5 ? c.a : c.b);   // ring ripples: the dominant reach's ring, on its tile copy nearest the boat
+    const Wd = def.waterUniforms;
+    if (dom && Wd.ring) { const Tt = dom.T, cx = Wd.ring.x ?? 0, cz = (Wd.ring.z ?? 0) + dom.zo; waterMat.uniforms.uRing.value.x = cx + Tt * Math.round((bx - cx) / Tt); waterMat.uniforms.uRing.value.y = cz + Tt * Math.round((bz - cz) / Tt); }
+    tripFrame(ctx);
+  }
+
+  // the trip pass (desktop composer) or a soft colour veil (mobile / no composer): strength = voy.trip
+  function tripFrame(ctx) {
+    const post = ctx && ctx.post, comp = post && post.composer;
+    if (quality !== 'low' && comp && comp.passes && !tripPass && !tripP) {
+      tripP = import('./trip.js').then((m) => {
+        if (!comp.passes.length) return;
+        tripPass = new m.TripPass();
+        comp.insertPass(tripPass, Math.max(0, comp.passes.length - 1));   // before the output pass
+        const sz = renderer.getDrawingBufferSize ? renderer.getDrawingBufferSize(new THREE.Vector2()) : null;
+        if (sz) tripPass.setSize(sz.x, sz.y);
+      }).catch((err) => console.warn('[voyage] trip pass', err));
+    }
+    if (tripPass) { tripPass.enabled = true; tripPass.uniforms.uTrip.value = voy.trip; tripPass.uniforms.uTime.value = time; return; }
+    if (!doc || !doc.body || typeof doc.createElement !== 'function') return;
+    if (!veil) {
+      veil = doc.createElement('div'); veil.id = 'fl-voyage-veil';
+      veil.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:5;mix-blend-mode:screen;opacity:0;transition:opacity .25s linear';
+      doc.body.appendChild(veil);
+    }
+    const h = (time * 18) % 360;
+    veil.style.background = `radial-gradient(ellipse at 50% 55%, transparent 52%, hsla(${h.toFixed(0)},90%,62%,.55) 100%)`;
+    veil.style.opacity = (Math.max(0, voy.trip - 0.12) * 0.7).toFixed(3);
+  }
+
+  function voyHud() {
+    const c = voy.c || V.crossing(0), here = V.idOf(c.t < 0.5 ? c.a : c.b);
+    const head = c.a !== c.b ? `${mapName(V.idOf(c.a))} → ${mapName(V.idOf(c.b))}` : mapName(here);
+    return `${V.actOf(c.t < 0.5 ? c.a : c.b).replace(/^\S+ · /, '')} · ${head} · ${voy.drift ? 'drift' : 'sail'} (V)`;
+  }
+
+  // Drift mode: hold the bow down the river (starboard tack, TWA from voyage.js). Call before windBegin. A helm change
+  // from the sailor (the TWA moved since the last drift step) hands the helm back.
+  function steer(sim) {
+    if (!voy || !voy.drift || !sim || !sim.st) return;
+    const st = sim.st, ctl = sim.ctl;
+    if (voy.driftTwa != null && Math.abs(ctl.twa - voy.driftTwa) > 0.75) { setDrift(false); return; }
+    if (st.tackSide < 0 && typeof sim.setTackSide === 'function') sim.setTackSide(1);
+    const twa = V.driftTwa(st.px, st.pz);
+    sim.setControls({ twa }); voy.driftTwa = ctl.twa;
+  }
+  function setDrift(on) {
+    if (!voy) return false;
+    voy.drift = !!on; voy.driftTwa = null;
+    if (typeof o.toast === 'function') o.toast(on ? 'Drift: the river has the helm.' : 'Sailing: you have the helm (V to drift again).');
+    return voy.drift;
   }
 
   function cycle(step = 1) {
@@ -401,10 +620,13 @@ export function createFantasyHost(o) {
     for (const x of [skyGeo, skyMat, waterGeo, waterMat, trailGeo, trailMat, ptGeo, ptMat]) x.dispose();
     if (reflRT) reflRT.dispose();
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
+    if (veil && veil.parentNode) veil.parentNode.removeChild(veil);
+    if (tripPass && saved.post && saved.post.composer) { saved.post.composer.removePass(tripPass); tripPass.dispose(); }
   }
 
   return {
     setMap, clear, cycle, update, prepass, windBegin, distanceToShore, field, dispose,
+    steer, setDrift, get voyage() { return voy ? { reach: voy.c ? voy.c.k : 0, crossing: voy.c || null, trip: voy.trip, drift: voy.drift, slots: [...voy.slots.keys()] } : null; },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     get active() { return !!(root.visible && def); }, get id() { return entry ? entry.id : null; }, get map() { return def; },
     get wind() { return wind; }, get counts() { return kit ? kit.counts : null; }, get sunDir() { return U.uSunDir.value; },
