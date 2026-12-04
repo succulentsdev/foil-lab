@@ -6,3 +6,7 @@ node_modules/
 .env
 .env.*
 !.env.example
+
+# Boat pipeline scratch output
+scripts/boat-pipeline/work/
+__pycache__/

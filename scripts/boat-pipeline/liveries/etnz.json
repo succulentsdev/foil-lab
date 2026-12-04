@@ -1,0 +1,28 @@
+{
+  "_about": "Team livery for livery.py. Copy this file to add a team: change the colours, text and stripes, then run  python3 scripts/boat-pipeline/livery.py --team <file name>. Stripes are polygons in (u, t): u 0 = transom .. 1 = bow, t 0 = bottom of the flank (waterline band) .. 1 = deck edge. Both sides are drawn mirrored. Roughness 0 = mirror gloss, 1 = matte.",
+  "name": "ETNZ-style (generic)",
+  "colors": {
+    "topside": "#0c0e10",
+    "bottom": "#454b52",
+    "boot": "#f2f2ef",
+    "red": "#d21f2b",
+    "white": "#f4f4f1",
+    "text": "#cfd3d8",
+    "deck": "#1b1d20",
+    "deckEdge": "#0c0e10",
+    "pinstripe": "#d21f2b"
+  },
+  "roughness": { "topside": 0.14, "bottom": 0.38, "boot": 0.25, "red": 0.2, "white": 0.2, "text": 0.28, "deck": 0.78, "deckEdge": 0.16, "pinstripe": 0.3 },
+  "text": [
+    { "string": "NEW ZEALAND", "u": 0.46, "t": 0.84, "height": 0.16, "color": "text", "font": "Inter-ExtraBoldItalic" },
+    { "string": "NZL", "u": 0.79, "t": 0.36, "height": 0.3, "color": "white", "font": "Inter-BlackItalic" }
+  ],
+  "stripes": [
+    { "color": "white", "points": [[0.995, 0.99], [0.44, 0.68], [0.405, 0.6], [0.995, 0.93]] },
+    { "color": "red", "points": [[0.995, 0.88], [0.4, 0.56], [0.34, 0.4], [0.995, 0.7]] },
+    { "color": "red", "points": [[0.25, 1.0], [0.19, 1.0], [0.09, 0.0], [0.15, 0.0]] },
+    { "color": "white", "points": [[0.17, 1.0], [0.145, 1.0], [0.045, 0.0], [0.07, 0.0]] }
+  ],
+  "deck": { "carbonWeave": true, "edgeBand": 0.05, "pinstripe": 0.006 },
+  "boot": 0.012
+}

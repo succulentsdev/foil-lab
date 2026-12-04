@@ -122,6 +122,23 @@ function sailor(M, scale = 1) {
   return g;
 }
 
+// Drawn glb foils (boatAssetLoader puts FoilArm_* / Daggerboard_* / Rudder_* on group.userData.glbFoils): they take the
+// class's own cant / board lift and the helm, and the class's procedural foils are hidden. Visual only.
+function glbFoils(group, ap) {
+  const g = group.userData.glbFoils;
+  if (!g) return null;
+  if (!g.ready) {
+    for (const o of [...ap.main, ...ap.rudders]) o.visible = false;
+    for (const o of g.main) {
+      o.userData.rest = o.position.clone();
+      o.userData.slide = V(0, 1, 0).applyQuaternion(o.quaternion);   // board: up its (canted) case
+      const w = o.children.find((c) => /^FoilWing_/.test(c.name));   // arm: lowered angle from pivot to wing junction
+      if (w) o.userData.raise = 20 * PI / 180 - Math.atan2(w.position.y, Math.abs(w.position.z));
+    }
+    g.ready = true;
+  }
+  return g;
+}
 function appendages(p, M, root, opts = {}) {
   // returns { main: [stbdGroup, portGroup], rudders: [] } built from the class foil polylines
   const F = p.foil, sides = F.centre ? [1] : [1, -1], main = [];
@@ -203,7 +220,7 @@ function buildAc75(M) {
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(14, 0.18, H.beamOverall * 0.92), M.hullRed); stripe.position.set(-1.5, H.depth - 0.25, 0); stripe.name = 'stripe_ac75'; group.add(stripe);
   const deckY = H.depth + 0.04;
   for (const s of [1, -1]) for (const x of [4.5, 1.5, -1.8, -5.2]) {   // crew cockpit pods
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.8), M.nonSlip); pod.position.set(x, deckY, s * 1.55); group.add(pod);
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.8), M.nonSlip); pod.position.set(x, deckY, s * 1.55); pod.name = 'pad_ac75'; group.add(pod);
   }
   const R = p.rig, mastX = R.mastX;
   group.add(rod(V(mastX, deckY, 0), V(mastX, R.mastTopY, 0), 0.32, M.carbon, 0.14));
@@ -211,14 +228,14 @@ function buildAc75(M) {
   const mainA = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6, 7.6, 1.4, 1.2, 0.075), M.sailGrey);
   const mainB = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6, 7.4, 1.3, 1.1, 0.075), M.sailDark); mainB.position.z = -0.18;   // twin skin
   rig.add(mainA, mainB);
-  const jTack = V(9.6, deckY + 0.1, 0), jHead = V(mastX + 0.2, 22.5, 0), jClew = V(2.6, deckY + 0.3, 0);
+  const jTack = V(12.2, 1.22, 0), jHead = V(mastX + 0.2, 22.5, 0), jClew = V(2.6, deckY + 0.3, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
   const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.1), M.sailGrey); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.02, M.carbon));
   const ap = appendages(p, M, group, { pivot: true });
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [4.5, 1.5, -1.8, -5.2]) for (const z of [1.45, -1.45]) { const s = sailor(M); s.position.set(x, deckY - 0.35, z); crew.add(s); }
+  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.31, -1.31]) { const s = sailor(M); s.position.set(x, 1.21, z); crew.add(s); }   // on the drawn hull's trench floors
   // cant: raise the windward arm by rotating it about its pivot so the tip comes up and out (≈20° above horizontal)
   const line = p.foil.main[0], tip = line[line.length - 1], piv = line[0];
   const aDown = Math.atan2(tip[1] - piv[1], tip[0] - piv[0]), raise = (20 * PI / 180) - aDown;
@@ -230,6 +247,11 @@ function buildAc75(M) {
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.8) : 1; st.init = true;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
     for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].rotation.x = -(i === 0 ? 1 : -1) * raise * st.up[i]; }
+    const gf = glbFoils(group, ap);
+    if (gf) {
+      gf.main.forEach((o, i) => { o.rotation.x = -(i === 0 ? 1 : -1) * (o.userData.raise || raise) * st.up[i]; });
+      for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
+    }
   }
   return { group, update, ap };
 }
@@ -240,10 +262,10 @@ function buildAc50(M) {
   const hg = hullGeo({ L: H.length, B: 0.95, D: H.depth, rockerBow: 0.45, rockerStern: 0.1, transom: 0.55, sheerBow: 0.15, sheerStern: -0.1, bowP: 1.3, flat: 0.4 });
   for (const s of [1, -1]) { const h = new THREE.Mesh(hg, M.hullW); h.position.z = s * H.centreZ; h.name = 'hull_ac50'; group.add(h); }
   const beamY = H.depth + 0.1;
-  for (const x of [2.6, -4.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, H.centreZ * 2), M.carbon); b.position.set(x, beamY, 0); group.add(b); }
+  for (const x of [2.6, -4.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, H.centreZ * 2), M.carbon); b.position.set(x, beamY, 0); b.name = 'beam_ac50'; group.add(b); }
   const pod = new THREE.Mesh(hullGeo({ L: 5.5, B: 0.9, D: 0.6, rockerBow: 0.3, rockerStern: 0.05, transom: 0.4, bowP: 1.5, flat: 0.3 }), M.carbon);
-  pod.position.set(3.4, beamY - 0.25, 0); group.add(pod);
-  const net = new THREE.Mesh(new THREE.PlaneGeometry(6.6, H.centreZ * 2 - 1), M.net); net.rotation.x = -HALF_PI; net.position.set(-0.8, beamY + 0.12, 0); group.add(net);
+  pod.position.set(3.4, beamY - 0.25, 0); pod.name = 'pod_ac50'; group.add(pod);
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(6.6, H.centreZ * 2 - 1), M.net); net.rotation.x = -HALF_PI; net.position.set(-0.8, beamY + 0.12, 0); net.name = 'net_ac50'; group.add(net);
   const R = p.rig, mastX = R.mastX;
   const wing = new THREE.Group(); wing.position.set(mastX + 0.8, 0, 0); group.add(wing);   // rotates about the main element's pivot
   const front = new THREE.Mesh(wingGeo(beamY + 0.4, R.mastTopY, 3.2, 1.1, 0.16), M.wing); wing.add(front);
@@ -255,9 +277,10 @@ function buildAc50(M) {
   const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M.sailW); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.015, M.carbon));
-  const ap = appendages(p, M, group);
+  const ap = appendages(p, M, group), hz = 3.835;   // hz: drawn hull centres
+  for (const r of ap.rudders) r.position.z = Math.sign(r.position.z) * hz;
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [1.6, -0.4, -2.2, -3.6, -5.0]) { const s = sailor(M); s.position.set(x, H.depth - 0.35, H.centreZ); crew.add(s); }
+  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, 0.79, hz); crew.add(s); }   // on the trench floor
   const st = { up: [1, 0], side: 1, init: false };
   function update(S) {
     const a = S.sail.mainAngle, sg = Math.sign(a) || 1;
@@ -267,6 +290,11 @@ function buildAc50(M) {
     st.side += (side - st.side) * (st.init ? 1 - Math.exp(-dt / 0.5) : 1); crew.scale.z = st.side;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
     for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].position.y = 2.4 * st.up[i]; }   // board pulled up its case
+    const gf = glbFoils(group, ap);
+    if (gf) {
+      gf.main.forEach((o, i) => { o.position.copy(o.userData.rest).addScaledVector(o.userData.slide, 2.4 * st.up[i]); });
+      for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
+    }
   }
   return { group, update, ap };
 }
