@@ -114,7 +114,7 @@ body.fm-on-title #veil{display:none}
 .fm-boat.is-compact .fm-boat-sub{display:none}
 .fm-boat.is-compact .fm-boat-name{font-size:13px}
 .fm-boat.is-compact[aria-checked="true"]::after,.fm-tile.is-compact[aria-checked="true"]::after{top:6px;right:6px;width:18px;height:18px;background-size:11px}
-.fm-sheet .fm-boats,.fm-sheet .fm-tiles{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:2px 20px 8px;scrollbar-width:none}
+.fm-sheet .fm-boats,.fm-sheet .fm-tiles{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -20px;padding:2px 20px 8px;scroll-padding:0 20px;scrollbar-width:none}
 .fm-sheet .fm-tiles::-webkit-scrollbar{display:none}
 .fm-tile.is-compact{flex:none;width:150px;overflow:hidden;scroll-snap-align:start;padding:6px 6px 9px;border-radius:14px}
 .fm-tile.is-compact .fm-tile-img{aspect-ratio:16/10;margin-bottom:6px}
@@ -134,7 +134,7 @@ body.fm-on-title #veil{display:none}
 
 /* ------------------------------------------------ phones */
 @media (max-width:900px){
-  .fm-boats{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-20px - var(--safe-r)) 0 calc(-20px - var(--safe-l));padding:2px calc(20px + var(--safe-r)) 8px calc(20px + var(--safe-l));scrollbar-width:none}
+  .fm-boats{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 calc(-20px - var(--safe-r)) 0 calc(-20px - var(--safe-l));padding:2px calc(20px + var(--safe-r)) 8px calc(20px + var(--safe-l));scroll-padding:0 calc(20px + var(--safe-r)) 0 calc(20px + var(--safe-l));scrollbar-width:none}
   .fm-boats::-webkit-scrollbar{display:none}
   .fm-boat{flex:none;width:152px;scroll-snap-align:start}
 }
@@ -162,7 +162,7 @@ body.fm-on-title #veil{display:none}
   .fm-handle{display:block;position:absolute;top:8px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:999px;background:var(--line-2)}
   .fm-sheet .fm-bar{padding:20px 12px 4px 18px}
   .fm-sheet .fm-scroll{padding:0 18px 16px}
-  .fm-sheet .fm-boats,.fm-sheet .fm-tiles{margin:0 -18px;padding:2px 18px 8px}
+  .fm-sheet .fm-boats,.fm-sheet .fm-tiles{margin:0 -18px;padding:2px 18px 8px;scroll-padding:0 18px}
 }
 @media (max-width:380px){
   .fm-game-sub{font-size:13px}
