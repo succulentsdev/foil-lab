@@ -33,6 +33,14 @@ Supersedes the older HANDOFF.md for anything about boats.
 - `common.py`: adds `event()`.
 - `add_boat.py`: adds the `--auto` and `--no-ai` flags and emits the stage events.
 
+## Render & Critique Safeguards
+
+- **Separate Hull-Only vs. Full-Rig Framing:** In `tools/render_sheet.py`, compute the bounding box for `side.png`, `bow.png`, `stern.png`, and `top.png` using **only the hull, frame, and appendages** (temporarily excluding tall masts/sails from the bounding-box math) so the hull always fills the frame. Only include the full mast in a dedicated `full_rig_iso.png`.
+- **Check Clearance & Curves Explicitly:** During self-critique, explicitly verify:
+  1. **Sheerline vs. Keel:** Confirm whether the reference boat has a flat sheerline or curved rocker, and do not leave curved decks flat.
+  2. **Structural Gaps:** Check vertical clearance (e.g., pylon height, bridge-deck clearance, foil-arm gap) against the side-view reference photo.
+  3. **Symmetry Check:** Compare the bow/stern orthographic renders directly against reference cross-sections to verify whether hulls should be symmetrical or asymmetrical.
+
 ## Setup on a new machine
 - Python 3.10 or newer, then `pip install gradio_client`. `rembg` is optional.
 - Blender 5.x: set `BLENDER_PATH` in `.env` (default `D:\Blender\blender.exe`).

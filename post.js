@@ -47,7 +47,7 @@ export const POST_DEFAULTS = {
   nightStrength: 0.3,   // pass 4: 0.42 → 0.3 (water no longer blooms); dock lamps / lit windows; set 0 to turn bloom off at night (pass 3: 0.25 → 0.42, soft halation)
   nightThreshold: 0.6,  // pass 4: 0.42 → 0.6 so only lit windows and lamps bloom; pass 3: night windows sit at ~0.4–0.8 display-referred, so the night high pass starts lower
   nightRadius: 0.5,     // pass 4: 0.6 → 0.5; pass 3: wider, softer halo at night
-  samples: 4,        // MSAA of the scene target (WebGL2)
+  samples: 2,        // MSAA of the scene target (WebGL2); perf audit: 4 → 2 (flat Firewatch shapes hold up at ×2)
   bloomScale: 0.5,   // bloom chain resolution relative to the drawing buffer (it is a blur anyway)
   ...{ threshold: LOOK.bloom.threshold, knee: LOOK.bloom.knee, strength: LOOK.bloom.strength, radius: LOOK.bloom.radius,
     nightThreshold: LOOK.bloom.nightThreshold, nightStrength: LOOK.bloom.nightStrength, nightRadius: LOOK.bloom.nightRadius },
@@ -288,6 +288,8 @@ export function createPost(renderer, opts = {}) {
   function setGodraysLight(light, camera) { if (godraysPass) godraysPass.setLight(light, camera); }
   function setGodraysSun(sunDir) { if (godraysPass) godraysPass.setSunDir(sunDir); }
   function setGodraysEnabled(on) { if (godraysPass) godraysPass.enabled = !!on; }
+  // perf audit: the frame-rate guard sheds bloom too (it used to call a setAO that never existed)
+  function setBloomEnabled(on) { if (bloom) bloom.enabled = !!on; }
   function setGodraysParams(p) { if (godraysPass) godraysPass.setParams(p); }
   function updateGodraysTint(color, addGain) { if (godraysPass) godraysPass.updateTint(color, addGain); }
 
@@ -300,7 +302,8 @@ export function createPost(renderer, opts = {}) {
     get composer() { return composer; },   // firewatch prototype: grade/shaft pass hook
     get godrays() { return godraysPass; },
     get godraysOn() { return !!(enabled && godraysPass && godraysPass.enabled && !godraysPass.blitFailed); },
-    setGodraysLight, setGodraysSun, setGodraysEnabled, setGodraysParams, updateGodraysTint,
+    get bloomOn() { return !!(enabled && bloom && bloom.enabled !== false); },
+    setGodraysLight, setBloomEnabled, setGodraysSun, setGodraysEnabled, setGodraysParams, updateGodraysTint,
     setSize, render, setMode, dispose,
   };
 }
@@ -320,7 +323,7 @@ void main(){
   // (off = 0 once ShaftsPass is in the chain: it draws the stylized shafts instead)
   vec2 dlt = (vUv - uSunUV) / float(${samples}) * 0.9;
   vec2 uv = vUv; float w = 1.0, acc = 0.0;
-  if (uLegacyShafts > 0.0) for (int i = 0; i < ${samples}; i++) {
+  if (uLegacyShafts > 0.0 && uSunOn > 0.0) for (int i = 0; i < ${samples}; i++) {   // perf audit: no 40 full-res taps when the sun term is off
     uv -= dlt;
     vec3 s = texture2D(tDiffuse, clamp(uv, 0.001, 0.999)).rgb;
     acc += smoothstep(0.22, 0.75, dot(s, vec3(0.3, 0.55, 0.15))) * w;

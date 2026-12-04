@@ -90,7 +90,7 @@ export const LOOK = {
     streak: 0.012,             // uv: vertical smear of the blur taps (reflections stretch toward the viewer)
     fadeStart: 900, fadeEnd: 5000,   // m: the mirror fades into the sky reflection (no cut-off line)
     near: 0.5, far: 60000,     // reflection camera planes (far was 6000: with the oblique clip this cut a line across the lake)
-    farLayer: true,            // also mirror the far-pass-only terrain and trees (they ended in a jagged edge)
+    farLayer: false,           // perf audit: off (was true): the far terrain + ~124k trees made the mirror a full extra scene render; the firewatch water barely shows them. Was: also mirror the far-pass-only terrain and trees (they ended in a jagged edge)
     shadowSpecCut: 0.85,   /* look 25: hull and foil shadows cut the sun path (was 0.35) */       // the boat's shadow only takes this share of the glitter/specular
     shadowBody: 0.22,   /* look 25: soft visible shadow on the water (was 0.05) */          // ... and darkens the water body by this share (was ~45 %: the long hard shadow)
     contactDark: 0.38,         // soft dark patch right under the hulls and where struts enter the water
@@ -346,10 +346,10 @@ export const LOOK = {
     phasePower: 3.2,
     phaseFloor: 0.16,
     heightFalloff: 60,
-    resolutionScale: 0.5,
+    resolutionScale: 0.25,     // perf audit: 0.5 → 0.25 (the bilateral upsample keeps edges; ¼ the raymarch pixels)
     stepSize: 1.8,
-    minSteps: 24,
-    maxSteps: 64,
+    minSteps: 16,              // perf audit: 24 → 16
+    maxSteps: 32,              // perf audit: 64 → 32
     blurVariance: 0.08,
     nightColor: 0x6c92cc,
     nightDensity: 0.006,

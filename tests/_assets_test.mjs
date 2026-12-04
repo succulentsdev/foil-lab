@@ -17,11 +17,11 @@ const ok = (c, m) => { console.log((c ? '  ok   ' : '  FAIL ') + m); if (!c) fai
 const Q = await import(pathToFileURL(path.join(DIR, 'quality.js')).href);
 const W = (o = {}) => ({ innerWidth: 1600, devicePixelRatio: 2, navigator: { hardwareConcurrency: 8 }, location: { search: '', hash: '' }, matchMedia: (q) => ({ matches: /coarse/.test(q) && !!o.coarse }), localStorage: o.ls, ...o });
 const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
-ok(Q.resolveQuality(W()).tier === 'high' && Q.resolveQuality(W()).pixelRatio === 2, 'desktop (fine pointer, 1600 px, 8 cores) → High, pixel ratio 2');
+ok(Q.resolveQuality(W()).tier === 'high' && Q.resolveQuality(W()).pixelRatio === 1.5, 'desktop (fine pointer, 1600 px, 8 cores) → High, pixel ratio 1.5 (perf audit cap)');
 ok(Q.resolveQuality(W({ coarse: true })).tier === 'mobile', 'coarse pointer → Mobile');
 ok(Q.resolveQuality(W({ innerWidth: 700 })).tier === 'mobile', 'viewport < 820 px → Mobile');
 ok(Q.resolveQuality(W({ navigator: { hardwareConcurrency: 4 } })).tier === 'mobile', '≤ 4 cores → Mobile');
-ok(Q.resolveQuality(W({ coarse: true, devicePixelRatio: 3 })).pixelRatio === 1.5, 'Mobile caps the pixel ratio at 1.5');
+ok(Q.resolveQuality(W({ coarse: true, devicePixelRatio: 3 })).pixelRatio === 1.25 && Q.resolveQuality(W({ coarse: true, devicePixelRatio: 3 })).maxPixelRatio === 1.5, 'Mobile starts at 1.25, capped at 1.5');
 ok(Q.resolveQuality(W({ coarse: true, devicePixelRatio: 3 })).quality === 'low', "Mobile runs the modules' existing 'low' path");
 { const ls = mem(); const w = W({ ls, coarse: true }); Q.saveChoice(w, 'high'); ok(Q.resolveQuality(w).tier === 'high' && ls.m.get(Q.QUALITY_KEY) === 'high', 'a stored High wins over Auto'); Q.saveChoice(w, 'auto'); ok(!ls.m.has(Q.QUALITY_KEY) && Q.resolveQuality(w).tier === 'mobile', 'Auto clears the stored choice'); }
 ok(Q.resolveQuality(W({ location: { search: '', hash: '#quality=mobile' } })).tier === 'mobile', '#quality=mobile in the URL');

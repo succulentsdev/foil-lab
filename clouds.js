@@ -29,7 +29,8 @@ const LAYERS = [
 const DETAIL = 2;   // icosphere subdivision per lobe (320 tris)
 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-const UNIT = (() => { const g = new THREE.IcosahedronGeometry(1, DETAIL), a = g.attributes.position.array.slice(); g.dispose(); return a; })();
+const unitLobe = (d) => { const g = new THREE.IcosahedronGeometry(1, d), a = g.attributes.position.array.slice(); g.dispose(); return a; };
+let UNIT = unitLobe(DETAIL);   // perf audit: makeClouds({ lite }) rebuilds it at DETAIL − 1 on phones (80 tris a lobe, ¼ the vertices)
 const lumps = (x, y, z, k) => Math.sin(x * 3.1 + k) * Math.sin(y * 2.7 + k * 1.7) * Math.sin(z * 3.3 + k * 0.6);
 const fbm = (x, y, z, k) => lumps(x, y, z, k) * 0.5 + lumps(x * 2.1, y * 2.1, z * 2.1, k + 3.7) * 0.25 + lumps(x * 4.3, y * 4.3, z * 4.3, k + 7.3) * 0.125;
 
@@ -110,7 +111,8 @@ function addCloud(out, lobes, ox, oy, oz, seed) {
   return top;
 }
 
-export function makeClouds() {
+export function makeClouds({ lite = false } = {}) {
+  UNIT = unitLobe(lite ? DETAIL - 1 : DETAIL);
   const mat = new THREE.ShaderMaterial({
     name: 'fw_clouds', fog: false, toneMapped: false,
     uniforms: Object.assign({ uRim: { value: 1.0 } }, PU),

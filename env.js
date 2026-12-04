@@ -1926,9 +1926,251 @@ void main() {
 // [water] phones: the short wind waves every other one (6 of 12; applyMicro makes them sqrt 2 steeper)
 const MICRO_LOOP = 'for (int i = 0; i < NM; i++) {\n    vec4 A = uMicroA[i];';
 if (WATER_FS.split(MICRO_LOOP).length !== 2) throw new Error('env.js: micro-wave loop not found');
-const WATER_FS_LOW = WATER_FS.replace(MICRO_LOOP, 'for (int j = 0; j < ' + (NM / 2) + '; j++) {\n    int i = 2 * j;\n    vec4 A = uMicroA[i];');
+const WATER_FS_LOW = WATER_FS.replace(MICRO_LOOP, 'for (int j = 0; j < ' + (NM / 2) + '; j++) {\n    int i = 2 * j;\n    vec4 A = uMicroA[i];')
+  .replace('#define NL_MAX 24', '#define NL_MAX 8');   // perf audit: phones loop over the 8 nearest night lights (was 24, with atans, per water pixel)
 // look 39: the water shader sources, for tests/_water_optics.mjs (GLSL parser check)
-export const WATER_SHADERS = Object.freeze({ vs: WATER_VS, fs: WATER_FS, fsLow: WATER_FS_LOW });
+
+// ---- perf audit: Firewatch-lite water (phones with the Firewatch pass on). The same header (uniforms, waves, sky,
+// wake, helpers: unused ones compile away) with a short main(): the Gerstner normal + one gradient-noise ripple layer
+// (no micro-wave loop, detail layers, domain warp or wind lanes), a flat ramp body with a Fresnel sky reflection, a
+// posterised sun path by day, a painted shore-foam line from the shore field (no Worley lace, no caustics, no
+// bathymetry optics), flat-edged wake foam, and no refraction read (env skips the pre-pass). The firewatch patch
+// (firewatchAtmosphere.js flattenWater) keys on 'varying vec3 vWorld;', 'col = mix(col, foamCol, foam);', shoreFoam and
+// the closing brace, so those stay as they are. Night keeps the moon path, the 8 nearest light columns and nav lights.
+const WATER_MAIN_LITE = /* glsl */`
+void main() {
+  vec2 fw = fwidth(vXZ);
+  float foot = max(max(fw.x, fw.y), 1e-4);
+  float fadedVar;
+  vec3 Nm = waveNormal(vXZ, foot, fadedVar);
+  float microVar = 0.0;
+  vec2 wd = uWindDir;
+  vec3 toCam = cameraPosition - vWorld;
+  float dist = length(toCam);
+  vec3 V = toCam / max(dist, 1e-4);
+  vec3 L = uMoonDir;
+  // one drifting ripple layer, fading out where the pixel footprint can no longer resolve it
+  float rk = (1.0 - smoothstep(0.15, 0.6, foot)) * (1.0 - smoothstep(uLkWave.x, uLkWave.y, dist));
+  vec3 gq = gnoised(vXZ * 0.55 + wd * uTime * 0.35);
+  vec2 slope = gq.yz * 0.06 * rk * mix(0.6, 1.2, windFactor());
+  microVar += (1.0 - rk) * 0.004;
+
+  vec4 wk = vec4(0.0);
+  vec2 wg = vec2(0.0);
+  #ifdef USE_WAKE
+  {
+    vec2 wuv = wakeUV(vWorld.xz);
+    vec2 cuv = clamp(wuv, 0.0, 1.0);
+    float tx = uWakeTexel;
+    wk = texture2D(uWake, cuv);
+    float hE = texture2D(uWake, cuv + vec2(tx, 0.0)).r;
+    float hW = texture2D(uWake, cuv - vec2(tx, 0.0)).r;
+    float hN = texture2D(uWake, cuv + vec2(0.0, tx)).r;
+    float hS = texture2D(uWake, cuv - vec2(0.0, tx)).r;
+    float wm = wakeMask(wuv);
+    float texM = tx * uWakeSize;
+    float wf = 1.0 - smoothstep(1.5 * texM, 6.0 * texM, foot);
+    wg = vec2(hE - hW, hN - hS) / (2.0 * texM) * wm;
+    microVar += (1.0 - wf) * 0.5 * dot(wg, wg);
+    wg *= wf;
+    wk *= wm;
+  }
+  #endif
+  Nm = normalize(Nm + vec3(-wg.x, 0.0, -wg.y));
+  vec3 Nd = normalize(Nm + vec3(-slope.x, 0.0, -slope.y));
+
+  if (uCamUnder < 0.5) {
+    float nightK = 1.0 - uDay;
+    float NdV = max(dot(Nd, V), 0.001);
+    float Fv = clamp(FS_F0 + FS_K * pow(1.0 - NdV, FS_POW), FS_F0, FV_MAX);
+    // --- body: the palette ramp, a faint low-frequency variation
+    float nb = vnoise(vXZ / 9.0 + wd * uTime * 0.05);
+    nb = mix(0.5, nb, 1.0 - smoothstep(0.8, 3.0, foot));
+    float b = mix(0.26, 0.34, uDay) + uBodyLight * 0.5 + (nb - 0.5) * mix(0.05, 0.10, uDay);
+    vec3 col = srgb2lin(ramp(clamp(b, 0.0, 1.0)));
+    // --- Fresnel sky: the atmosphere's horizon → zenith by day (display-referred linear), the night sky + halo at night
+    vec3 R = reflect(-V, Nd);
+    R.y = max(R.y, 0.03);
+    vec3 skyL;
+    if (uAtmOn > 0.5) skyL = mix(uAtmHor, uAtmZen, smoothstep(0.0, 0.6, R.y));
+    else {
+      vec3 sky = skyBase(R);
+      vec4 hr = haloCol(moonAng(R));
+      sky = mix(sky, hr.rgb, hr.a * mix(0.22, 0.5, uDay));
+      skyL = srgb2lin(sky);
+    }
+    float rl = dot(skyL, vec3(0.2126, 0.7152, 0.0722));
+    skyL *= mix(1.0, min(1.0, 0.05 / max(rl, 1e-5)), nightK);
+    col = mix(col, skyL, Fv * mix(0.85, 0.3, nightK));
+    // --- distance: far-water haze at night; by day the land's FogExp2, mixed in output space below
+    float fogD = (1.0 - exp(-dist / 240.0)) * 0.85 * (1.0 - step(0.5, uAtmOn));
+    col = mix(col, srgb2lin(uFarWater), fogD);
+    float fogOut = uAtmOn > 0.5 ? 1.0 - exp(-uFogDen * uFogDen * vViewZ * vViewZ) : 0.0;
+    if (uAtmOn > 0.5 && uDayHaze > 0.0) {   // + terrain's height haze, as the full shader: the far water fades with the land
+      float hc = max(cameraPosition.y, 0.0), hp = max(vWorld.y, 0.0), dh = hp - hc;
+      float od = abs(dh) > 1.0 ? uHazeH * (exp(-hc / uHazeH) - exp(-hp / uHazeH)) / dh : exp(-hc / uHazeH);
+      fogOut = 1.0 - (1.0 - fogOut) * exp(-od * dist * uDayHaze);
+    }
+    float fogA = max(fogD, fogOut);
+    // --- sun / moon path: Beckmann lobe on the macro normal, near sparkles; by day posterised into two flat steps
+    vec3 H = normalize(V + L);
+    float cosH = max(dot(Nm, H), 1e-3);
+    float cos2 = cosH * cosH;
+    float tan2 = (1.0 - cos2) / cos2;
+    float sv = max(uBaseVar + fadedVar + uNoiseVar + microVar, 1e-4) * mix(1.0, 0.65, nightK);
+    float D = exp(-tan2 / sv) / (3.14159265 * sv * cos2 * cos2);
+    float VdH = clamp(dot(V, H), 0.0, 1.0);
+    float Fh = 0.02 + 0.98 * pow(clamp(1.0 - VdH, 0.0, 1.0), 5.0);
+    float raw = uGlintGain * Fh * D / (4.0 * max(dot(Nm, V), 0.12)) * smoothstep(-0.02, 0.06, L.y);
+    float glint = 1.5 * (1.0 - exp(-raw / 1.5));
+    float sp = pow(max(dot(reflect(-V, Nd), L), 0.0), mix(1600.0, 900.0, uDay));
+    glint += uSparkle * sp * (1.0 - smoothstep(10.0, 50.0, dist)) * smoothstep(0.03, 0.35, raw);
+    glint *= 1.0 - 0.35 * fogA;
+    float brkN = smoothstep(0.35, 0.75, vnoise(vXZ * 0.9 + vec2(uTime * 0.4, -uTime * 0.25)));
+    glint *= mix(1.0, 0.3 * (0.35 + 0.9 * brkN), nightK);
+    glint = min(glint, mix(0.1, 0.32, uDay));
+    glint = mix(glint, 0.12 * smoothstep(0.015, 0.035, glint) + 0.2 * smoothstep(0.1, 0.14, glint), uDay);
+    // --- night: lit windows and lamps as broken columns (the 8 nearest, see setNightLights)
+    if (uNLCount > 0.5 && uDay < 0.5) {
+      vec3 Rr = reflect(-V, Nd);
+      float rh = max(length(Rr.xz), 1e-4);
+      vec2 rd = Rr.xz / rh;
+      float relev = atan(max(Rr.y, 0.0), rh);
+      float rough = sqrt(max(uBaseVar + fadedVar + uNoiseVar + microVar, 1e-6));
+      float sh = 0.0012 + 0.05 * rough, svl = min(0.008 + 0.32 * rough, 0.07);
+      vec3 acc = vec3(0.0);
+      for (int i = 0; i < NL_MAX; i++) {
+        if (float(i) >= uNLCount) break;
+        vec4 A = uNLA[i], B = uNLB[i];
+        vec2 d = A.xy - vWorld.xz;
+        float dh = length(d);
+        if (dh < 2.0 || dh > 480.0) continue;
+        vec2 dn = d / dh;
+        float az = abs(atan(rd.x * dn.y - rd.y * dn.x, dot(rd, dn)));
+        float ex = max(az - A.z / dh, 0.0);
+        float e0 = atan(A.w - vWorld.y, dh), e1 = atan(B.w - vWorld.y, dh);
+        float ev = relev < e0 ? e0 - relev : max(relev - e1, 0.0);
+        float w = exp(-ex * ex / (sh * sh)) * exp(-ev * ev / (svl * svl));
+        float dash = vnoise(vec2(dh * 0.42 - uTime * 0.7, az * 55.0 + float(i) * 7.3));
+        w *= 0.1 + 1.2 * smoothstep(0.45, 0.85, dash);
+        acc += B.rgb * w * (1.0 - smoothstep(120.0, 480.0, dh));
+      }
+      acc *= 0.2 * 0.3;
+      acc = mix(acc, vec3(dot(acc, vec3(0.3, 0.55, 0.15))) * vec3(0.86, 0.9, 1.0), 0.35);
+      acc = min(acc, vec3(0.035));
+      col += acc * (0.25 + 0.75 * Fv) * (1.0 - 0.5 * fogD);
+    }
+    // --- shore: a painted, hard-edged swash line that runs up and back (day; beaches fuller than rocky shores)
+    float shoreFoam = 0.0;
+    if (uShoreOn > 0.5 && uAtmOn > 0.5) {
+      vec2 suv = (vWorld.xz - uShoreXf.xy) / uShoreXf.z + 0.5;
+      vec2 se = min(suv, 1.0 - suv);
+      float inField = smoothstep(0.0, 0.1, min(se.x, se.y));
+      vec4 sg = texture2D(uShore, clamp(suv, 0.0, 1.0));
+      float dShore = mix(2000.0, sg.r * uShoreXf.w, inField);
+      float beach = clamp(sg.g, 0.0, 1.0) * inField;
+      if (dShore < 8.0) {
+        float ph = vnoise(vWorld.xz / 23.0) * 6.2831853;
+        float sw = 0.5 + 0.5 * sin(uTime * 0.75 + ph);
+        float e = 0.6 + 2.2 * sw;
+        float lead = 1.0 - smoothstep(0.25, 0.55, abs(dShore - e));
+        float rim = 1.0 - smoothstep(0.15, 0.45, dShore);
+        float brk = smoothstep(0.35, 0.6, vnoise(vWorld.xz * 0.45 + vec2(uTime * 0.05, 0.0)));
+        shoreFoam = max(lead * brk, rim) * mix(0.45, 1.0, beach) * (1.0 - smoothstep(200.0, 700.0, dist));
+      }
+    }
+
+    // ==== [water: foam] ==============================================================================
+    float foam = 0.0, cdk = 0.0;
+    for (int i = 0; i < NC; i++) {
+      vec4 c = uContacts[i];
+      if (c.w <= 0.0) continue;
+      float dd = length(vWorld.xz - c.xy) / c.z;
+      foam += c.w * (1.0 - smoothstep(0.25, 1.0, dd));
+      cdk += min(c.w * 2.0, 1.0) * (1.0 - smoothstep(0.0, 1.8, dd));
+    }
+    col *= 1.0 - uLkRefl2.w * 0.6 * clamp(cdk, 0.0, 1.0);
+    float fn = 0.5;
+    if (foam > 0.001 || uWhitecap > 0.001) fn = vnoise(vWorld.xz * 4.0 + vec2(uTime * 0.7, -uTime * 0.4));
+    foam = clamp(foam, 0.0, 1.0) * smoothstep(0.32, 0.62, fn + 0.35 * clamp(foam, 0.0, 1.0));
+    float crest = smoothstep(0.62 * uCrest, uCrest, vWorld.y) * smoothstep(0.55, 0.8, nb + 0.25 * fn);
+    foam = max(foam, uWhitecap * crest * (1.0 - fogA));
+    foam = max(foam, shoreFoam);
+    float air = 0.0;
+    if (wk.b + wk.a > 0.004) {
+      // flat-edged foam patches from one drifting value noise (the desktop's two Worley lace octaves are gone)
+      float amt = clamp(wk.b, 0.0, 1.6);
+      float fr = clamp(amt, 0.0, 1.0);
+      float bl = vnoise(vWorld.xz * 1.3 - vec2(uTime * 0.35, -uTime * 0.22)) * 0.65 + vnoise(vWorld.xz * 3.1 + 2.7) * 0.35;
+      float web = smoothstep(0.62 - 0.4 * fr, 0.7 - 0.4 * fr, bl);
+      web = mix(web, 0.25 * fr, smoothstep(0.06, 0.25, foot));
+      foam = max(foam, min(web * smoothstep(0.0, 0.08, amt) * mix(0.5, 1.0, fr), ${WO.foamMax.toFixed(3)}));
+      air = clamp(0.45 * wk.a + 0.2 * wk.b, 0.0, 0.7);
+    }
+    col = mix(col, srgb2lin(uAirCol), air * (1.0 - foam));
+
+    // --- clear water around the boat so the foils read through the surface
+    vec2 rel = vWorld.xz - uBoatPos;
+    vec2 loc = vec2(dot(rel, uBoatFwd), dot(rel, vec2(-uBoatFwd.y, uBoatFwd.x)));
+    vec2 qd = abs(loc) - uClear.xy;
+    float sd = length(max(qd, 0.0)) + min(max(qd.x, qd.y), 0.0);
+    float zone = 1.0 - smoothstep(0.0, uClear.z, sd);
+    float a = mix(1.0, mix(uClear.w, 0.86, clamp(Fv * 1.3 + fogA, 0.0, 1.0)), zone);
+    a = mix(a, max(a, 0.9), 1.0 - uDay);
+    a = max(a, air * 0.6);
+
+    vec3 foamCol = srgb2lin(uPalFoam) * (0.62 + 0.38 * clamp(dot(Nd, L) * 2.0, 0.0, 1.0)) * mix(${LOOK.night.foamLight.toFixed(3)}, 1.0, uDay);
+    if (uAtmOn > 0.5) {
+      vec3 sunT = srgb2lin(uPalGlit); sunT /= max(max(sunT.r, max(sunT.g, sunT.b)), 1e-3);
+      sunT = mix(vec3(0.95, 0.99, 1.0), sunT, FOAM_SUNT);
+      vec3 skyT = mix(uAtmHor, uAtmZen, 0.35); skyT /= max(max(skyT.r, max(skyT.g, skyT.b)), 1e-3);
+      float sunL = clamp(dot(Nd, L) * 1.4 + 0.25, 0.0, 1.0) * smoothstep(-0.02, 0.1, L.y);
+      vec3 lit = uLkFoamCol * (0.42 * skyT + 0.62 * sunT * sunL);
+      foamCol = min(lit, vec3(uLkFoam.w));
+    }
+    col = mix(col, foamCol, foam);
+    a = max(a, foam);
+
+    for (int i = 0; i < 2; i++) {
+      vec3 nd = uNavP[i] - vWorld; float nl = length(nd);
+      col += uNavC[i] * (0.06 + 0.5 * pow(clamp(dot(Nd, nd / max(nl, 1e-3)), 0.0, 1.0), 6.0)) * pow(clamp(1.0 - nl / uNavR, 0.0, 1.0), 2.0) * (1.0 - foam * 0.5);
+    }
+    vec3 encBody = linearToOutputTexel(vec4(col, 1.0)).rgb;
+    { float swm = uFogWarm * pow(max(dot(-V, L), 0.0), 4.0);
+      vec3 fogBase = uFogLin;
+      if (uFwFogOn > 0.5) {
+        float tMid = smoothstep(140.0, uFwFogBands.x, vViewZ);
+        float tFar = smoothstep(uFwFogBands.x * 0.75, uFwFogBands.y, vViewZ);
+        fogBase = mix(mix(uFwFogNear, uFwFogMid, tMid), uFwFogFar, tFar);
+      }
+      encBody = mix(encBody, linearToOutputTexel(vec4(fogBase * mix(vec3(1.0), vec3(1.13, 1.0, 0.83), swm), 1.0)).rgb, fogOut); }
+    vec3 encGlit = linearToOutputTexel(vec4(srgb2lin(uPalGlit) * glint * (1.0 - foam), 1.0)).rgb;
+    gl_FragColor = vec4(encBody * a + encGlit, a);
+  } else {
+    // ==== [water: underwater] (as the full shader) ====================================================
+    vec3 Nb = -Nd;
+    float cosI = clamp(dot(V, Nb), 0.0, 1.0);
+    float k = 1.0 - 1.7769 * (1.0 - cosI * cosI);
+    float win = smoothstep(0.0, 0.12, k);
+    vec3 T = refract(-V, Nb, 1.333);
+    vec3 Tn = k > 0.0 ? normalize(T + vec3(0.0, 1e-4, 0.0)) : vec3(0.0, 1.0, 0.0);
+    vec3 sk = srgb2lin(skyBase(Tn));
+    vec4 hh = haloCol(moonAng(Tn));
+    sk = mix(sk, srgb2lin(hh.rgb), hh.a);
+    vec3 uc = srgb2lin(uUnderCol);
+    vec3 col = mix(uc * 0.75, sk * 1.5 + uc * 0.4, win);
+    col += srgb2lin(uPalGlit) * pow(max(dot(Tn, L), 0.0), 300.0) * win * 1.5;
+    float fu = clamp(0.7 * wk.b + 0.45 * wk.a, 0.0, 1.0);
+    col = mix(col, srgb2lin(uAirCol) * 1.6 + sk * 0.3, fu);
+    col = mix(col, uc, 1.0 - exp(-dist * 0.12));
+    gl_FragColor = linearToOutputTexel(vec4(col, 1.0));
+  }
+}
+`;
+const _mainAt = WATER_FS_LOW.indexOf('void main() {');
+if (_mainAt < 0) throw new Error('env.js: water main() not found');
+const WATER_FS_LITE = WATER_FS_LOW.slice(0, _mainAt) + WATER_MAIN_LITE;
+export const WATER_SHADERS = Object.freeze({ vs: WATER_VS, fs: WATER_FS, fsLow: WATER_FS_LOW, fsLite: WATER_FS_LITE });
 
 const PATCH_VS = /* glsl */`
 ${GLSL_WAVES}
@@ -2152,6 +2394,10 @@ export function createEnvironment(renderer, scene, opts = {}) {
     const w = globalThis.window, nav = globalThis.navigator || (w && w.navigator);
     return ((w && w.innerWidth) || 1200) < 820 || ((nav && nav.hardwareConcurrency) || 8) <= 4 ? 'low' : 'high';
   })()) === 'low';
+  // perf audit: phones with the Firewatch pass take the lite water (app.js: envOptions.waterLite). It never reads the
+  // refraction pre-pass, so that pass is skipped too (prepass() still does its shadow-map bookkeeping first).
+  const LITE = LOW && !!opts.waterLite;
+  if (LITE) opts = { ...opts, refraction: false };
   const REFR_LAYER = 2;   // the refraction pre-pass renders only this layer (boat hulls, foils, rudders, backdrop)
   // drawn by the main camera, skipped by the planar reflection camera (setNoReflect); nothing is on it by default
   const NO_REFLECT_LAYER = 5;
@@ -2403,12 +2649,13 @@ export function createEnvironment(renderer, scene, opts = {}) {
   };
   let envKey = '';   // perf 02: declared before the material (the env defines are set at creation)
   const waterMat = track(new THREE.ShaderMaterial({
-    name: 'env_water', uniforms: waterU, vertexShader: WATER_VS, fragmentShader: LOW ? WATER_FS_LOW : WATER_FS,
+    name: 'env_water', uniforms: waterU, vertexShader: WATER_VS, fragmentShader: LITE ? WATER_FS_LITE : LOW ? WATER_FS_LOW : WATER_FS,
     transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide,
     toneMapped: false, fog: false,
   }));
   if (wake.supported) waterMat.defines.USE_WAKE = '';
   if (LOW) waterMat.defines.WATER_LOW = '';   // [water] one detail layer
+  if (LITE) waterMat.defines.WATER_LITE = '';   // perf audit: Firewatch-lite main() (app.js hot reload keys on it)
   else waterMat.defines.WATER_SUNSHADOW = '';  // [water] the sun's shadow map on the near water (day, 'high')
   // perf 02: the env-map path is compiled in from the start for the size the atmosphere bakes (PMREM height 1024);
   // uAtmEnvOn switches it, so the first frame and the env map's arrival share one ~9 s compile instead of two.
@@ -2809,13 +3056,13 @@ export function createEnvironment(renderer, scene, opts = {}) {
     renderer.shadowMap.needsUpdate = true;     // shadows update once a frame, in the next full (layer 0) pass
     if (!canRefr || st.under || !camera) return;
     // [water] only the refraction layer (boat hulls, foils, rudders, the deep backdrop, anything passed to
-    // markRefractive) and, on 'low', at half resolution; the shadow map is not touched here.
+    // markRefractive), at half resolution; the shadow map is not touched here.
     renderer.shadowMap.needsUpdate = false;
     const mask = camera.layers.mask;
     try {
       renderer.getDrawingBufferSize(buf2);
       const bw = Math.max(1, Math.floor(buf2.x)), bh = Math.max(1, Math.floor(buf2.y));
-      const div = LOW ? 2 : 1;
+      const div = 2;   // perf audit: half res on 'high' too (was full): the bed is blurred and tinted under the water anyway
       const w = Math.max(1, Math.floor(bw / div)), h = Math.max(1, Math.floor(bh / div));
       const rt = ensurePreRT(w, h);
       const vis = hideInPre.map((o) => o.visible);
@@ -3601,9 +3848,13 @@ export function createEnvironment(renderer, scene, opts = {}) {
     for (let i = 0; i < 2; i++) { waterU.uNavP.value[i].copy(navSrc.uNavP.value[i]); waterU.uNavC.value[i].copy(navSrc.uNavC.value[i]); }
   }
   function setNightLights(list, shift = { x: 0, z: 0 }) {
-    const n = Math.min(Array.isArray(list) ? list.length : 0, 24);
+    // perf audit: 'low' compiles NL_MAX 8, so it keeps the 8 nearest the boat (re-sorted on every scenery slide)
+    const cap = LOW ? 8 : 24, sx = shift.x || 0, sz = shift.z || 0, bp = waterU.uBoatPos.value;
+    let src = Array.isArray(list) ? list : [];
+    if (src.length > cap) src = src.map((l) => [l, (l.x + sx - bp.x) ** 2 + (l.z + sz - bp.y) ** 2]).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+    const n = Math.min(src.length, cap);
     for (let i = 0; i < n; i++) {
-      const l = list[i];
+      const l = src[i];
       waterU.uNLA.value[i].set(l.x + (shift.x || 0), l.z + (shift.z || 0), Math.max(l.hw || 1, 0.5), l.y0 ?? 0);
       waterU.uNLB.value[i].set(l.r ?? 1, l.g ?? 0.7, l.b ?? 0.4, l.y1 ?? (l.y0 ?? 0) + 3);
     }

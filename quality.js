@@ -1,7 +1,7 @@
 // quality.js — Auto | High | Mobile render tier.
-//   'high'   = today's desktop path, unchanged (modules get quality 'high'; pixel ratio min(dpr, 2)).
+//   'high'   = the desktop path (modules get quality 'high'; pixel ratio min(dpr, 1.5)).
 //   'mobile' = the existing 'low' path (1024² boat shadow, no shoreline cascade, no planar water, no bloom,
-//              lighter trees/landmarks) plus a pixel-ratio cap of 1.5.
+//              lighter trees/landmarks) plus a pixel-ratio cap of 1.5, starting at 1.25.
 // Auto picks 'mobile' for a coarse (touch) primary pointer, a viewport under 820 px or 4 cores or fewer.
 // The choice is read from ?quality= / #quality= first, then localStorage, then Auto. Modules bake their tier in
 // when they are built, so a change of tier is applied by a reload (see app.js onQuality).
@@ -35,6 +35,12 @@ export function saveChoice(win, choice) {
 export function resolveQuality(win = globalThis, override) {
   const choice = norm(override) || readChoice(win);
   const tier = choice === 'auto' ? detectTier(win) : choice;
-  const maxPixelRatio = tier === 'mobile' ? 1.5 : 2;
-  return { choice, tier, quality: tier === 'mobile' ? 'low' : 'high', maxPixelRatio, pixelRatio: Math.min((win && win.devicePixelRatio) || 1, maxPixelRatio), auto: detectTier(win) };
+  // perf audit: desktop cap 2 → 1.5 (with MSAA in the composer, 2 cost ~15 M px × 4 samples on retina/1440p).
+  // Mobile keeps 1.5 as the ceiling but starts at 1.25 (startPixelRatio); app.js's adaptive guard climbs back up
+  // with headroom and may step down to floor (0.85 on mobile, 1 on desktop).
+  const mobile = tier === 'mobile';
+  const maxPixelRatio = 1.5, floor = mobile ? 0.85 : 1, startPixelRatio = mobile ? 1.25 : maxPixelRatio;
+  const dpr = (win && win.devicePixelRatio) || 1;
+  return { choice, tier, quality: mobile ? 'low' : 'high', maxPixelRatio, startPixelRatio, floor,
+    pixelRatio: Math.min(dpr, startPixelRatio), auto: detectTier(win) };
 }
