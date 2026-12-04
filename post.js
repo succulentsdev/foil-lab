@@ -288,6 +288,8 @@ export function createPost(renderer, opts = {}) {
   function setGodraysLight(light, camera) { if (godraysPass) godraysPass.setLight(light, camera); }
   function setGodraysSun(sunDir) { if (godraysPass) godraysPass.setSunDir(sunDir); }
   function setGodraysEnabled(on) { if (godraysPass) godraysPass.enabled = !!on; }
+  // perf audit: the frame-rate guard sheds bloom too (it used to call a setAO that never existed)
+  function setBloomEnabled(on) { if (bloom) bloom.enabled = !!on; }
   function setGodraysParams(p) { if (godraysPass) godraysPass.setParams(p); }
   function updateGodraysTint(color, addGain) { if (godraysPass) godraysPass.updateTint(color, addGain); }
 
@@ -300,7 +302,8 @@ export function createPost(renderer, opts = {}) {
     get composer() { return composer; },   // firewatch prototype: grade/shaft pass hook
     get godrays() { return godraysPass; },
     get godraysOn() { return !!(enabled && godraysPass && godraysPass.enabled && !godraysPass.blitFailed); },
-    setGodraysLight, setGodraysSun, setGodraysEnabled, setGodraysParams, updateGodraysTint,
+    get bloomOn() { return !!(enabled && bloom && bloom.enabled !== false); },
+    setGodraysLight, setBloomEnabled, setGodraysSun, setGodraysEnabled, setGodraysParams, updateGodraysTint,
     setSize, render, setMode, dispose,
   };
 }

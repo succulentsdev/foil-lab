@@ -99,10 +99,13 @@ export function start(opts = {}) {
   const LAB = /[?&#]lab=1\b/.test(_qs) ? (AREA.lab || { x: 0, z: 0 }) : null;
   const tLog = (label, t0) => { if (FAST_DEV || FLAGS.dev || FLAGS.perf) console.log(`[foil load] ${label}: ${(performance.now() - t0).toFixed(0)} ms`); };
 
+  // render tier (quality.js) first: the canvas only needs its own MSAA where no composer draws over it (mobile);
+  // on 'high' post.js renders into an MSAA target and the canvas MSAA was pure waste (perf audit)
+  const Q = resolveQuality(win, opts.quality);
   let renderer = opts.renderer;
   if (!renderer) {
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer = new THREE.WebGLRenderer({ antialias: Q.tier === 'mobile', powerPreference: 'high-performance' });
     } catch (e) {
       fail('This simulator needs WebGL2, which this browser could not start.');
       return null;
@@ -110,10 +113,11 @@ export function start(opts = {}) {
   }
   // render tier (quality.js): 'high' = today's desktop path; 'mobile' = the 'low' module path + pixel ratio ≤ 1.5
   // (pass 01 checked: Math.min(devicePixelRatio, 2) on desktop, 1.5 on mobile, from quality.js)
-  const Q = resolveQuality(win, opts.quality);
   const tier = Q.tier;
   // look pass 10: adaptive resolution (LOOK.adaptive): perfGuard lowers adapt.pr when frames run over budget
-  const adapt = { pr: Infinity, over: 0, under: 0, lastDown: -1e9, t: 0, steps: 0 };
+  // perf audit: mobile starts below its cap (Q.startPixelRatio) and climbs when there is headroom
+  const prFloor = Number.isFinite(Q.floor) ? Q.floor : LOOK.adaptive.floor;
+  const adapt = { pr: Q.startPixelRatio < Q.maxPixelRatio ? Q.startPixelRatio : Infinity, over: 0, under: 0, lastDown: -1e9, t: 0, steps: 0 };
   const pixelRatio = () => Math.min(win.devicePixelRatio || 1, Q.maxPixelRatio, adapt.pr);
   if (isFn(renderer, 'setPixelRatio')) renderer.setPixelRatio(pixelRatio());
   // pass 01: renderer.info covers the whole frame (two passes, planar, shadows, post); reset once per frame
@@ -128,7 +132,8 @@ export function start(opts = {}) {
   renderer.toneMapping = dayTM;
   if (renderer.shadowMap) {
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // perf audit: phones take the plain 2×2 PCF (crisper, Firewatch-like edges); desktop keeps PCFSoft
+    renderer.shadowMap.type = tier === 'mobile' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   }
   const nightExposure = Number.isFinite(LOOK.exposureNight) ? LOOK.exposureNight : 1;   // look pass 02: LOOK.exposureNight
   if (renderer.domElement && isFn(host, 'appendChild')) host.appendChild(renderer.domElement);
@@ -1261,8 +1266,8 @@ export function start(opts = {}) {
       adapt.over = ms > A.budgetMs ? adapt.over + d : Math.max(0, adapt.over - d);
       adapt.under = ms < A.headroomMs ? adapt.under + 2 * d : ms < A.budgetMs * 0.95 ? adapt.under + d : 0;
       const cur = pixelRatio();
-      if (adapt.over > A.holdS && cur > A.floor + 1e-3 && perf.age > 3) {
-        adapt.pr = Math.max(A.floor, cur - A.step); adapt.over = 0; adapt.under = 0; adapt.lastDown = adapt.t; adapt.steps++;
+      if (adapt.over > A.holdS && cur > prFloor + 1e-3 && perf.age > 3) {
+        adapt.pr = Math.max(prFloor, cur - A.step); adapt.over = 0; adapt.under = 0; adapt.lastDown = adapt.t; adapt.steps++;
         resize(); return;
       }
       if (adapt.pr < base && adapt.under > 8 && adapt.t - adapt.lastDown > 10) {
@@ -1275,10 +1280,12 @@ export function start(opts = {}) {
     perf.fps = 1 / perf.ema;
     if (perf.age < 8) return;
     perf.slow = perf.fps < 45 ? perf.slow + d : Math.max(0, perf.slow - 0.5 * d);
-    if (perf.slow < 3 || pixelRatio() > LOOK.adaptive.floor + 1e-3) return;   // look pass 10: resolution goes first
+    if (perf.slow < 3 || pixelRatio() > prFloor + 1e-3) return;   // look pass 10: resolution goes first
     perf.slow = 0; perf.ema = 1 / 60;
-    if (post && isFn(post, 'setAO') && post.aoOn) { post.setAO(false); perf.dropped.push('ssao'); }
+    // perf audit: shed the costliest extra still on (setAO never existed, so only the planar ever went before)
+    if (post && isFn(post, 'setGodraysEnabled') && post.godraysOn) { post.setGodraysEnabled(false); perf.dropped.push('godrays'); }
     else if (isFn(env, 'setPlanar') && env.planarOn) { env.setPlanar(false); perf.dropped.push('planar'); }
+    else if (post && isFn(post, 'setBloomEnabled') && post.bloomOn) { post.setBloomEnabled(false); perf.dropped.push('bloom'); }
   }
   // ?debug: a small overlay (fps, draw calls and triangles summed over every render of the frame, quality tier,
   // which extras are on, what the frame-rate guard dropped) and one console line every 5 s. Without the flag
