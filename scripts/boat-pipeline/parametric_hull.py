@@ -7,10 +7,11 @@ With spec.lines (a lines table, like a designer's offsets) each station u (-1 tr
   sheer        deck-edge height above the keel datum deadrise  bottom angle at the keel (deg)
   flare        topside angle out from vertical (deg) fullness  0 slack V/round .. 1 hard, boxy bilge
   crown        deck camber at the centreline (m)   shoulder  rounded gunwale: deck rise just inboard of the edge (m)
+  spine / spineWidth  raised centre spine on the deck: height (m) and half width (m)
 Values between stations are monotone-cubic interpolated. Each section is a cubic from the keel (leaving at the
 deadrise angle) to the deck edge (arriving at the flare angle), then a cambered deck back to the centreline.
 Extras: deckRecess (cockpits / crew trenches, floor height), bustle (AC75 centreline fairing), crossbeams (cats; shape "foil"
-for a wing-section fairing, overhang past the hull centres), pod (centre spine built from its own lines), prod (bowsprit), nets, slabs (thin boxes).
+for a wing-section fairing, overhang past the hull centres, arch, root fillets into the hulls), pod (centre spine built from its own lines), prod (bowsprit), nets, slabs (thin boxes), blisters (ellipsoid fairings).
 Without spec.lines the older single-formula hull (spec.hull) is used.
 
 Built in the sim frame (+X bow, +Y up, +Z stbd, keel datum y 0) and written to Blender as (x, -z, y - waterline):
@@ -73,7 +74,7 @@ def bezier(p0, p1, p2, p3, t):
 
 # ---- lines-table hull ------------------------------------------------------------------------------------------------
 class Lines:
-    KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown", "shoulder")
+    KEYS = ("halfBreadth", "keel", "sheer", "deadrise", "flare", "fullness", "crown", "shoulder", "spine", "spineWidth")
 
     def __init__(self, L, table):
         self.half = L / 2
@@ -115,6 +116,8 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0):
         for j in range(1, ND):                                            # deck: stbd edge -> port edge (dense at the edges)
             z = hb * math.cos(math.pi * j / ND)
             y = s + sh * math.sqrt(max(0.0, 1 - (z / hb) ** 6)) + crown * (1 - (z / hb) ** 2)
+            if p["spine"] > 0 and p["spineWidth"] > 0:                    # raised centre spine with rounded sides
+                y += p["spine"] * (1 - smoothstep(0.55 * p["spineWidth"], p["spineWidth"], abs(z)))
             pts.append((x, y - recess_depth(x, z, y, recesses), z))
         base = len(verts)
         verts += [(a, b, c + zc) for a, b, c in pts]
@@ -156,20 +159,31 @@ def bustle_mesh(ln, b, N=72, M=18):
     return verts, faces
 
 
-def beam_mesh(x, y, half_span, chord, thick, N=20, foil=False):
-    """Faired crossbeam spanning z -half_span..half_span: elliptic section, or (foil) a NACA 00xx wing section, nose forward."""
+def beam_mesh(x, y, half_span, chord, thick, N=20, foil=False, arch=0.0, root=None, M=1):
+    """Faired crossbeam spanning z -half_span..half_span: elliptic section, or (foil) a NACA 00xx wing section, nose forward.
+    arch lifts the middle (m, parabolic to 0 at |z| = root.z); root {z, width, grow, drop} flares the beam into a hull:
+    over the last `width` m before |z| = z the section grows by `grow` (chord and thickness) and drops by `drop` (m)."""
     verts, faces = [], []
-    for z in (-half_span, half_span):
+    zs = [-half_span + 2 * half_span * i / M for i in range(M + 1)]
+    for z in zs:
+        az, k, dy = abs(z), 1.0, 0.0
+        if root:
+            w = smoothstep(root["z"] - root["width"], root["z"], az)
+            k, dy = 1 + root.get("grow", 0.0) * w, -root.get("drop", 0.0) * w
+            dy += arch * max(0.0, 1 - (az / root["z"]) ** 2)
+        c, th = chord * k, thick * k
         for j in range(N):
             a = 2 * math.pi * j / N
             if foil:                                                      # t: 0 nose .. 1 tail, cosine spaced
                 t = (1 - math.cos(a)) / 2
                 yt = 5 * (0.2969 * math.sqrt(t) - 0.126 * t - 0.3516 * t ** 2 + 0.2843 * t ** 3 - 0.1036 * t ** 4)
-                verts.append((x + chord * (0.5 - t), y + thick * yt * math.copysign(1, math.sin(a) or 1), z))
+                verts.append((x + c * (0.5 - t), y + dy + th * yt * math.copysign(1, math.sin(a) or 1), z))
             else:
-                verts.append((x + chord / 2 * math.cos(a), y + thick / 2 * math.sin(a), z))
-    faces += [(j, (j + 1) % N, N + (j + 1) % N, N + j) for j in range(N)]
-    faces += [tuple(range(N))[::-1], tuple(range(N, 2 * N))]
+                verts.append((x + c / 2 * math.cos(a), y + dy + th / 2 * math.sin(a), z))
+    for i in range(M):
+        o = i * N
+        faces += [(o + j, o + (j + 1) % N, o + N + (j + 1) % N, o + N + j) for j in range(N)]
+    faces += [tuple(range(N))[::-1], tuple(range(M * N, (M + 1) * N))]
     return verts, faces
 
 
@@ -267,8 +281,9 @@ def main():
         v, f = bustle_mesh(ln, spec["bustle"])
         add_mesh("Bustle", v, f, carbon, wl)
     for i, cb in enumerate(spec.get("crossbeams", [])):
+        rt = dict(cb["root"], z=zc - cb["root"].get("inset", 0.0)) if cb.get("root") else None
         v, f = beam_mesh(cb["x"], cb["y"], zc + cb.get("overhang", 0.0), cb["chord"], cb["thick"], N=48 if cb.get("shape") == "foil" else 20,
-                         foil=cb.get("shape") == "foil")
+                         foil=cb.get("shape") == "foil", arch=cb.get("arch", 0.0), root=rt, M=40 if rt else 1)
         add_mesh(f"Crossbeam_{i}", v, f, carbon, wl)
     if spec.get("pod"):                                                   # centre spine / pod between the beams (AC50)
         pd = spec["pod"]
@@ -283,8 +298,19 @@ def main():
             v = [(x, y, z) for x in (sb["x0"], sb["x1"]) for y in (sb["y0"], sb["y1"]) for z in (z0, z1)]
             f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
             add_mesh(f"Lip_{i}_{'s' if sz > 0 else 'p'}", v, f, gel, wl)
+    for i, e in enumerate(spec.get("blisters", [])):                     # half-buried ellipsoid fairings (foil-arm mounts)
+        for sz in ((1, -1) if e.get("mirror") else (1,)):
+            NU, NV = 24, 12
+            v = [(e["x"] + e["rx"] * math.cos(math.pi * (j / NV - 0.5)) * math.cos(2 * math.pi * i2 / NU),
+                  e["y"] + e["ry"] * math.sin(math.pi * (j / NV - 0.5)),
+                  sz * e["z"] + e["rz"] * math.cos(math.pi * (j / NV - 0.5)) * math.sin(2 * math.pi * i2 / NU))
+                 for j in range(1, NV) for i2 in range(NU)]
+            f = [(j * NU + i2, j * NU + (i2 + 1) % NU, (j + 1) * NU + (i2 + 1) % NU, (j + 1) * NU + i2) for j in range(NV - 2) for i2 in range(NU)]
+            v += [(e["x"], e["y"] - e["ry"], sz * e["z"]), (e["x"], e["y"] + e["ry"], sz * e["z"])]
+            f += [(len(v) - 2, (i2 + 1) % NU, i2) for i2 in range(NU)] + [(len(v) - 1, (NV - 2) * NU + i2, (NV - 2) * NU + (i2 + 1) % NU) for i2 in range(NU)]
+            add_mesh(f"Fairing_{i}_{'s' if sz > 0 else 'p'}", v, f, gel, wl)
     if spec.get("nets"):                                                  # trampolines: flat see-through panels
-        netm = material("Net", col.get("net", (0.08, 0.08, 0.09)), 0.9, alpha=0.6)
+        netm = material("Net", col.get("net", (0.32, 0.33, 0.34)), 0.9, alpha=0.4)
         for i, n in enumerate(spec["nets"]):
             for sz in ((1, -1) if n.get("mirror") else (1,)):
                 z0, z1 = sz * n["z0"], sz * n["z1"]
