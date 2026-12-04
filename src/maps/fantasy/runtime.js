@@ -11,6 +11,7 @@ import { createSharedUniforms, applyAtmosphere, createKit, wrapD, clamp } from '
 import { fxMaterial, skyMaterial, waterMaterial, applyWater, polarGrid, particleMaterial, trailMaterial } from './materials.js';
 import * as V from './voyage.js';
 import { mixAtmosphere, mixObj } from './blend.js';
+import { createGorge } from './gorge.js';
 
 const KT = 0.514444;
 const BASE_DIR = -Math.PI / 2;            // the slider's wind blows toward world −z
@@ -134,7 +135,7 @@ export function createFantasyHost(o) {
   }
 
   function teardownMap() {
-    if (voy) { for (const k of [...voy.slots.keys()]) freeSlot(k); voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
+    if (voy) { for (const k of [...voy.slots.keys()]) freeSlot(k); clearFeature(); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
     if (built && typeof built.dispose === 'function') try { built.dispose(); } catch (e) { console.warn('[fantasy] map dispose', e); }
     built = null;
     if (tile) { root.remove(tile); tile = null; }
@@ -273,7 +274,7 @@ export function createFantasyHost(o) {
       let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       // a Kelvin V: each arm spreads at about 19.5° from the track, so the half-width grows with distance behind the boat
       const age = clamp((time - p.t) / life, 0, 1), dist = Math.max(0, sNow - p.s), w = Math.min(w0 * 0.5 + 0.354 * dist, 40);
-      const y = (typeof env.waterHeightAt === 'function' ? env.waterHeightAt(p.x, p.z) : 0) + 0.04;
+      const y = (typeof env.waterHeightAt === 'function' ? env.waterHeightAt(p.x, p.z) : 0) + 0.04 + (voy ? V.elevation(p.x, p.z) - voy.Y : 0);
       const k = i * 6;
       trPos[k] = p.x - dz * w; trPos[k + 1] = y; trPos[k + 2] = p.z + dx * w;
       trPos[k + 3] = p.x + dz * w; trPos[k + 4] = y; trPos[k + 5] = p.z - dx * w;
@@ -403,6 +404,7 @@ export function createFantasyHost(o) {
   // reach by a glowing seam (fx shaders, uSeam), parted out of the river channel (uRiv*), and its far backdrop fades by
   // weight. Sky, light, fog, water, particles and trail blend between the two reaches either side of a crossing.
   const VOY_NAME = 'The Dreaming River';
+  const AHEAD = quality === 'low' ? 1 : 2;   // reaches built ahead of the boat's
   const _lb = new THREE.Vector3(), _box = new THREE.Box3(), _sph = new THREE.Sphere();
   const mapName = (id) => { const e = fantasyEntry(id); return e ? e.name.replace(/^The /, '') : id; };
 
@@ -424,9 +426,11 @@ export function createFantasyHost(o) {
 
   async function startVoyage(e, ticket) {
     teardownMap();
-    voy = { slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, driftTwa: null };
+    voy = { slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, fx: null, fxSpin: null, F: null, Y: 0 };
+    look.yaw = look.pitch = 0; look.camYaw = null; bindLook(); chrome(true);
+    voy.gorge = createGorge({ U, quality, FAR_LAYER }); root.add(voy.gorge.group);
     const sp = V.startPose();
-    await Promise.all(V.wantedReaches(sp.x).map((k) => loadDef(V.idOf(k))));
+    await Promise.all(V.wantedReaches(sp.x, AHEAD).map((k) => loadDef(V.idOf(k))));
     if (ticket !== loading || !voy) return false;
     entry = e; time = 0;
     def = {
@@ -435,7 +439,7 @@ export function createFantasyHost(o) {
       atmosphere: {}, waterUniforms: {}, particles: {}, trail: {},
       windField: voyField, distanceToShore: voyShore,
     };
-    for (const k of V.wantedReaches(sp.x)) buildSlot(k);
+    for (const k of V.wantedReaches(sp.x, AHEAD)) buildSlot(k);
     blendTo(V.crossing(sp.x), true);
     if (!root.visible) enterWorld();
     for (const ob of [water, trail, points]) ob.layers.enable(FAR_LAYER);
@@ -532,7 +536,7 @@ export function createFantasyHost(o) {
     const bx = S.position.x, bz = S.position.z, c = V.crossing(bx);
     voy.c = c;
     // slots: build at most one a frame (a build is synchronous), free what is out of range
-    const want = V.wantedReaches(bx);
+    const want = V.wantedReaches(bx, AHEAD);
     for (const k of want) if (!voy.slots.has(k) && !voy.queue.includes(k)) voy.queue.push(k);
     voy.queue = voy.queue.filter((k) => want.includes(k) && !voy.slots.has(k));
     const nextK = voy.queue.find((k) => voy.defs.has(V.idOf(k)));
@@ -540,6 +544,8 @@ export function createFantasyHost(o) {
     for (const k of [...voy.slots.keys()]) if (!want.includes(k)) freeSlot(k);
     for (const k of [c.b + 1]) loadDef(V.idOf(k));   // fetch the module after next early (cheap; nothing is built)
     blendTo(c);
+    liftFrame(bx, bz);
+    boat.group.visible = false;   // first person: you are the boat
     for (const s of voy.slots.values()) {
       const T = s.T, lz = bz - s.zo, W = s.ch.width;
       for (const ch of s.tile.children) {
@@ -585,27 +591,146 @@ export function createFantasyHost(o) {
     veil.style.opacity = (Math.max(0, voy.trip - 0.12) * 0.7).toFixed(3);
   }
 
+  // ---- verticality: the world rides up and down round the boat (the boat stays at the physics' y ≈ 0) ----
+  const sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  function swirlMat(tint, alpha, rainbow) {
+    return new THREE.ShaderMaterial({
+      name: 'voyage.swirl', uniforms: { uTime: U.uTime, uAlpha: { value: alpha }, uTint: { value: new THREE.Color(tint) }, uRainbow: { value: rainbow } },
+      vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: /* glsl */`uniform float uTime; uniform float uAlpha; uniform vec3 uTint; uniform float uRainbow; varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+vec3 hue(float h){ return clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
+void main(){
+  float s = sin(vUv.x * 6.2831 * 5.0 + vUv.y * 18.0 - uTime * 3.0), band = smoothstep(0.1, 1.0, s);
+  float fr = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 1.5);
+  vec3 c = mix(uTint, hue(fract(vUv.y * 0.6 + vUv.x - uTime * 0.08)), uRainbow);
+  gl_FragColor = vec4(c * (0.5 + band), uAlpha * (0.25 + 0.75 * band) * (0.35 + 0.65 * fr));
+  #include <colorspace_fragment>
+}`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+  }
+  function clearFeature() {
+    if (!voy || !voy.fx) return;
+    root.remove(voy.fx.group); for (const x of voy.fx.res) x.dispose(); voy.fx = null;
+  }
+  // the meshes of the crossing nearest the boat: a tunnel (wormhole), a funnel (waterspout), glowing rails (flume)
+  function buildFeature(F) {
+    clearFeature();
+    const g = new THREE.Group(); g.name = `fantasy.voyage.feature.${F.s}`; const res = [];
+    const add = (geo, mat) => { res.push(geo, mat); const m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = 5; g.add(m); return m; };
+    const { f, xs, La, Lb, z0, m } = F, yaw = -Math.atan(m);
+    if (f.type === 4) {   // wormhole: a spinning tube of light along the river
+      const geo = new THREE.CylinderGeometry(15, 15, f.span * 2, 48, 1, true); geo.rotateZ(Math.PI / 2);
+      const t = add(geo, swirlMat(0x9a7aff, 0.55, 0.85)); t.position.set(xs, La + 3, z0); t.rotation.y = yaw;
+      const geo2 = new THREE.TorusGeometry(16, 1.2, 12, 64); geo2.rotateY(Math.PI / 2);
+      for (const d of [-1, 1]) { const r = add(d < 0 ? geo2 : geo2.clone(), swirlMat(0xffffff, 0.9, 1)); r.position.set(xs + d * f.span * Math.cos(yaw), La + 3, z0 - d * f.span * Math.sin(yaw)); r.rotation.y = yaw; }
+    } else if (f.type === 3) {   // waterspout: a twisting funnel you ride up through
+      const top = Math.max(La, Lb) + f.H + 30, pts = [];
+      for (let i = 0; i <= 12; i++) { const t = i / 12; pts.push(new THREE.Vector2(f.span * (0.32 + 0.3 * t * t), Math.min(La, Lb) - 4 + t * (top - Math.min(La, Lb) + 4))); }
+      const geo = new THREE.LatheGeometry(pts, 48);
+      const c = add(geo, swirlMat(0xbfefff, 0.32, 0.35)); c.position.set(xs, 0, z0);
+      voy.fxSpin = c;
+    } else if (f.type === 2) {   // sky flume: two glowing rails along the raised band
+      for (const side of [-1, 1]) {
+        const pts = [];
+        for (let x = xs - f.span * 1.05; x <= xs + f.span * 1.05; x += 6) { const zc = z0 + m * (x - xs); pts.push(new THREE.Vector3(x, V.elevation(x, zc, F) + 1.2, zc + side * (BAND_W + 3))); }
+        add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), pts.length * 3, 0.55, 8, false), swirlMat(0xffe0a0, 0.95, 1));
+      }
+    }
+    g.traverse((o) => o.layers.enable(FAR_LAYER));
+    root.add(g);
+    voy.fx = { s: F.s, group: g, res };
+  }
+  const BAND_W = V.BAND;
+
+  // per frame: the boat's height on the river, the world offset, the water's lift uniforms
+  function liftFrame(bx, bz) {
+    const F = V.featureAt(bx), Y = V.elevation(bx, bz, F);
+    voy.F = F; voy.Y = Y;
+    const u = waterMat.uniforms;
+    u.uLift.value.set(F.xs, F.La, F.Lb, F.f.span); u.uLift2.value.set(F.f.type, F.f.H, Y, BAND_W); u.uBandZ.value.set(F.z0, F.m);
+    for (const s of voy.slots.values()) s.tile.position.y = V.level(s.k) - Y;
+    if (!voy.fx || voy.fx.s !== F.s) buildFeature(F);
+    voy.fx.group.position.y = -Y;
+    if (voy.gorge) { const k = V.reachOf(bx); voy.gorge.keep([k - 1, k, k + 1, k + 2].slice(0, AHEAD + 3)); voy.gorge.update(Y, def.atmosphere); }
+    if (voy.fxSpin && voy.fxSpin.parent) voy.fxSpin.rotation.y = time * 1.6;
+    // the flat mirror is wrong on a slope: fade it out round rapids, flumes and spouts
+    const near = F.f.type === 4 ? 1 : sst(F.f.span, F.f.span * 1.5, Math.abs(bx - F.xs));
+    u.uMirror.value = (def.waterUniforms.mirror || 0) * near;
+  }
+
+  // the river current: carries the boat downstream on top of its own speed, and holds it on the river line
+  function carry(sim, dt) {
+    if (!voy || !sim || !sim.st || !(dt > 0)) return;
+    const st = sim.st, m = V.riverSlope(st.px), n = Math.hypot(1, m);
+    st.px += V.CURRENT * dt / n; st.pz += V.CURRENT * dt * m / n;
+    st.pz += (V.riverZ(st.px) - st.pz) * Math.min(1, dt * 0.8);
+  }
+
+  // first person: eye on the boat looking down the river (up the flumes, down the falls, round inside a spout);
+  // drag (mouse or touch) to look around, it eases back ahead ~2.5 s after letting go
+  const look = { yaw: 0, pitch: 0, drag: null, last: -1e9, camYaw: null, camPitch: 0, bound: null };
+  const _eye = new THREE.Vector3(), _dir = new THREE.Vector3();
+  function bindLook() {
+    const el = renderer.domElement;
+    if (look.bound || !el || typeof el.addEventListener !== 'function') return;
+    const down = (e) => { if (!voy || (e.button != null && e.button > 0)) return; look.drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; };
+    const move = (e) => {
+      if (!look.drag || e.pointerId !== look.drag.id) return;
+      look.yaw -= (e.clientX - look.drag.x) * 0.0045; look.pitch = clamp(look.pitch - (e.clientY - look.drag.y) * 0.0035, -1.1, 1.1);
+      look.drag.x = e.clientX; look.drag.y = e.clientY; look.last = time;
+    };
+    const up = () => { look.drag = null; look.last = time; };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+    for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.addEventListener(k, up);
+    look.bound = () => { el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); for (const k of ['pointerup', 'pointercancel', 'pointerleave']) el.removeEventListener(k, up); };
+  }
+  function cameraFP(cam, S, dt) {
+    if (!voy || !cam) return false;
+    const bx = S.position.x, bz = S.position.z, F = V.featureAt(bx), Y = V.elevation(bx, bz, F);
+    _eye.set(bx, (S.position.y || 0) + 2.6, bz);   // eye height: seated high on the bow
+    const lx = bx + 34, lz = V.riverZ(lx), ly = V.elevation(lx, lz) - Y + 0.8;
+    _dir.set(lx - bx, ly - _eye.y, lz - bz).normalize();
+    let spin = 0;
+    if (F.f.type === 3) { const u = (bx - F.xs) / F.f.span; if (Math.abs(u) < 1) spin = 0.5 * Math.sin(Math.PI * (u + 1)); }   // swung round inside the spout, then ahead again
+    if (!look.drag && time - look.last > 2.5) { const k = Math.min(1, dt * 1.2); look.yaw -= wrapA(look.yaw) * k; look.pitch -= look.pitch * k; }
+    const ty = Math.atan2(-_dir.z, _dir.x) + spin + look.yaw, tp = Math.asin(clamp(_dir.y, -1, 1)) + look.pitch;
+    const k = look.camYaw == null ? 1 : Math.min(1, dt * 6);
+    look.camYaw = look.camYaw == null ? ty : look.camYaw + wrapA(ty - look.camYaw) * k; look.camPitch += (tp - look.camPitch) * k;
+    const cp = Math.cos(look.camPitch);
+    cam.position.copy(_eye);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(_eye.x + Math.cos(look.camYaw) * cp, _eye.y + Math.sin(look.camPitch), _eye.z - Math.sin(look.camYaw) * cp);
+    cam.updateMatrixWorld();
+    return true;
+  }
+  const TAU_ = Math.PI * 2;
+
+  // a float, not a sail: the sim's panels, bars and stats step aside while the river is up (the Menu button stays)
+  function chrome(on) {
+    if (!doc || !doc.body || !doc.body.classList) return;
+    if (on && !doc.getElementById('fl-voyage-style') && typeof doc.createElement === 'function') {
+      const st = doc.createElement('style'); st.id = 'fl-voyage-style';
+      st.textContent = 'body.fl-voyage .fl-top,body.fl-voyage .fl-hud,body.fl-voyage .fl-panel,body.fl-voyage .fl-dock>:not(:first-child){display:none!important}body.fl-voyage #fl-fantasy-hud{top:10px}';
+      doc.head.appendChild(st);
+    }
+    doc.body.classList.toggle('fl-voyage', !!on);
+  }
   function voyHud() {
-    const c = voy.c || V.crossing(0), here = V.idOf(c.t < 0.5 ? c.a : c.b);
+    const S_x = lastBoat.x, c = voy.c || V.crossing(0), here = V.idOf(c.t < 0.5 ? c.a : c.b);
     const head = c.a !== c.b ? `${mapName(V.idOf(c.a))} → ${mapName(V.idOf(c.b))}` : mapName(here);
-    return `${V.actOf(c.t < 0.5 ? c.a : c.b).replace(/^\S+ · /, '')} · ${head} · ${voy.drift ? 'drift' : 'sail'} (V)`;
+    const F = voy.F, feat = F && Math.abs(S_x - F.xs) < F.f.span * 1.3 ? ` · ${F.f.name}` : '';
+    return `${V.actOf(c.t < 0.5 ? c.a : c.b).replace(/^\S+ · /, '')} · ${head}${feat}`;
   }
 
   // Drift mode: hold the bow down the river (starboard tack, TWA from voyage.js). Call before windBegin. A helm change
   // from the sailor (the TWA moved since the last drift step) hands the helm back.
   function steer(sim) {
-    if (!voy || !voy.drift || !sim || !sim.st) return;
-    const st = sim.st, ctl = sim.ctl;
-    if (voy.driftTwa != null && Math.abs(ctl.twa - voy.driftTwa) > 0.75) { setDrift(false); return; }
+    if (!voy || !sim || !sim.st) return;   // the river always has the helm (a float, not a sail)
+    const st = sim.st;
     if (st.tackSide < 0 && typeof sim.setTackSide === 'function') sim.setTackSide(1);
-    const twa = V.driftTwa(st.px, st.pz);
-    sim.setControls({ twa }); voy.driftTwa = ctl.twa;
-  }
-  function setDrift(on) {
-    if (!voy) return false;
-    voy.drift = !!on; voy.driftTwa = null;
-    if (typeof o.toast === 'function') o.toast(on ? 'Drift: the river has the helm.' : 'Sailing: you have the helm (V to drift again).');
-    return voy.drift;
+    sim.setControls({ twa: V.driftTwa(st.px, st.pz) });
   }
 
   function cycle(step = 1) {
@@ -621,12 +746,13 @@ export function createFantasyHost(o) {
     if (reflRT) reflRT.dispose();
     if (hud && hud.parentNode) hud.parentNode.removeChild(hud);
     if (veil && veil.parentNode) veil.parentNode.removeChild(veil);
+    if (look.bound) { look.bound(); look.bound = null; }
     if (tripPass && saved.post && saved.post.composer) { saved.post.composer.removePass(tripPass); tripPass.dispose(); }
   }
 
   return {
     setMap, clear, cycle, update, prepass, windBegin, distanceToShore, field, dispose,
-    steer, setDrift, get voyage() { return voy ? { reach: voy.c ? voy.c.k : 0, crossing: voy.c || null, trip: voy.trip, drift: voy.drift, slots: [...voy.slots.keys()] } : null; },
+    steer, carry, camera: cameraFP, get voyage() { return voy ? { reach: voy.c ? voy.c.k : 0, crossing: voy.c || null, trip: voy.trip, drift: voy.drift, slots: [...voy.slots.keys()] } : null; },
     onChange(f) { listeners.add(f); return () => listeners.delete(f); },
     get active() { return !!(root.visible && def); }, get id() { return entry ? entry.id : null; }, get map() { return def; },
     get wind() { return wind; }, get counts() { return kit ? kit.counts : null; }, get sunDir() { return U.uSunDir.value; },

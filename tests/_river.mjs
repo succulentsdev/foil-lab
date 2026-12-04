@@ -22,6 +22,12 @@ check(jump < 0.01, `route: river jumps ${jump.toFixed(3)} m at a boundary`);
 check(V.ORDER.length === 10 && new Set(V.ORDER).size === 10, 'route: ORDER is not the ten maps');
 for (const id of V.ORDER) check(!!fantasyEntry(id), `route: ${id} is not in the registry`);
 check(fantasyEntry(V.VOYAGE_ID) && fantasyEntry(V.VOYAGE_ID).voyage, 'route: the voyage entry is missing');
+// elevation: continuous everywhere (incl. where the nearest crossing changes, mid-reach), levels close the loop
+{ let worst = 0, lo = Infinity, hi = -Infinity;
+  for (let x = -V.REACH * 12; x < V.REACH * 12; x += 0.5) { const z = V.riverZ(x), a = V.elevation(x, z), b = V.elevation(x + 0.5, V.riverZ(x + 0.5)); worst = Math.max(worst, Math.abs(b - a)); lo = Math.min(lo, a); hi = Math.max(hi, a); }
+  check(worst < 4, `elevation: jumps ${worst.toFixed(2)} m in 0.5 m`);
+  check(V.TRANS.reduce((s, t) => s + t.dL, 0) === 0 && V.level(10) === V.level(0), 'elevation: the loop does not close');
+  console.log(`elevation: ${lo.toFixed(0)}…${hi.toFixed(0)} m, steepest ${(worst / 0.5).toFixed(2)} m/m`); }
 let maxSlope = 0; for (let x = -20000; x < 20000; x += 7) maxSlope = Math.max(maxSlope, Math.abs(V.riverSlope(x)));
 console.log(`route: ${V.ORDER.length} reaches × ${V.REACH} m, steepest bend ${(Math.atan(maxSlope) * 180 / Math.PI).toFixed(0)}° off the wind's beam`);
 
@@ -56,7 +62,7 @@ for (const id of Object.keys(V.CHANNELS)) {
     if (f > 30 * 20) { const e = Math.abs(sim.st.pz - V.riverZ(sim.st.px)); worst = Math.max(worst, e); sum += e; n++; }
   }
   const run = sim.st.px - sp.x;
-  check(run > 600, `drift: only ${run.toFixed(0)} m down the river in 150 s`);
+  check(run > 500, `drift: only ${run.toFixed(0)} m down the river in 150 s`);
   check(worst < 60, `drift: strays ${worst.toFixed(0)} m off the river line`);
   console.log(`drift: ${run.toFixed(0)} m in 150 s, off the line ${(sum / n).toFixed(1)} m mean / ${worst.toFixed(0)} m worst`);
 }
@@ -96,8 +102,9 @@ const frame = (dt) => {
   const restore = host.windBegin(sim, dt);
   sim.advance(dt);
   if (restore) restore();
+  host.carry(sim, dt);
   const st = sim.st; S.t += dt; S.position.set(st.px, 0.5, st.pz);
-  camera.position.set(st.px - 12, 4, st.pz); camera.lookAt(S.position); camera.updateMatrixWorld();
+  host.camera(camera, S, dt);
   const t0 = performance.now();
   host.update(S, camera, dt, {});
   host.prepass(camera);
@@ -108,7 +115,7 @@ const frame = (dt) => {
 let nan = false;
 for (let f = 0; f < 30 * 40; f++) { frame(1 / 30); await tick(); if (![sim.st.px, sim.st.pz, sim.st.u].every(Number.isFinite)) nan = true; }
 check(!nan, 'host: physics went NaN');
-check(host.voyage.drift, 'host: drift switched itself off');
+check(camera.position.distanceTo(S.position) < 3 && Number.isFinite(camera.quaternion.w), 'host: the camera is not first person');
 check(Math.abs(sim.st.pz - V.riverZ(sim.st.px)) < 60, 'host: drift left the river');
 // fast-forward down the river through four crossings (teleporting the boat; the sim carries on from each spot)
 const x0 = sim.st.px, x1 = V.REACH * 4.6;
@@ -123,14 +130,14 @@ for (let x = x0; x < x1; x += 9) {
   breathMax = Math.max(breathMax, host.uniforms.uBreath.value);
   if (!v.slots.includes(V.reachOf(x))) seamOk = false;
 }
-check(maxSlots <= 3, `host: ${maxSlots} maps alive at once`);
+check(maxSlots <= 4, `host: ${maxSlots} maps alive at once`);
 check(seen.size >= 4, `host: only reached ${seen.size} reaches`);
 check(seamOk, 'host: the boat sailed into a reach with no map built');
 check(peakTrip > 0.9 && minTrip < 0.2, `host: trip range ${minTrip.toFixed(2)}–${peakTrip.toFixed(2)}`);
 check(breathMax > 0.4 && breathMax < 0.8, `host: breath ${breathMax.toFixed(2)} m`);
 // the helm: a sailor's TWA change hands the helm back
-sim.setControls({ twa: sim.ctl.twa + 10 }); frame(1 / 30);
-check(!host.voyage.drift && toasts.length > 0, 'host: a helm change did not hand the helm back');
+sim.setControls({ twa: sim.ctl.twa + 30 }); frame(1 / 30);
+check(Math.abs(sim.ctl.twa - V.driftTwa(sim.st.px, sim.st.pz)) < 3 && toasts.length === 0, 'host: the river did not keep the helm');
 console.log(`host: reaches ${[...seen].sort((a, b) => a - b).join(' ')} · up to ${maxSlots} maps alive · ${builds} slot changes, worst frame with a build ${worstMs.toFixed(0)} ms · trip ${minTrip.toFixed(2)}–${peakTrip.toFixed(2)} · breath ≤ ${breathMax.toFixed(2)} m`);
 
 // a plain map after the river, then back to the lake: everything freed

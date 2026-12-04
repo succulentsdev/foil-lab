@@ -354,7 +354,22 @@ export const NWAVES = 14;
 const WATER_VS = /* glsl */`
 uniform vec4 uWaveA[${NWAVES}]; uniform vec4 uWaveB[${NWAVES}]; uniform float uWaveT; uniform vec2 uCenter; uniform float uDispFade;
 uniform mat4 uReflMatrix;
-varying vec3 vW; varying float vR; varying vec4 vRefl;
+varying vec3 vW; varying float vR; varying vec4 vRefl; varying float vSlope;
+// Dreaming River verticality (voyage.js elevation): uLift = (seam x, level before, level after, half-length),
+// uLift2 = (type 0 off / 1 rapids / 2 flume / 3 spout / 4 wormhole, arc height, the boat's height (subtracted), band half-width),
+// uBandZ = the band's centre line z = x0 + y·(x − seam)
+uniform vec4 uLift; uniform vec4 uLift2; uniform vec2 uBandZ;
+float liftTerr(float t){ t = clamp(t, 0.0, 1.0) * 3.0; float i = min(floor(t), 2.0); return (i + smoothstep(0.62, 1.0, t - i)) / 3.0; }
+float liftE(vec2 p){
+  if (uLift2.x < 0.5) return 0.0;
+  float u = (p.x - uLift.x) / uLift.w;
+  float e = mix(uLift.y, uLift.z, uLift2.x < 1.5 ? liftTerr((u + 1.0) * 0.5) : smoothstep(-0.35, 0.35, u));
+  if (uLift2.x > 1.5 && uLift2.x < 3.5 && abs(u) < 1.0) {
+    float c = cos(1.5707963 * u), dz = abs(p.y - (uBandZ.x + uBandZ.y * (p.x - uLift.x)));
+    e += uLift2.y * c * c * (1.0 - smoothstep(uLift2.w, uLift2.w + 26.0, dz));
+  }
+  return e - uLift2.z;
+}
 void main(){
   vec2 xz = position.xz + uCenter; float r = length(position.xz);
   float fade = 1.0 - smoothstep(uDispFade * 0.4, uDispFade, r);
@@ -363,6 +378,8 @@ void main(){
     float th = A.z * dot(A.xy, xz) - A.w * uWaveT + B.z; float s = sin(th), c = cos(th);
     d.x -= B.y * A.x * s; d.z -= B.y * A.y * s; d.y += B.x * c; }
   vec3 w = vec3(xz.x, 0.0, xz.y) + d * fade;
+  float e0 = liftE(w.xz); w.y += e0;
+  vSlope = abs(liftE(w.xz + vec2(1.5, 0.0)) - e0) / 1.5 + abs(liftE(w.xz + vec2(0.0, 1.5)) - e0) / 1.5;   // steep water = white water
   vW = w; vR = r; vRefl = uReflMatrix * vec4(w, 1.0);
   gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
 }`;
@@ -381,7 +398,7 @@ uniform sampler2D uReflTex;
 ${FOG_GLSL}
 ${NOISE_GLSL}
 ${SKY_GLSL}
-varying vec3 vW; varying float vR; varying vec4 vRefl;
+varying float vSlope; varying vec3 vW; varying float vR; varying vec4 vRefl;
 void main(){
   vec2 xz = vW.xz;
   // analytic Gerstner normal (approximation at the displaced point)
@@ -492,6 +509,8 @@ void main(){
   float amin = 0.25 * clamp(2.0 - uLook.z, 0.0, 1.0);   // clarity above 1 thins the water further (glass-clear shallows)
   float a = mix(1.0, mix(1.0, amin + (1.0 - amin) * F, min(uLook.z, 1.0)), smoothstep(0.0, 1.0, df));
   a = max(a, length(glow) * 0.5);
+  if (vSlope > 0.12) { float wf = smoothstep(0.12, 0.7, vSlope) * (0.55 + 0.45 * fbm2g(vW.xz * vec2(0.35, 0.12) + vec2(-uTime * 2.2, 0.0)));   // rapids / falls
+    c = mix(c, uFoam * (0.8 + 0.5 * uSunCol), wf); a = max(a, wf); }
   gl_FragColor = vec4(c, clamp(a, 0.0, 1.0));
   ${TAIL}
 }`;
@@ -505,6 +524,7 @@ export function waterMaterial(U, reflTex) {
     uGlowA: { value: new THREE.Color(0x00ffff) }, uGlowB: { value: new THREE.Color(0xff00ff) }, uGlowC: { value: new THREE.Color(0x7a3cff) },
     uLook: { value: new THREE.Vector4(1, 5, 0, 0.3) }, uFx: { value: new THREE.Vector4() }, uFx2: { value: new THREE.Vector4() },
     uLanes: { value: new THREE.Vector4(0, 200, 0.08, 1) }, uRing: { value: new THREE.Vector4(0, 0, 40, 1) },
+    uLift: { value: new THREE.Vector4(0, 0, 0, 50) }, uLift2: { value: new THREE.Vector4() }, uBandZ: { value: new THREE.Vector2() },
     uMirror: { value: 0 }, uSpecPow: { value: 400 }, uFoamAmt: { value: 1 }, uR0: { value: 0.02 }, uSalt: { value: 0 },
   };
   for (const k of ['uWaveT', 'uTime', 'uSunCol', 'uBoat', 'uBoatVel', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight',

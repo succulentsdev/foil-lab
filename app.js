@@ -1140,13 +1140,6 @@ export function start(opts = {}) {
       if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
       gybeNow();
     });
-    // V: Dreaming River drift on / off
-    doc.addEventListener('keydown', (e) => {
-      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'v' && e.key !== 'V') || !fantasyOn() || !fantasy.voyage) return;
-      const tg = e.target && e.target.tagName;
-      if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
-      fantasy.setDrift(!fantasy.voyage.drift);
-    });
     // [ / ]: previous / next fantasy map; \: back to the lake
     doc.addEventListener('keydown', (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || (e.key !== '[' && e.key !== ']' && e.key !== '\\')) return;
@@ -1213,11 +1206,13 @@ export function start(opts = {}) {
     const fwind = fantasyOn() ? fantasy.windBegin(sim, dt) : null;   // fantasy maps: the map's wind field → this step's TWS / TWA
     const o = sim.advance(dt, demoActive ? demo.tick : course && !courseBroken && isFn(course, 'update') ? courseStep : null);
     if (fwind) fwind();
+    if (fantasyOn() && isFn(fantasy, 'carry')) fantasy.carry(sim, dt);   // Dreaming River: the current carries the boat downstream
     buildState(o, dt);
     boat.group.position.copy(S.position);
     boat.group.quaternion.copy(S.quaternion);
     boat.update(S);
     if (fly.on) flyStep(dt); else rig.update(S, dt);
+    if (!fly.on && fantasyOn() && fantasy.voyage && isFn(fantasy, 'camera')) fantasy.camera(camera, S, dt);   // Dreaming River: first person, drag to look
     if (VIEW.key && VIEW.cam) placeViewCamera(VIEW.cam);   // pass 01: screenshot views
     // slide the scenery first, so the water reads this frame's shore-field origin
     if (terrain) {
