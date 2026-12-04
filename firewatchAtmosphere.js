@@ -180,10 +180,9 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     vignetteEl = document.createElement('div');
     vignetteEl.className = 'fw-vignette';
     vignetteEl.setAttribute('aria-hidden', 'true');
-    vignetteEl.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:1;'
+    // fixed over the viewport (the sim fills it), above the canvas and below #ui (z-index 10) and the panels
+    vignetteEl.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;'
       + 'background:radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(0,0,0,1) 100%);opacity:0';
-    const host = renderer.domElement.parentNode;
-    if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
     renderer.domElement.insertAdjacentElement('afterend', vignetteEl);
   }
   // toggle stays visible so lab mode can be switched off

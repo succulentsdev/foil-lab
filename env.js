@@ -2006,6 +2006,11 @@ void main() {
     float fogD = (1.0 - exp(-dist / 240.0)) * 0.85 * (1.0 - step(0.5, uAtmOn));
     col = mix(col, srgb2lin(uFarWater), fogD);
     float fogOut = uAtmOn > 0.5 ? 1.0 - exp(-uFogDen * uFogDen * vViewZ * vViewZ) : 0.0;
+    if (uAtmOn > 0.5 && uDayHaze > 0.0) {   // + terrain's height haze, as the full shader: the far water fades with the land
+      float hc = max(cameraPosition.y, 0.0), hp = max(vWorld.y, 0.0), dh = hp - hc;
+      float od = abs(dh) > 1.0 ? uHazeH * (exp(-hc / uHazeH) - exp(-hp / uHazeH)) / dh : exp(-hc / uHazeH);
+      fogOut = 1.0 - (1.0 - fogOut) * exp(-od * dist * uDayHaze);
+    }
     float fogA = max(fogD, fogOut);
     // --- sun / moon path: Beckmann lobe on the macro normal, near sparkles; by day posterised into two flat steps
     vec3 H = normalize(V + L);
