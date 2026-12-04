@@ -34,29 +34,35 @@ for (const p of POOLS) {
   }
 }
 const BRIDGES = [], ARCHES = [];
-for (let k = 0; k < 6; k++) { const x = -T / 2 + (k + 0.3) * (T / 6) + L.range(-60, 60); BRIDGES.push({ x, y: rimH(x) * L.range(0.6, 0.82), seed: 10 + k }); }
+for (let k = 0; k < 6; k++) { const x = -T / 2 + (k + 0.3) * (T / 6) + L.range(-60, 60); BRIDGES.push({ x, y: rimH(x) * L.range(0.34, 0.62), seed: 10 + k }); }
 for (let k = 0; k < 3; k++) { const x = -T / 2 + (k + 0.8) * (T / 3) + L.range(-40, 40); ARCHES.push({ x, seed: 30 + k }); }
-const FALLS = [];
-for (let k = 0; FALLS.length < 34 && k < 400; k++) {
+const FALLS = [{ x: 90, side: 1, w: 18, ph: 0.4 }, { x: 150, side: -1, w: 16, ph: 2.1 }];   // two either side of the course just ahead of the start
+for (let k = 0; FALLS.length < 40 && k < 400; k++) {
   const x = L.range(-T / 2, T / 2), side = L() < 0.5 ? -1 : 1;
   if (FALLS.some((f) => Math.abs(wrapD(x - f.x, T)) < 45 && f.side === side) || Math.abs(wrapD(x - SPAWN.x, T)) < 60) continue;
-  FALLS.push({ x, side, w: L.range(6, 16), ph: L() * TAU });
+  FALLS.push({ x, side, w: L.range(9, 22), ph: L() * TAU });
 }
 
 // ---- geometry ----
 // how far the wall face is set back from the water's edge at height y (flowing undercut bands; always >= 0)
 const erode = (x, y) => 4.5 + 4.5 * Math.sin(y * 0.11 + 3 * fbm2(x * 0.004, 1.7, 3)) + 2.2 * Math.sin(y * 0.29 + x * 0.013) + 5 * Math.exp(-Math.max(0, y) / 7);
+// carved vertical relief along the wall: deep alcoves between buttress ribs, finer flutes on them (>= 0, a setback)
+const relief = (x, y, side) => {
+  const q = x + side * 377, w = fbm2(q * 0.006, y * 0.004 + side, 2);
+  const rib = Math.pow(0.5 + 0.5 * Math.sin(q * 0.052 + 4 * w), 2.2), flute = Math.pow(0.5 + 0.5 * Math.sin(q * 0.23 + y * 0.012 + 2 * w), 3);
+  return 15 * rib + 3.2 * flute * (1 - 0.6 * rib);
+};
 // one stretch of wall (one side), in local coordinates round its centre; face, rim lip and the plateau behind it
 function wallSegment(x0, x1, side, hi) {
-  const nu = hi ? 30 : 18, nv = hi ? 44 : 26, back = hi ? 8 : 5;
+  const nu = hi ? 64 : 34, nv = hi ? 44 : 26, back = hi ? 8 : 5;
   const cx = (x0 + x1) / 2, cz = zc(cx) + side * (HW(cx) + 30);
   const cols = nv + 1 + back, pos = new Float32Array((nu + 1) * cols * 3), uv = new Float32Array((nu + 1) * cols * 2), idx = [];
   for (let i = 0; i <= nu; i++) {
     const x = x0 + (x1 - x0) * (i / nu), bank = zc(x) + side * HW(x), top = rimH(x);
     for (let j = 0; j < cols; j++) {
       let y, o;
-      if (j <= nv) { const v = j / nv; y = -6 + (top + 6) * v; o = erode(x, y) + (v > 0.94 ? (v - 0.94) * 120 : 0); }
-      else { const b = (j - nv) / back; o = erode(x, top) + 7 + Math.pow(b, 1.6) * (T / 2 - HW(x) - 40); y = top + 3 - 8 * b + 10 * (tileNoise(x, o, T, 1 / 90) - 0.5) * b; }
+      if (j <= nv) { const v = j / nv; y = -6 + (top + 6) * v; o = erode(x, y) + relief(x, y, side) * smooth(-6, 10, y) + (v > 0.94 ? (v - 0.94) * 120 : 0); }
+      else { const b = (j - nv) / back; o = erode(x, top) + relief(x, top, side) + 7 + Math.pow(b, 1.6) * (T / 2 - HW(x) - 40); y = top + 3 - 8 * b + 10 * (tileNoise(x, o, T, 1 / 90) - 0.5) * b; }
       const k = i * cols + j;
       pos[k * 3] = x - cx; pos[k * 3 + 1] = y; pos[k * 3 + 2] = bank + side * o - cz;
       uv[k * 2] = x; uv[k * 2 + 1] = y;
@@ -147,9 +153,9 @@ export default {
     const wallMat = kit.fx({ name: 'mirage.walls', features: ['STRATA', 'DETAIL', 'WET'], color: 0x9a4624, color2: 0x5a3070, params: [0.3, 0.4, 0, 0], params2: [0, 1, 1.6, 0], detail: [0.12, 0.45, 0.5, 0.65], rim: 0x8a4a3a, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
     const hoodooMat = kit.fx({ name: 'mirage.hoodoo', features: ['STRATA', 'DETAIL', 'WET'], color: 0xc0602a, color2: 0x7a3a5a, params: [0.35, 0.6, 0, 0], params2: [0, 1, 1.4, 0], detail: [0.2, 0.15, 0.45, 0.6], rim: 0xffb070, rimPow: 3, spec: 0.3 });
     const archMat = kit.fx({ name: 'mirage.arch', features: ['STRATA', 'DETAIL'], color: 0xa04a3a, color2: 0x3a6a8a, params: [0.3, 0.6, 0, 0], detail: [0.15, 0.15, 0.45, 0.6], rim: 0x6af0ff, rimPow: 3, spec: 0.3 });
-    const crystalMat = kit.fx({ name: 'mirage.crystal', features: ['ICE', 'IRID'], color: 0x2a5ad0, color2: 0xc8f8ff, params: [0.8, 0.8, 1.6, 0], rim: 0x8affff, rimPow: 2, spec: 0.9 });
-    const glowMat = kit.fx({ name: 'mirage.crystal.glow', features: ['GLOW', 'PULSE'], color: 0x5af0ff, emissive: 0x1a6a8a, params2: [0, 1, 0.8, 0.05], alpha: 0.5, additive: true, transparent: true, depthWrite: false });
-    const fallMat = kit.fx({ name: 'mirage.upfall', features: ['BEAM'], color: 0xc8fff4, params: [1.4, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const crystalMat = kit.fx({ name: 'mirage.crystal', features: ['ICE', 'IRID'], color: 0x4a8af0, color2: 0xe0ffff, emissive: 0x1a8ab0, params: [0.8, 0.8, 1.6, 0], rim: 0xb0ffff, rimPow: 1.6, spec: 0.9 });
+    const glowMat = kit.fx({ name: 'mirage.crystal.glow', features: ['GLOW', 'PULSE'], color: 0x7af8ff, emissive: 0x2aa8d0, params2: [0, 1, 0.8, 0.05], alpha: 0.75, additive: true, transparent: true, depthWrite: false });
+    const fallMat = kit.fx({ name: 'mirage.upfall', features: ['BEAM'], color: 0xd8fff8, params: [3.6, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const swirlMat = kit.fx({ name: 'mirage.upfall.base', features: ['RIPPLE'], color: 0xfff0c0, params: [0.12, 6, 1.6, 1.4], additive: true, transparent: true, depthWrite: false });
     const farMat = kit.fx({ name: 'mirage.far', features: ['FAR', 'STRATA', 'DETAIL'], color: 0x8a3a2a, color2: 0x4a2a5a, params: [0.08, 0.4, 0, 0], detail: [0.03, 1.5, 0.3, 0.8], rim: 0xffa060, rimPow: 2.5, spec: 0.15, side: THREE.DoubleSide });
 
@@ -176,12 +182,12 @@ export default {
     }
 
     // waterfalls pouring upward off the water's edge, climbing the walls into mist
-    const fg = new THREE.CylinderGeometry(1, 0.7, 1, hi ? 18 : 10, hi ? 12 : 6, true, -Math.PI / 2, Math.PI); fg.translate(0, 0.5, 0);
+    const fg = new THREE.CylinderGeometry(1.7, 0.8, 1, hi ? 18 : 10, hi ? 12 : 6, true, -Math.PI / 2, Math.PI); fg.translate(0, 0.5, 0);
     const falls = kit.instanced(fg, fallMat, FALLS.length, 'mirage.upfalls');
     const sg = new THREE.PlaneGeometry(2, 2); sg.rotateX(-Math.PI / 2);
     const swirls = kit.instanced(sg, swirlMat, FALLS.length, 'mirage.upfalls.base');
     FALLS.forEach((f, i) => {
-      const bank = zc(f.x) + f.side * (HW(f.x) + erode(f.x, 2) - 2), h = rimH(f.x) * r.range(1.05, 1.3);
+      const bank = zc(f.x) + f.side * (HW(f.x) + erode(f.x, 2) + relief(f.x, 2, f.side) * smooth(-6, 10, 2) - 2), h = rimH(f.x) * r.range(1.05, 1.3);
       const ry = -Math.atan(zcd(f.x)) + (f.side > 0 ? 0 : Math.PI);
       setInst(falls, i, f.x, -0.5, bank, ry, f.w, 0, 0, h);
       setInst(swirls, i, f.x, 0.12, bank - f.side * f.w * 0.6, r() * TAU, f.w * 1.6);
