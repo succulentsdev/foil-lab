@@ -2,9 +2,10 @@
 // round a core) on gnarled buttress-root arches you can sail under, a layered roof of fronds overhead with gaps the sun
 // shafts fall through, moss and vine strands hanging from every root and branch and swaying in the wind, painterly moss,
 // wet dark wood at the waterline with lily pads and ripple rings where the roots go in, and golden pollen in the light.
+// Low limbs hang frond clusters into the upper frame; cypress knees, half-sunk mossy logs and lily rafts fill the water.
 // Wind: sheltered and soft, swirling round the trunks and roots, puffing up under the sun shafts.
 import * as THREE from 'three';
-import { TAU, rng, wrapD, tileNoise, clamp, smooth, organicTube, archGeometry, cardCluster, mergeGeoms, setInst, FOG_GLSL } from './core.js';
+import { TAU, rng, wrapD, tileNoise, clamp, smooth, organicTube, archGeometry, cardCluster, mergeGeoms, setInst, loopFbm, FOG_GLSL } from './core.js';
 
 const T = 1600;
 const SPAWN = { x: 0, z: 140 };
@@ -20,13 +21,21 @@ for (let tries = 0; TREES.length < 20 && tries < 8000; tries++) {
   TREES.push({ x, z, R: L.range(7, 11), H: L.range(120, 175), spin: L.sign(), seed: 1 + Math.floor(L() * 1e6) });
 }
 const nearestTrunk = (x, z) => { let best = Infinity; for (const t of TREES) best = Math.min(best, Math.hypot(wrapD(x - t.x, T), wrapD(z - t.z, T)) - t.R); return best; };
-// sun shafts: open water between crowns
-const BEAMS = [];
-for (let tries = 0; BEAMS.length < 40 && tries < 8000; tries++) {
-  const x = L.range(-T / 2, T / 2), z = L.range(-T / 2, T / 2), d = nearestTrunk(x, z);
-  if (d < 60 || d > 200) continue;
-  if (BEAMS.some((b) => Math.hypot(wrapD(x - b.x, T), wrapD(z - b.z, T)) < 65)) continue;
-  BEAMS.push({ x, z, r: L.range(4, 10), ph: L() * TAU });
+// sun shafts: groups of 3-5 parallel shafts through one opening in the crowns, over open water
+const SHAFT_GROUPS = [], BEAMS = [];
+{
+  const px = -SUN.z, pz = SUN.x, pl = Math.hypot(px, pz), bx = SUN.x / Math.hypot(SUN.x, SUN.z), bz = SUN.z / Math.hypot(SUN.x, SUN.z);
+  for (let tries = 0; SHAFT_GROUPS.length < 13 && tries < 8000; tries++) {
+    const x = L.range(-T / 2, T / 2), z = L.range(-T / 2, T / 2), d = nearestTrunk(x, z);
+    if (d < 70 || d > 200) continue;
+    if (SHAFT_GROUPS.some((b) => Math.hypot(wrapD(x - b.x, T), wrapD(z - b.z, T)) < 220)) continue;
+    const g = { x, z, ph: L() * TAU }; SHAFT_GROUPS.push(g);
+    const n = 3 + Math.floor(L() * 3);
+    for (let k = 0; k < n; k++) {
+      const o = (k - (n - 1) / 2) * L.range(10, 17), j = L.range(-7, 7);
+      BEAMS.push({ x: x + (px / pl) * o + bx * j, z: z + (pz / pl) * o + bz * j, r: L.range(2.6, 6.5), ph: L() * TAU });
+    }
+  }
 }
 // gaps in the frond roof where each shaft comes through (the shaft leans toward the sun)
 const ROOF_Y = 140;
@@ -41,10 +50,31 @@ for (let tries = 0; ARCHES.length < 7 && tries < 8000; tries++) {
   ARCHES.push({ x, z, ry: L() * TAU, span: L.range(70, 105), h: L.range(22, 30), seed: 1 + Math.floor(L() * 1e6) });
 }
 
+// half-sunk mossy logs drifting in the channels (a 20 m log at scale 1, lying along its ry)
+const LOGS = [];
+for (let tries = 0; LOGS.length < 46 && tries < 8000; tries++) {
+  const x = L.range(-T / 2, T / 2), z = L.range(-T / 2, T / 2), d = nearestTrunk(x, z);
+  if (d < 35 || d > 230 || Math.hypot(wrapD(x - SPAWN.x, T), wrapD(z - SPAWN.z, T)) < 70) continue;
+  if (LOGS.some((l) => Math.hypot(wrapD(x - l.x, T), wrapD(z - l.z, T)) < 70)) continue;
+  if (ARCHES.some((a) => Math.hypot(wrapD(x - a.x, T), wrapD(z - a.z, T)) < 60)) continue;
+  const s = L.range(0.7, 1.35);
+  LOGS.push({ x, z, ry: L() * TAU, s, len: 20 * s, rad: 1.25 * s, v: Math.floor(L() * 3), roll: L.range(-0.06, 0.06) });
+}
+const nearestLog = (x, z) => {
+  let best = Infinity;
+  for (const l of LOGS) {
+    const dx = wrapD(x - l.x, T), dz = wrapD(z - l.z, T), c = Math.cos(l.ry), sn = Math.sin(l.ry);
+    const along = Math.max(-l.len / 2, Math.min(l.len / 2, dx * c - dz * sn)), ex = dx - along * c, ez = dz + along * sn;
+    best = Math.min(best, Math.hypot(ex, ez) - l.rad);
+  }
+  return best;
+};
+
 // ---- one tree: three fluted strands wound round a core, gnarled buttress roots, branches → in local metres:
-// { parts, tips (leaf clusters), hangs (moss strand anchors: x, y, z, len), feet (where wood meets water: x, z, r) }
-function buildTree(t) {
-  const r = rng(t.seed), parts = [], tips = [], hangs = [], feet = [];
+// { parts, tips (leaf clusters), hangs (moss strand anchors: x, y, z, len), feet (where wood meets water: x, z, r),
+//   low (frond clusters on the low limbs and fern tufts on the roots: x, y, z, s, droop) }
+function buildTree(t, hi = true) {
+  const r = rng(t.seed), parts = [], tips = [], hangs = [], feet = [], low = [];
   const { R, H } = t, turns = r.range(0.5, 1.0) * t.spin;
   const lean = [r.range(-0.08, 0.08) * H, r.range(-0.08, 0.08) * H];
   const axis = (s) => [lean[0] * s * s, -6 + s * (H * 0.92 + 6), lean[1] * s * s];   // trunk centre line, s 0..1
@@ -55,12 +85,12 @@ function buildTree(t) {
       const rad = R * (0.5 * (1 - 0.45 * s) + 0.9 * Math.exp(-s * 9));
       pts.push(new THREE.Vector3(cx + Math.cos(a) * rad, cy, cz + Math.sin(a) * rad));
     }
-    parts.push(organicTube(pts, { segments: 52, radial: 22, radius: (s) => R * (0.52 - 0.32 * s) * (1 + 0.6 * Math.exp(-s * 10)), bulge: 0.18, seed: t.seed + k,
+    parts.push(organicTube(pts, { segments: hi ? 56 : 36, radial: hi ? 22 : 14, radius: (s) => R * (0.52 - 0.32 * s) * (1 + 0.6 * Math.exp(-s * 10)), bulge: 0.18, seed: t.seed + k,
       flutes: 7, flute: 0.3, fluteTwist: turns * 0.8, gnarl: 0.12 }));
   }
   {
     const pts = []; for (let i = 0; i <= 8; i++) { const [cx, cy, cz] = axis(i / 8); pts.push(new THREE.Vector3(cx, cy, cz)); }
-    parts.push(organicTube(pts, { segments: 32, radial: 14, radius: (s) => R * (0.62 - 0.4 * s), bulge: 0.12, seed: t.seed + 9, flutes: 6, flute: 0.25, gnarl: 0.1 }));
+    parts.push(organicTube(pts, { segments: hi ? 32 : 20, radial: hi ? 14 : 10, radius: (s) => R * (0.62 - 0.4 * s), bulge: 0.12, seed: t.seed + 9, flutes: 6, flute: 0.25, gnarl: 0.1 }));
   }
   feet.push({ x: 0, z: 0, r: R * 1.5, trunk: true });
   // buttress roots: leave the trunk high, stay high across the span, dive into the water at the far foot
@@ -75,7 +105,7 @@ function buildTree(t) {
     }
     const last = pts[pts.length - 1]; pts.push(new THREE.Vector3(last.x * 1.06, -12, last.z * 1.06));
     const rootR = (s) => (R / 9) * (3.6 - 2.0 * s);
-    parts.push(organicTube(pts, { segments: 44, radial: 14, radius: rootR, bulge: 0.18, seed: t.seed + 20 + j,
+    parts.push(organicTube(pts, { segments: hi ? 76 : 40, radial: hi ? 16 : 11, radius: rootR, bulge: 0.18, seed: t.seed + 20 + j,
       flutes: 5, flute: 0.34, fluteTwist: r.range(-0.6, 0.6), gnarl: 0.16 }));
     // moss strands from the underside of the root's arch, and the point where it enters the water
     const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.5);
@@ -83,6 +113,7 @@ function buildTree(t) {
     for (let i = 0; i <= 80; i++) {
       const s = i / 80, p = curve.getPointAt(s), rr = rootR(s);
       if (!wet && p.y < 0) wet = { x: p.x, z: p.z, r: rr * 1.15 };
+      if (i % 13 === 6 && s > 0.12 && s < 0.6 && r() < 0.7) low.push({ x: p.x, y: p.y + rr * 0.8, z: p.z, s: r.range(0.32, 0.55), droop: 0.1 });   // fern tuft on the root
       if (i % 7 === 3 && s > 0.1 && s < 0.85 && p.y - rr > 5 && r() < 0.8) {
         const top = p.y - rr * 0.8;
         hangs.push({ x: p.x + r.range(-0.4, 0.4) * rr, y: top, z: p.z + r.range(-0.4, 0.4) * rr, len: Math.min(r.range(4, 17), top - 0.8) });
@@ -99,7 +130,7 @@ function buildTree(t) {
       pts.push(new THREE.Vector3(start.x + dir.x * len * s, start.y + up * Math.sin(s * Math.PI * 0.5) - 6 * s * s * (depth ? 0.3 : 1), start.z + dir.z * len * s));
     }
     parts.push(organicTube(pts, depth ? { segments: 18, radial: 7, radius: (s) => rad0 * (1 - 0.78 * s), bulge: 0.16, seed }
-      : { segments: 40, radial: 11, radius: (s) => rad0 * (1 - 0.78 * s), bulge: 0.16, seed, flutes: 4, flute: 0.22, gnarl: 0.12 }));
+      : { segments: hi ? 48 : 30, radial: hi ? 12 : 9, radius: (s) => rad0 * (1 - 0.78 * s), bulge: 0.16, seed, flutes: 4, flute: 0.22, gnarl: 0.12 }));
     const curve = new THREE.CatmullRomCurve3(pts);
     for (let i = 0; i < (depth ? 3 : 4); i++) { const s = 0.55 + 0.45 * (i / (depth ? 2 : 3)), p = curve.getPointAt(s); tips.push({ x: p.x, y: p.y + 4, z: p.z, s: depth ? 0.85 : 1.15 }); }
     for (let i = 0; i < (depth ? 2 : 4); i++) {
@@ -118,13 +149,51 @@ function buildTree(t) {
       branch(p, new THREE.Vector3(Math.cos(aa), 0, Math.sin(aa)), r.range(28, 48), r.range(8, 22), R * 0.16, t.seed + 60 + j * 3 + k, 1);
     }
   }
+  // low limbs: leave the trunk at 25-55 m, reach out and droop, frond clusters along their outer half (the upper frame)
+  const nLow = 3 + Math.floor(r() * 3), l0 = r() * TAU;
+  for (let j = 0; j < nLow; j++) {
+    const s0 = r.range(0.2, 0.4), [cx, cy, cz] = axis(s0), a = l0 + (j / nLow) * TAU + r.range(-0.4, 0.4), len = r.range(34, 62), rad0 = R * 0.2;
+    const pts = [];
+    for (let i = 0; i <= 8; i++) { const s = i / 8, rr = R * 0.45 + len * s; pts.push(new THREE.Vector3(cx + Math.cos(a) * rr, cy + 9 * Math.sin(s * Math.PI * 0.55) - 17 * s * s, cz + Math.sin(a) * rr)); }
+    parts.push(organicTube(pts, { segments: hi ? 30 : 18, radial: hi ? 10 : 7, radius: (s) => rad0 * (1 - 0.75 * s), bulge: 0.16, seed: t.seed + 80 + j, flutes: hi ? 4 : 0, flute: 0.2, gnarl: 0.1 }));
+    const c = new THREE.CatmullRomCurve3(pts);
+    for (let k = 0; k < 4; k++) {
+      const p = c.getPointAt(0.42 + 0.58 * (k / 3));
+      low.push({ x: p.x + r.range(-2, 2), y: p.y + r.range(-1, 1.5), z: p.z + r.range(-2, 2), s: r.range(0.8, 1.35), droop: r.range(0.2, 0.42) });
+      if (r() < 0.7) hangs.push({ x: p.x, y: p.y - rad0 * 0.4, z: p.z, len: Math.min(r.range(8, 24), p.y - 6) });
+    }
+  }
   tips.push({ x: lean[0], y: H * 0.95, z: lean[1], s: 1.4 });
-  return { parts, tips, hangs, feet };
+  return { parts, tips, hangs, feet, low };
 }
 
 // ---- small geometries ----
+// a cypress knee: a knobbly woody cone 1 m tall, 1 m across at the base (uv like a tube: x metres up, y turns round)
+function kneeGeometry(seed, hi) {
+  const pts = [[1, -0.3], [0.85, 0], [0.55, 0.3], [0.36, 0.62], [0.3, 0.85], [0.22, 1.0], [0, 1.06]].map(([x, y]) => new THREE.Vector2(x * 0.5, y));
+  const g = new THREE.LatheGeometry(pts, hi ? 10 : 7), p = g.attributes.position, uv = g.attributes.uv;
+  for (let k = 0; k < p.count; k++) {
+    const x = p.getX(k), y = p.getY(k), z = p.getZ(k), u = uv.getX(k), f = 1 + 0.32 * (loopFbm(u, y * 2.5 + seed, 3) - 0.5) * 2;
+    p.setXYZ(k, x * f + 0.06 * y * y, y, z * f); uv.setXY(k, y * 1.6, u);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+// a fallen log, 20 m long along x, radius about 1.25 m, gnarled, with two broken branch stubs
+function logGeometry(seed, hi) {
+  const r = rng(seed), parts = [], pts = [];
+  for (let i = 0; i <= 6; i++) { const s = i / 6; pts.push(new THREE.Vector3((s - 0.5) * 20, r.range(-0.15, 0.15), Math.sin(s * Math.PI) * r.range(-1.2, 1.2))); }
+  parts.push(organicTube(pts, { segments: hi ? 40 : 24, radial: hi ? 14 : 9, radius: (s) => 1.25 * (1.12 - 0.3 * s) * (1 + 0.25 * Math.exp(-s * 12)), bulge: 0.14, seed, flutes: hi ? 6 : 0, flute: 0.18, gnarl: 0.18 }));
+  for (let k = 0; k < 2; k++) {
+    const x = r.range(-6, 7), a = r.range(0.4, 1.2) * r.sign(), len = r.range(2.5, 5);
+    parts.push(organicTube([new THREE.Vector3(x, 0.4, 0), new THREE.Vector3(x + Math.cos(a) * len * 0.5, 0.4 + len * 0.6, Math.sin(a) * len * 0.3), new THREE.Vector3(x + Math.cos(a) * len, 0.6 + len, Math.sin(a) * len * 0.5)],
+      { segments: 6, radial: hi ? 8 : 6, radius: (s) => 0.45 * (1 - 0.6 * s), bulge: 0.1, seed: seed + k }));
+  }
+  const g = mergeGeoms(parts); for (const q of parts) q.dispose();
+  return g;
+}
 function lilyPadGeometry() {
-  const notch = 0.22, g = new THREE.CircleGeometry(1, 32, notch / 2, TAU - notch);
+  const notch = 0.22, g = new THREE.CircleGeometry(1, 22, notch / 2, TAU - notch);
   g.rotateX(-Math.PI / 2);
   const p = g.attributes.position;
   for (let k = 0; k < p.count; k++) { const x = p.getX(k), z = p.getZ(k), rr = Math.hypot(x, z); p.setY(k, 0.02 * rr + 0.13 * smooth(0.86, 1, rr)); }
@@ -133,7 +202,7 @@ function lilyPadGeometry() {
 }
 function bloomGeometry() {
   const pts = [[0, 0], [0.18, 0.05], [0.5, 0.25], [0.82, 0.62], [0.95, 1.0], [0.7, 1.3]].map(([x, y]) => new THREE.Vector2(x, y));
-  const g = new THREE.LatheGeometry(pts, 24), p = g.attributes.position;
+  const g = new THREE.LatheGeometry(pts, 16), p = g.attributes.position;
   for (let k = 0; k < p.count; k++) {
     const x = p.getX(k), y = p.getY(k), z = p.getZ(k), a = Math.atan2(z, x), lobe = Math.pow(Math.abs(Math.cos(a * 4)), 0.6);
     const f = 0.62 + 0.38 * lobe;
@@ -264,7 +333,7 @@ export default {
       const shelter = Math.exp(-Math.pow(dx / (tr.R * 3.2), 2)) * smooth(0, 40, -dz) * Math.exp(dz / 240);
       speed *= 1 - 0.45 * shelter;                                                       // lee of the trunk (wind blows toward −z)
     }
-    for (const b of BEAMS) {
+    for (const b of SHAFT_GROUPS) {
       const dx = wrapD(x - b.x, T), dz = wrapD(z - b.z, T), d2 = dx * dx + dz * dz;
       if (d2 > 110 * 110) continue;
       const g = Math.exp(-d2 / (2 * 38 * 38)) * (0.55 + 0.45 * Math.sin(t * 0.6 + b.ph));
@@ -273,38 +342,42 @@ export default {
     const len = Math.hypot(vx, vz) || 1;
     return { speed: Math.max(0.15, speed * clamp(len, 0.55, 1.4)), direction: Math.atan2(vz, vx), turbulence: Math.min(1, turb), updraft: up, drag: 0 };
   },
-  distanceToShore: (x, z) => nearestTrunk(x, z) - 4,
+  distanceToShore: (x, z) => Math.min(nearestTrunk(x, z) - 4, nearestLog(x, z) - 1.5),
 
   buildScene(group, kit) {
     const r = rng(7), U = kit.U;
     // wood: fluted bark plates with a bump, painterly moss on the up-facing wood, dark wet rim at the waterline
     const bark = kit.fx({ name: 'canopy.bark', features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x0a2410,
-      params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0], rim: 0x16241a, rimPow: 4, spec: 0.08 });
+      params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0.7], detail: [0.5, 0, 0, 0.62], rim: 0x16241a, rimPow: 4, spec: 0.1 });
+    // fallen logs and knees: the same wood, moss right down to the water, a lower wet rim
+    const logMat = kit.fx({ name: 'canopy.logs', features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
+      params: [16, 0.12, 0, 1], params2: [-1, 3.5, 0.5, 0.05], detail: [0.5, 0, 0, 0.6], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     const strandMat = kit.fx({ name: 'canopy.strands', features: ['STRAND', 'SWAY'], color: 0x4b5a2a, color2: 0xa3a777, emissive: 0x120e04,
       params: [7, 1, 0, 1], sway: [1.1, 0.5, -1], rim: 0x2a3418, rimPow: 3, spec: 0.02, side: THREE.DoubleSide });
     const frondMat = kit.fx({ name: 'canopy.fronds', features: ['FROND', 'SWAY'], color: 0x1f4a26, color2: 0xc4c058, params: [16, 1, 0, 1],
       sway: [0.6, 0.35, 10], rim: 0x2a4a10, rimPow: 2.5, spec: 0.04, side: THREE.DoubleSide });
     const leafMat = kit.fx({ name: 'canopy.leaves', features: ['LEAF', 'SWAY'], color: 0xffffff, color2: 0xd8c460, emissive: 0x000000, params: [5, 1, 0, 1], sway: [0.7, 0.45, 12], rim: 0x3a5a10, rimPow: 2, spec: 0.05, side: THREE.DoubleSide });
-    const padMat = kit.fx({ name: 'canopy.pads', features: ['GRAD', 'RADIAL', 'SPECKLE'], color: 0x1f5a22, color2: 0x9cb83a, params: [1, 1, 0.0, 0.14], params2: [14, 0, 0, 0], rim: 0x6a8a20, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
+    const padMat = kit.fx({ name: 'canopy.pads', features: ['GRAD', 'RADIAL', 'SPECKLE'], color: 0x1f5a22, color2: 0x9cb83a, params: [1, 1, 0.0, 0.14], params2: [14, 0, 0, 0], detail: [0.5, 0, 0, 0.3], rim: 0x6a8a20, rimPow: 3, spec: 0.45, side: THREE.DoubleSide });
     const bloomMat = kit.fx({ name: 'canopy.blooms', features: ['GRAD', 'PULSE'], color: 0xfff4f8, color2: 0xff9ac4, emissive: 0xc8508a, params: [1, 1, 0.2, 1.3], params2: [0, 1, 1.4, 0.6], rim: 0xffd0e8, rimPow: 2, side: THREE.DoubleSide });
-    const beamMat = kit.fx({ name: 'canopy.shafts', features: ['BEAM'], color: 0xffe2a0, params: [0.24, 1, 0, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = kit.fx({ name: 'canopy.shafts', features: ['BEAM'], color: 0xffe2a0, params: [0.2, 1, 0, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const poolMat = kit.fx({ name: 'canopy.sunpools', features: ['POOL'], color: 0xffe0a0, params: [0.35, 1, 0, 1], additive: true, transparent: true, depthWrite: false });
     const rippleMat = kit.fx({ name: 'canopy.ripples', features: ['RIPPLE'], color: 0xd6ecd0, params: [0.25, 5, 0.3, 0.32], additive: true, transparent: true, depthWrite: false });
 
     // trees: one merged mesh each (CPU-wrapped round the boat as a unit)
-    const tips = [], hangs = [], feet = [];
+    const hi = kit.hi, tips = [], hangs = [], feet = [], low = [];
     for (const t of TREES) {
-      const tr = buildTree(t);
+      const tr = buildTree(t, hi);
       const geo = mergeGeoms(tr.parts); for (const g of tr.parts) g.dispose();   // one draw call per tree
       const m = kit.mesh(geo, bark, 'canopy.tree'); m.position.set(t.x, 0, t.z); group.add(m);
       for (const p of tr.tips) tips.push({ ...p, x: p.x + t.x, z: p.z + t.z });
       for (const h of tr.hangs) if (h.len > 2) hangs.push({ ...h, x: h.x + t.x, z: h.z + t.z });
       for (const f of tr.feet) feet.push({ ...f, x: f.x + t.x, z: f.z + t.z });
+      for (const l of tr.low) low.push({ ...l, x: l.x + t.x, z: l.z + t.z });
     }
     // free-standing aerial-root arches across the channels (same fluted wood), moss strands under the span
     for (const a of ARCHES) {
       const thick = 3.6;
-      const m = kit.mesh(archGeometry({ span: a.span, height: a.h, thickness: thick, seed: a.seed, radial: 16, segments: 48, flutes: 5, flute: 0.32, gnarl: 0.14 }), bark, 'canopy.arch');
+      const m = kit.mesh(archGeometry({ span: a.span, height: a.h, thickness: thick, seed: a.seed, radial: hi ? 24 : 14, segments: hi ? 96 : 48, flutes: 5, flute: 0.32, gnarl: 0.14 }), bark, 'canopy.arch');
       m.position.set(a.x, 0, a.z); m.rotation.y = a.ry; group.add(m);
       const c = Math.cos(a.ry), sn = Math.sin(a.ry);
       for (let i = 0; i < 16; i++) {
@@ -338,6 +411,47 @@ export default {
       group.add(roof);
     });
 
+    // lower layer: frond clusters drooping from the low limbs into the upper frame, fern tufts on the roots
+    const lowGeos = [frondRosette(41, 9), frondRosette(42, 7)];
+    lowGeos.forEach((geo, gi) => {
+      const spots = low.filter((_, i) => i % 2 === gi);
+      const inst = kit.instanced(geo, frondMat, kit.n(Math.max(1, spots.length)), `canopy.lowfronds.${gi}`);
+      for (let i = 0; i < inst.count; i++) {
+        const p = spots[i] || { x: 0, y: -999, z: 0, s: 0.01, droop: 0 };
+        setInst(inst, i, p.x, p.y, p.z, r() * TAU, p.s * r.range(0.85, 1.2), r.range(-p.droop, p.droop), r.range(-p.droop, p.droop), p.s * r.range(0.9, 1.25));
+        inst.setColorAt(i, r.pick(roofCols));
+      }
+      group.add(inst);
+    });
+
+    // midground: cypress knees in clusters round the roots and in the shallows, half-sunk mossy logs
+    const knees = [];
+    for (const f of feet) {
+      if (f.trunk || r() < 0.45) continue;
+      const n = 3 + Math.floor(r() * 7), a0 = r() * TAU;
+      for (let i = 0; i < n; i++) { const a = a0 + r.range(-1.1, 1.1), d = f.r + r.range(1.5, 11); knees.push([f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, r.range(0.35, 0.95), r.range(0.6, 2.8)]); }
+    }
+    for (const t of TREES) {
+      const a = r() * TAU, d = t.R * 1.6 + r.range(4, 18);
+      for (let i = 0; i < 6; i++) knees.push([t.x + Math.cos(a) * d + r.range(-6, 6), t.z + Math.sin(a) * d + r.range(-6, 6), r.range(0.4, 1.1), r.range(0.8, 3.2)]);
+    }
+    const kneeGeos = [kneeGeometry(1, hi), kneeGeometry(7, hi)];
+    kneeGeos.forEach((geo, gi) => {
+      const ks = knees.filter((_, i) => i % 2 === gi), inst = kit.instanced(geo, logMat, kit.n(Math.max(1, ks.length)), `canopy.knees.${gi}`);
+      for (let i = 0; i < inst.count; i++) { const k = ks[i] || [0, 0, 0.01, 0.01]; setInst(inst, i, k[0], -0.35, k[1], r() * TAU, k[2], r.range(-0.08, 0.08), r.range(-0.08, 0.08), k[3]); }
+      group.add(inst);
+    });
+    for (let i = 0; i < knees.length; i += 4) feet.push({ x: knees[i][0], z: knees[i][1], r: knees[i][2] * 0.6, small: true });
+    const logGeos = [0, 1, 2].map((v) => logGeometry(90 + v * 17, hi));
+    const logs = logGeos.map((g, v) => kit.instanced(g, logMat, Math.max(1, LOGS.filter((l) => l.v === v).length), `canopy.logs.${v}`));
+    const li = [0, 0, 0];
+    for (const l of LOGS) {
+      setInst(logs[l.v], li[l.v]++, l.x, -l.rad * 0.38, l.z, l.ry, l.s, 0, l.roll);
+      const c = Math.cos(l.ry), sn = Math.sin(l.ry);
+      for (const e of [-0.42, 0.42]) feet.push({ x: l.x + c * e * l.len, z: l.z - sn * e * l.len, r: l.rad * 0.9, small: true });
+    }
+    group.add(...logs);
+
     // leaf clusters at the branch tips (the crowns themselves)
     const leafGeo = cardCluster({ n: 16, radius: 24, size: 15, seed: 11, flat: 0.35 });
     const leaves = kit.instanced(leafGeo, leafMat, kit.n(tips.length), 'canopy.leaves');
@@ -362,13 +476,13 @@ export default {
     // lily pads: rafts round every root foot and trunk, loose rafts on the open water, a bloom on some
     const pads = [];
     for (const f of feet) {
-      const n = f.trunk ? 22 : 6 + Math.floor(r() * 5);
-      for (let i = 0; i < n; i++) { const a = r() * TAU, d = f.r + 0.6 + Math.pow(r(), 1.6) * (f.trunk ? 30 : 7); pads.push([f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, f.trunk ? 1 : 0.7]); }
+      const n = f.trunk ? 40 : f.small ? 2 + Math.floor(r() * 4) : 8 + Math.floor(r() * 7);
+      for (let i = 0; i < n; i++) { const a = r() * TAU, d = f.r + 0.6 + Math.pow(r(), 1.6) * (f.trunk ? 36 : 10); pads.push([f.x + Math.cos(a) * d, f.z + Math.sin(a) * d, f.trunk ? 1 : 0.7]); }
     }
-    for (let c = 0; c < 14; c++) {
+    for (let c = 0; c < 24; c++) {
       const cx = r.range(-T / 2, T / 2), cz = r.range(-T / 2, T / 2);
       if (Math.hypot(wrapD(cx - SPAWN.x, T), wrapD(cz - SPAWN.z, T)) < 40) continue;
-      for (let i = 0; i < 14; i++) pads.push([cx + r.range(-35, 35), cz + r.range(-35, 35), 1]);
+      for (let i = 0; i < 20; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 34; pads.push([cx + Math.cos(a) * d, cz + Math.sin(a) * d, 1]); }
     }
     const padInst = kit.instanced(lilyPadGeometry(), padMat, kit.n(pads.length), 'canopy.pads');
     const padCols = [0xffffff, 0xd8f0c0, 0xf0e0a0, 0xc0e8d0].map((c) => new THREE.Color(c));
@@ -377,7 +491,7 @@ export default {
       const [x, z, k] = pads[i], s = r.range(1.2, 3.6) * k;
       setInst(padInst, i, x, 0.1, z, r() * TAU, s);
       padInst.setColorAt(i, r.pick(padCols));
-      if (r() < 0.14) blooms.push([x + r.range(-0.4, 0.4) * s, z + r.range(-0.4, 0.4) * s, r.range(0.7, 1.3)]);
+      if (r() < 0.09) blooms.push([x + r.range(-0.4, 0.4) * s, z + r.range(-0.4, 0.4) * s, r.range(0.7, 1.3)]);
     }
     group.add(padInst);
     const bloomInst = kit.instanced(bloomGeometry(), bloomMat, Math.max(1, blooms.length), 'canopy.blooms');
@@ -415,7 +529,7 @@ export default {
     group.add(pools);
 
     // golden pollen motes in the lower part of every shaft
-    const per = kit.hi ? 70 : 35, nP = beams.count * per;
+    const per = kit.hi ? 44 : 22, nP = beams.count * per;
     const pPos = new Float32Array(nP * 3), pBeam = new Float32Array(nP * 4), pSeed = new Float32Array(nP);
     for (let i = 0; i < nP; i++) {
       const b = BEAMS[Math.floor(i / per)], a = r() * TAU, d = Math.sqrt(r());

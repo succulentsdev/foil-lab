@@ -12,7 +12,8 @@ const TAIL = /* glsl */`
 // fxMaterial: stylised lit props. features (defines): BARK, MOSS, VEINS, PULSE, IRID, ICE, WINDOWS, LEAF, GRAD, GLOW,
 // BEAM (light shaft), RADIAL (ribs), METAL, SWAY, STRATA, CORAL, SPECKLE, WET (dark wet rim at the waterline),
 // FROND (palm/fern frond cards), STRAND (hanging moss fibres), RIPPLE (rings on the water round a root), POOL (sun spot
-// on the water), SALT (salt crust with hex cracks on up-facing faces), FAR (horizon backdrop: no wrap-seam fade).
+// on the water), SALT (salt crust with hex cracks on up-facing faces), FAR (horizon backdrop: no wrap-seam fade),
+// DETAIL (multi-octave bump and patchy roughness, from o.detail). o.detail[3] (roughness) also sets the sun highlight.
 // params / params2: per-feature numbers (see each block). SWAY leans with the shared wind (uWind).
 const FX_VS = /* glsl */`
 uniform float uTime; uniform vec2 uWrapC; uniform float uWrapT; uniform vec3 uSway; uniform vec3 uWind;
@@ -49,7 +50,7 @@ void main(){
 const FX_FS = /* glsl */`
 uniform float uTime; uniform vec3 uSunDir; uniform vec3 uSunCol; uniform vec3 uAmbSky; uniform vec3 uAmbGround;
 uniform vec3 uColor; uniform vec3 uColor2; uniform vec3 uEmissive; uniform vec3 uEmissive2; uniform vec3 uRim;
-uniform vec4 uParams; uniform vec4 uParams2; uniform float uRimPow; uniform float uAlpha; uniform float uSpec;
+uniform vec4 uParams; uniform vec4 uParams2; uniform vec4 uDetail; uniform float uRimPow; uniform float uAlpha; uniform float uSpec;
 uniform vec2 uWrapC; uniform float uWrapT;
 ${FOG_GLSL}
 ${NOISE_GLSL}
@@ -61,7 +62,7 @@ vec3 bumpN(vec3 N, vec3 p, float h){ vec3 dx = dFdx(p), dy = dFdy(p); float hx =
 void main(){
   vec3 N = normalize(vN); if (!gl_FrontFacing) N = -N;
   vec3 V = normalize(cameraPosition - vW); float ndv = clamp(dot(N, V), 0.0, 1.0);
-  vec3 base = uColor * vIC; vec3 emi = uEmissive; float alpha = uAlpha; float spec = uSpec;
+  vec3 base = uColor * vIC; vec3 emi = uEmissive; float alpha = uAlpha; float spec = uSpec; float rough = uDetail.w;
 #ifdef GRAD
   base = mix(uColor, uColor2, smoothstep(uParams.z, uParams.w, vL.y)) * vIC;   // z..w: local height range
 #endif
@@ -84,7 +85,7 @@ void main(){
     float patchy = fbm2g(vW.xz * 0.09 + vW.y * 0.07);
     float dap = vn2(vW.xz * 1.3 + vW.y * 1.7) * 0.6 + vn2(vW.xz * 4.3 - vW.y * 3.1) * 0.4;
     float m = smoothstep(0.5, 0.68, patchy + 0.22 * up - 0.08) * smoothstep(0.28, 0.62, dap)
-            * (1.0 - smoothstep(uParams2.x, uParams2.y, vW.y)) * smoothstep(0.7, 2.6, vW.y);
+            * (1.0 - smoothstep(uParams2.x, uParams2.y, vW.y)) * smoothstep(uParams2.w, uParams2.w + 1.9, vW.y);   // params2.w: lowest moss (m)
     vec3 mc = mix(uColor2, uColor2 * vec3(1.85, 1.5, 0.55), smoothstep(0.55, 0.88, dap));
     base = mix(base, mc * (0.7 + 0.5 * dap), m * 0.9);
     emi += uEmissive2 * m * smoothstep(0.78, 0.97, dap); }
@@ -96,7 +97,15 @@ void main(){
     float algae = smoothstep(0.0, 0.25, vW.y) * (1.0 - smoothstep(0.25, 0.7, vW.y));
     base *= mix(1.0, 0.36, wet); base = mix(base, base * vec3(0.8, 1.05, 0.75), wet * 0.5 + algae * 0.4);
     if (vW.y < 0.0) base *= 0.55;
-    spec += wet * 0.55; }
+    spec += wet * 0.55; rough = mix(rough, 0.14, wet); }
+#endif
+#ifdef DETAIL
+  // multi-octave surface detail: a world-space bump (uDetail.x per metre, .y depth in m) and patchy roughness
+  // (.w base 0 glossy .. 1 matte, .z how much it varies), so faces catch the sun crisply instead of looking flat
+  { vec3 q = vW * uDetail.x; float h = fbm3g(q) * 0.58 + vn3(q * 4.1 + 3.0) * 0.28 + vn3(q * 13.7 + 7.0) * 0.14;
+    N = bumpN(N, vW, h * uDetail.y);
+    rough = clamp(uDetail.w + (vn3(q * 0.31 + 5.0) - 0.5) * uDetail.z * 2.0, 0.03, 1.0);
+    base *= 0.88 + 0.24 * h; }
 #endif
 #ifdef STRATA
   { float b = vW.y * uParams.x + fbm2g(vW.xz * 0.012) * 6.0 + sin(vW.x * 0.01) * 2.0;
@@ -156,7 +165,10 @@ void main(){
   vec3 amb = mix(uAmbGround, uAmbSky, N.y * 0.5 + 0.5);
   vec3 col = base * (amb + uSunCol * (dif * 0.85 + 0.15 * smoothstep(-0.3, 0.6, dot(N, L))));
   vec3 H = normalize(L + V);
-  col += uSunCol * spec * pow(max(dot(N, H), 0.0), 48.0);
+  { float sp = mix(420.0, 14.0, rough);                                  // roughness sets the highlight's size, (sp + 8) / 56 keeps its energy
+    col += uSunCol * spec * pow(max(dot(N, H), 0.0), sp) * (sp + 8.0) / 56.0;
+    vec3 Rv = reflect(-V, N); float fr = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
+    col += mix(uAmbGround, uAmbSky * 1.6, smoothstep(-0.25, 0.6, Rv.y)) * spec * (1.0 - rough) * fr * 0.7; }   // glossy sky sheen
 #ifdef ICE
   { float back = pow(max(dot(V, -L), 0.0), 3.0); float th = pow(1.0 - ndv, 2.0);
     vec3 deep = uColor * 0.35, bright = uColor2;
@@ -164,14 +176,15 @@ void main(){
     vec2 f = cell2(vW.xz * 0.08 + vW.y * 0.05); col += uRim * pow(f.y, 0.3) * 0.08;
     col += uSunCol * pow(max(dot(N, H), 0.0), 220.0) * 2.0; }
 #endif
-#ifdef IRID
-  { vec3 tf = thinFilm(uParams.x * (0.6 + 0.4 * fbm2g(vW.xz * 0.05 + vW.y * 0.03)) + uTime * 0.03, ndv);
-    col = mix(col, tf * (amb * 1.5 + uSunCol * (0.4 + dif)), uParams.y);
-    col += tf * pow(1.0 - ndv, 3.0) * uParams.z + uSunCol * pow(max(dot(N, H), 0.0), 90.0) * 1.5; }
-#endif
 #ifdef METAL
   { vec3 R = reflect(-V, N); float sky = smoothstep(-0.2, 0.8, R.y);
-    col = base * (amb * 0.6 + mix(uAmbGround, uAmbSky * 2.0, sky)) + uSunCol * base * 2.5 * pow(max(dot(R, L), 0.0), 60.0); }
+    float sp = mix(500.0, 20.0, rough);
+    col = base * (amb * 0.6 + mix(uAmbGround, uAmbSky * 2.0, sky) * (1.0 - 0.6 * rough)) + uSunCol * mix(base, vec3(1.0), 0.3) * 2.5 * pow(max(dot(R, L), 0.0), sp) * (sp + 8.0) / 68.0; }
+#endif
+#ifdef IRID
+  { vec3 tf = thinFilm(uParams.x * (0.6 + 0.4 * fbm2g(vW.xz * 0.05 + vW.y * 0.03)) + uTime * 0.03, ndv);
+    col = mix(col, tf * (amb * 1.5 + uSunCol * (0.4 + dif)), uParams.y * mix(1.0, pow(1.0 - ndv, 2.5), uParams.w));   // .w = 1: film only at grazing angles
+    col += tf * pow(1.0 - ndv, 3.0) * uParams.z + uSunCol * pow(max(dot(N, H), 0.0), 90.0) * 1.5; }
 #endif
 #ifdef VEINS
   { float n = fbm3g(vW * uParams.x + vec3(0.0, uTime * 0.05, 0.0));
@@ -252,6 +265,7 @@ export function fxMaterial(U, o = {}) {
       uEmissive: { value: c(o.emissive, 0x000000) }, uEmissive2: { value: c(o.emissive2, o.emissive ?? 0x000000) },
       uRim: { value: c(o.rim, 0x000000) }, uRimPow: { value: o.rimPow ?? 3 },
       uParams: { value: new THREE.Vector4(...(o.params || [1, 1, 0, 1])) }, uParams2: { value: new THREE.Vector4(...(o.params2 || [0, 1, 1, 0])) },
+      uDetail: { value: new THREE.Vector4(...(o.detail || [0.5, 0, 0, 0.9167])) },   // DETAIL: scale /m, bump m, rough variation, rough (0.9167 = the old fixed highlight)
       uAlpha: { value: o.alpha ?? 1 }, uSpec: { value: o.spec ?? 0.15 }, uSway: { value: new THREE.Vector3(...(o.sway || [0, 1, 1])) },
     },
     vertexShader: FX_VS, fragmentShader: FX_FS,
@@ -509,23 +523,30 @@ export function particleMaterial(U, P = {}) {
 // ---------------------------------------------------------------------------------------------------------------
 // boat trail ribbon: modes 0 foam, 1 bioluminescent, 2 chromatic rainbow, 3 gold ripples
 const TR_VS = /* glsl */`
-attribute float aAge; attribute float aSide;
-varying float vAge; varying float vSide; varying vec3 vW;
-void main(){ vAge = aAge; vSide = aSide; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+attribute float aAge; attribute float aSide; attribute float aHalf; attribute float aDist;
+varying float vAge; varying float vSide; varying vec3 vW; varying float vHalf; varying float vDist;
+void main(){ vAge = aAge; vSide = aSide; vHalf = aHalf; vDist = aDist; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const TR_FS = /* glsl */`
 uniform vec3 uColA; uniform vec3 uColB; uniform float uMode; uniform float uTime; uniform float uBright;
 ${FOG_GLSL}
 ${NOISE_GLSL}
 uniform vec3 uSunDir;
-varying float vAge; varying float vSide; varying vec3 vW;
+varying float vAge; varying float vSide; varying vec3 vW; varying float vHalf; varying float vDist;
 void main(){
-  float edge = 1.0 - abs(vSide); float life = 1.0 - vAge;
-  float a = life * life; vec3 c;
-  if (uMode < 0.5) { float n = vn2(vW.xz * 1.5 + uTime * 0.5); a *= smoothstep(0.1, 0.6, edge * (0.4 + n)); c = uColA; }
-  else if (uMode < 1.5) { float n = vn2(vW.xz * 0.9 - uTime * 0.6); float s = smoothstep(0.75, 1.0, vn2(vW.xz * 3.0 + uTime * 2.0));
-    c = mix(uColA, uColB, vAge + n * 0.3) * (1.0 + 2.0 * s); a *= (0.25 + 0.75 * edge) * (0.6 + 0.6 * n); }
-  else if (uMode < 2.5) { c = hue3(fract(vSide * 0.45 + vAge * 0.8 - uTime * 0.15)) * 1.6; a *= smoothstep(0.0, 0.3, edge) * (0.7 + 0.3 * sin(vAge * 60.0)); }
-  else { float r = pow(0.5 + 0.5 * sin(vAge * 50.0 - uTime * 4.0), 4.0); c = mix(uColA, uColB, r); a *= (0.3 + 0.7 * r) * smoothstep(0.0, 0.4, edge); }
+  // a crisp Kelvin V: two thin foam arms along the ribbon's edges, a short turbulent wash right behind the stern,
+  // faint transverse ripples between the arms. Widths are in metres (vHalf = half-width, vDist = metres behind the boat).
+  float life = 1.0 - vAge, fromArm = (1.0 - abs(vSide)) * vHalf, fromTrack = abs(vSide) * vHalf;
+  float lw = 0.18 + 0.05 * vDist * 0.1 + 0.5 * vAge;                                                 // arms widen and soften with age
+  float brk = 0.55 + 0.45 * vn2(vW.xz * 2.2 + vec2(uTime * 0.4, -uTime * 0.3));                      // foam breakup
+  float arm = exp(-pow((fromArm - 0.25) / lw, 2.0)) * brk * smoothstep(0.0, 2.5, vDist);
+  float wash = exp(-pow(fromTrack / (0.5 + 0.08 * vDist), 2.0)) * (1.0 - smoothstep(4.0, 28.0, vDist)) * (0.5 + 0.5 * vn2(vW.xz * 3.5 - uTime));
+  float rip = 0.16 * pow(0.5 + 0.5 * cos(vDist * 1.9 - uTime * 2.0), 8.0) * smoothstep(0.6, 2.0, fromArm) * (1.0 - smoothstep(0.2, 0.7, abs(vSide) - 0.3)) * (1.0 - vAge);
+  float shape = max(arm, wash * 0.8) + rip;
+  float a = shape * pow(life, 1.4); vec3 c;
+  if (uMode < 0.5) { c = uColA; }
+  else if (uMode < 1.5) { float s = smoothstep(0.75, 1.0, vn2(vW.xz * 3.0 + uTime * 2.0)); c = mix(uColA, uColB, vAge) * (1.0 + 1.2 * s); a *= 0.85; }
+  else if (uMode < 2.5) { c = hue3(fract(vDist * 0.02 + vSide * 0.15 - uTime * 0.15)) * (1.1 + 0.4 * arm); a *= 0.9; }
+  else { float r = pow(0.5 + 0.5 * sin(vDist * 0.9 - uTime * 4.0), 4.0); c = mix(uColA, uColB, r); a *= 0.5 + 0.5 * r; }
 #ifdef ADDITIVE
   c *= uBright * (1.0 - fogFactor(vW, cameraPosition));
 #else

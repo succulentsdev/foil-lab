@@ -34,17 +34,21 @@ export function createFantasyHost(o) {
 
   // trail ribbon
   const TR_N = 220, trPos = new Float32Array(TR_N * 2 * 3), trAge = new Float32Array(TR_N * 2), trSide = new Float32Array(TR_N * 2);
+  const trHalf = new Float32Array(TR_N * 2), trDist = new Float32Array(TR_N * 2);   // V wake: half-width (m) and distance behind the boat (m)
   for (let i = 0; i < TR_N; i++) { trSide[i * 2] = -1; trSide[i * 2 + 1] = 1; }
   const trIdx = []; for (let i = 0; i < TR_N - 1; i++) { const a = i * 2; trIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const trailGeo = new THREE.BufferGeometry();
   trailGeo.setAttribute('position', new THREE.BufferAttribute(trPos, 3).setUsage(THREE.DynamicDrawUsage));
   trailGeo.setAttribute('aAge', new THREE.BufferAttribute(trAge, 1).setUsage(THREE.DynamicDrawUsage));
   trailGeo.setAttribute('aSide', new THREE.BufferAttribute(trSide, 1));
+  trailGeo.setAttribute('aHalf', new THREE.BufferAttribute(trHalf, 1).setUsage(THREE.DynamicDrawUsage));
+  trailGeo.setAttribute('aDist', new THREE.BufferAttribute(trDist, 1).setUsage(THREE.DynamicDrawUsage));
   trailGeo.setIndex(trIdx); trailGeo.setDrawRange(0, 0);
   let trailMat = trailMaterial(U, {});
   const trail = new THREE.Mesh(trailGeo, trailMat); trail.name = 'fantasy.trail'; trail.frustumCulled = false; trail.renderOrder = 3;
   root.add(trail);
-  const trailPts = [];   // { x, z, t }
+  const trailPts = [];   // { x, z, t, s }  s: path length travelled when the point was laid
+  let trailS = 0;
 
   // particles
   const PT_MAX = 2400, ptPos = new Float32Array(PT_MAX * 3), ptSeed = new Float32Array(PT_MAX), ptLife = new Float32Array(PT_MAX), ptRate = new Float32Array(PT_MAX);
@@ -246,20 +250,25 @@ export function createFantasyHost(o) {
   function updateTrail(S, dt) {
     const tr = def.trail || {}, life = tr.life ?? 9, w0 = tr.width ?? 1.2;
     const x = S.position.x, z = S.position.z, last = trailPts[trailPts.length - 1];
-    if (!last || Math.hypot(x - last.x, z - last.z) > 0.9) trailPts.push({ x, z, t: time });
+    const step = last ? Math.hypot(x - last.x, z - last.z) : 0;
+    if (last && step > 60) trailPts.length = 0;   // a jump (respawn / map switch): start a fresh wake
+    if (!trailPts.length || step > 0.9) { trailS += trailPts.length ? step : 0; trailPts.push({ x, z, t: time, s: trailS }); }
+    const sNow = trailS + (trailPts.length ? Math.hypot(x - trailPts[trailPts.length - 1].x, z - trailPts[trailPts.length - 1].z) : 0);
     while (trailPts.length && (time - trailPts[0].t > life || trailPts.length > TR_N)) trailPts.shift();
     const n = trailPts.length;
     for (let i = 0; i < n; i++) {
       const p = trailPts[i], a = trailPts[Math.max(0, i - 1)], b = trailPts[Math.min(n - 1, i + 1)];
       let dx = b.x - a.x, dz = b.z - a.z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
-      const age = clamp((time - p.t) / life, 0, 1), w = w0 * (1 + age * 4);
+      // a Kelvin V: each arm spreads at about 19.5° from the track, so the half-width grows with distance behind the boat
+      const age = clamp((time - p.t) / life, 0, 1), dist = Math.max(0, sNow - p.s), w = Math.min(w0 * 0.5 + 0.354 * dist, 40);
       const y = (typeof env.waterHeightAt === 'function' ? env.waterHeightAt(p.x, p.z) : 0) + 0.04;
       const k = i * 6;
       trPos[k] = p.x - dz * w; trPos[k + 1] = y; trPos[k + 2] = p.z + dx * w;
       trPos[k + 3] = p.x + dz * w; trPos[k + 4] = y; trPos[k + 5] = p.z - dx * w;
-      trAge[i * 2] = trAge[i * 2 + 1] = age;
+      trAge[i * 2] = trAge[i * 2 + 1] = age; trHalf[i * 2] = trHalf[i * 2 + 1] = w; trDist[i * 2] = trDist[i * 2 + 1] = dist;
     }
     trailGeo.attributes.position.needsUpdate = true; trailGeo.attributes.aAge.needsUpdate = true;
+    trailGeo.attributes.aHalf.needsUpdate = true; trailGeo.attributes.aDist.needsUpdate = true;
     trailGeo.setDrawRange(0, Math.max(0, (n - 1) * 6));
   }
 

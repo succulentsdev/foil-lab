@@ -1,13 +1,14 @@
 // prismatic-salt-flats.js — Map 7: The Prismatic Salt Flats. A skin of water over a salt crust, flat as glass, mirroring
 // a dark, slowly turning nebula (indigo, magenta, gold, teal). Three height layers:
-//   near (30-150 m): crusty crystal shoals, faceted salt-capped outcrops, jagged salt-shelf ridges, slanted crystal arches
+//   near (30-150 m): crusty crystal shoals, salt-capped basalt outcrops, jagged salt-shelf ridges, slanted obsidian arches
 //                    straddling the gate course, the floating prism gates;
-//   mid (150-600 m): clusters of stepped bismuth towers and quartz fans (the tallest 60-110 m), hovering monolith rings
-//                    and shattered rings big enough to sail through;
+//   mid (150-600 m): clusters of beveled bismuth hopper towers and razor quartz fans (the tallest 60-110 m), and three
+//                    sleek dark rings with glowing inner rims standing in the mirror, big enough to sail through;
 //   far (600 m+):    two jagged crystal canyon ridges with spires all round the horizon (a backdrop that rides with you).
-// No chop; the wind swings in long, slow waves.
+// Mostly dark (obsidian water, charcoal-violet basalt, gunmetal bismuth); colour flashes only at grazing angles and on
+// bevels. No chop; the wind swings in long, slow waves.
 import * as THREE from 'three';
-import { TAU, rng, wrapD, mergeGeoms, crystalGeometry, archGeometry, rockGeometry, setInst } from './core.js';
+import { TAU, rng, wrapD, mergeGeoms, archGeometry, rockGeometry, setInst, facetedPrism, bevelBox, bevelFrame, basaltCluster } from './core.js';
 
 const T = 3000;
 const SPAWN = { x: 150, z: 0 };    // on the course line, a short run before the first gate
@@ -48,16 +49,16 @@ place(ARCHES, 10, 420, (x, z) => offCourse(x, z, 90), (x, z) => ({ x, z, ry: L()
 // hero clusters of bismuth and quartz (mid layer)
 const SITES = place([], 40, 300, (x, z) => offCourse(x, z, 110) && near(ARCHES, 80)(x, z),
   (x, z) => { const size = L.range(0.75, 1.25); return { x, z, size, seed: 1 + Math.floor(L() * 1e6), rad: 42 * size }; });
-// hovering rings to sail through (monolith rings and shattered rings)
-const BIGRINGS = place([], 5, 600, (x, z) => offCourse(x, z, 140) && near(SITES, 110)(x, z) && near(ARCHES, 110)(x, z),
-  (x, z) => ({ x, z, R: L.range(65, 95), ry: L() * TAU, kind: 0, ph: L() * TAU, rad: 0 }));
-BIGRINGS.forEach((b, i) => { b.kind = i % 2; });
-const solid = [...SITES, ...ARCHES];
+// three sleek dark rings standing in the mirror (the bottom of each is under water: sail through the middle)
+const RINGS = place([], 3, 700, (x, z) => offCourse(x, z, 150) && near(SITES, 95)(x, z) && near(ARCHES, 110)(x, z),
+  (x, z) => ({ x, z, R: L.range(48, 62), ry: L() * TAU, ph: L() * TAU, hue: 0 }));
+RINGS.forEach((g, i) => { g.hue = i % 3; g.sink = 5; g.foot = Math.sqrt(g.R * g.R - (g.R - g.sink) * (g.R - g.sink)); });
+const solid = [...SITES, ...ARCHES, ...RINGS.map((g) => ({ x: g.x, z: g.z, rad: g.R }))];
 // faceted salt-capped rock outcrops, jagged salt shelves, low crusty shoals (near layer)
-const OUTCROPS = place([], 150, 55, (x, z) => offCourse(x, z, 45) && near(solid, 25)(x, z),
+const OUTCROPS = place([], 90, 70, (x, z) => offCourse(x, z, 45) && near(solid, 25)(x, z),
   (x, z) => ({ x, z, r: L.range(5, 15), ry: L() * TAU, v: Math.floor(L() * 3), rad: 0 }));
 OUTCROPS.forEach((o) => { o.rad = o.r; });
-const SHELVES = place([], 90, 90, (x, z) => offCourse(x, z, 50) && near(solid, 30)(x, z) && near(OUTCROPS, 20)(x, z),
+const SHELVES = place([], 90, 90, (x, z) => offCourse(x, z, 50) && near(solid, 30)(x, z) && near(OUTCROPS, 20)(x, z) && near(RINGS, 70)(x, z),
   (x, z) => ({ x, z, len: L.range(0.6, 1.6), w: L.range(0.8, 1.4), ry: L() * TAU, v: Math.floor(L() * 3) }));
 const SHOALS = place([], 320, 34, (x, z) => offCourse(x, z, 30) && near(solid, 15)(x, z) && near(OUTCROPS, 8)(x, z),
   (x, z) => ({ x, z, s: L.range(6, 26), ry: L() * TAU, v: Math.floor(L() * 3) }));
@@ -68,93 +69,78 @@ const M4 = (x, y, z, rx, ry, rz, s = 1, order = 'XYZ') => new THREE.Matrix4().co
 const mergeFree = (parts) => { const g = mergeGeoms(parts); for (const p of parts) p.dispose(); return g; };
 const flat = (g) => { const n = g.index ? g.toNonIndexed() : g; if (n !== g) g.dispose(); n.computeVertexNormals(); return n; };
 
-// bismuth hopper crystal: square frames stepping up and in, each turned a little (the stair-step spiral)
-function hopper(size, levels, twist) {
-  const parts = [], h = size * 0.11, w = size * 0.075;
+// bismuth hopper crystal: beveled square frames stepping up and in, each turned a little (the stair-step spiral)
+function hopper(size, levels, twist, segs) {
+  const parts = [], h = size * 0.11;
   for (let j = 0; j < levels; j++) {
-    const s = size * (1 - (j / levels) * 0.88), y = j * h * 0.92, m = new THREE.Matrix4().makeRotationY(j * twist).setPosition(0, y, 0);
-    for (const [bx, bz, sx, sz] of [[0, s / 2 - w / 2, s, w], [0, -s / 2 + w / 2, s, w], [s / 2 - w / 2, 0, w, s - 2 * w], [-s / 2 + w / 2, 0, w, s - 2 * w]]) {
-      const g = new THREE.BoxGeometry(sx, h, sz); g.translate(bx, h / 2, bz); g.applyMatrix4(m); parts.push(g);
-    }
+    const sz = size * (1 - (j / levels) * 0.88), g = bevelFrame(sz, Math.max(sz * 0.16, size * 0.075), h, h * 0.22, segs);
+    g.applyMatrix4(new THREE.Matrix4().makeRotationY(j * twist).setPosition(0, j * h * 0.92, 0)); parts.push(g);
   }
   return mergeFree(parts);
 }
-// a stepped bismuth tower: hoppers stacked on a stepped core, shrinking and turning as they go up, stretched to height
-function bismuthTower(height, base, r) {
-  const parts = [], tiers = 4 + Math.floor(r() * 3), twist = r.range(0.05, 0.12) * r.sign();
+// a stepped bismuth tower: hoppers stacked on beveled cores, shrinking and turning as they go up, stretched to height
+function bismuthTower(height, base, r, tiers, segs) {
+  const parts = [], twist = r.range(0.05, 0.12) * r.sign();
   let y = 0, a = 0;
   for (let k = 0; k < tiers; k++) {
-    const s = base * (1 - 0.14 * k), lv = 6, th = s * 0.11 * 0.92 * lv;
-    const hp = hopper(s, lv, twist); hp.applyMatrix4(new THREE.Matrix4().makeRotationY(a).setPosition(0, y, 0)); parts.push(hp);
-    const core = new THREE.BoxGeometry(s * 0.42, th * 1.05, s * 0.42); core.translate(0, y + th * 0.5, 0); core.applyMatrix4(new THREE.Matrix4().makeRotationY(a + 0.4)); parts.push(core);
+    const sz = base * (1 - 0.16 * k), lv = 5, th = sz * 0.11 * 0.92 * lv;
+    const hp = hopper(sz, lv, twist, segs); hp.applyMatrix4(new THREE.Matrix4().makeRotationY(a).setPosition(0, y, 0)); parts.push(hp);
+    const core = bevelBox(sz * 0.42, th * 1.05, sz * 0.42, sz * 0.05, segs); core.applyMatrix4(new THREE.Matrix4().makeRotationY(a + 0.4).setPosition(0, y, 0)); parts.push(core);
     y += th * 0.86; a += r.range(0.2, 0.5) * r.sign();
   }
   const g = mergeFree(parts); g.scale(1, height / y, 1); g.translate(0, -2, 0);
   return g;
 }
-// quartz fan: tall pointed crystals splaying from one root
+// quartz fan: razor-edged pointed crystals (chamfered hexagonal prisms) splaying from one root
+const quartz = (hgt, r) => facetedPrism({ height: hgt, radius: hgt * r.range(0.055, 0.09), sides: 6, chamfer: 0.18, tip: r.range(0.14, 0.26) });
 function quartzFan(height, r) {
-  const parts = [], n = 4 + Math.floor(r() * 5);
+  const parts = [], n = 4 + Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
-    const hgt = height * (i ? r.range(0.35, 0.8) : 1);
-    const g = crystalGeometry({ height: hgt, radius: hgt * r.range(0.06, 0.1), sides: 6, tip: r.range(0.12, 0.25) });
+    const g = quartz(height * (i ? r.range(0.35, 0.8) : 1), r);
     const tilt = i ? r.range(0.15, 0.55) : r.range(0, 0.1), a = r() * TAU;
-    g.applyMatrix4(M4(Math.cos(a) * 3, -3, Math.sin(a) * 3, Math.sin(a) * tilt, r() * TAU, -Math.cos(a) * tilt, 1, 'YXZ'));
+    g.applyMatrix4(M4(Math.cos(a) * 3, -1, Math.sin(a) * 3, Math.sin(a) * tilt, r() * TAU, -Math.cos(a) * tilt, 1, 'YXZ'));
     parts.push(g);
   }
   return mergeFree(parts);
 }
 // a hero cluster: the tallest piece 60-110 m, a ring of lower towers and fans round it (jagged silhouette)
-function heroCluster(site) {
+function heroCluster(site, segs) {
   const r = rng(site.seed), bis = [], qtz = [], S = site.size;
   const tallest = Math.min(120, r.range(60, 100) * S), bismuthLead = r() < 0.5;
-  const lead = bismuthLead ? bismuthTower(tallest, r.range(18, 26) * S, r) : quartzFan(tallest, r);
-  (bismuthLead ? bis : qtz).push(lead);
-  const n = 5 + Math.floor(r() * 5);
+  if (bismuthLead) bis.push(bismuthTower(tallest, r.range(18, 26) * S, r, 4, segs)); else qtz.push(quartzFan(tallest, r));
+  const n = 4 + Math.floor(r() * 4);
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * TAU + r.range(-0.3, 0.3), d = r.range(14, 40) * S, h = tallest * r.range(0.25, 0.75);
-    const g = r() < 0.55 ? bismuthTower(h, r.range(8, 16) * S, r) : quartzFan(h, r);
+    const a = (i / n) * TAU + r.range(-0.3, 0.3), d = r.range(14, 40) * S, h = tallest * r.range(0.25, 0.75), isB = r() < 0.5;
+    const g = isB ? bismuthTower(h, r.range(8, 16) * S, r, 2 + Math.floor(r() * 2), segs) : quartzFan(h, r);
     g.applyMatrix4(M4(Math.cos(a) * d, -r.range(0, 3), Math.sin(a) * d, r.range(-0.18, 0.18), r() * TAU, r.range(-0.18, 0.18)));
-    (g.attributes.position.count > 600 ? bis : qtz).push(g);
+    (isB ? bis : qtz).push(g);
   }
-  for (let i = 0; i < 4; i++) {   // loose hoppers lying at the foot
-    const a = r() * TAU, d = r.range(20, 46) * S, g = hopper(r.range(5, 12) * S, 6, r.range(0.05, 0.12));
+  for (let i = 0; i < 2; i++) {   // loose hoppers lying at the foot
+    const a = r() * TAU, d = r.range(20, 46) * S, g = hopper(r.range(5, 12) * S, 5, r.range(0.05, 0.12), segs);
     g.applyMatrix4(M4(Math.cos(a) * d, -1.5, Math.sin(a) * d, r.range(-0.5, 0.5), r() * TAU, r.range(-0.5, 0.5))); bis.push(g);
   }
   return { bismuth: mergeFree(bis), quartz: mergeFree(qtz) };
 }
-// a slanted crystal arch: a hexagonal, flat-shaded span crusted with crystal growths, crystal fans at its feet
-function crystalArch(a) {
+// a slanted obsidian arch: a smooth, high-res span crusted with razor crystal growths, crystal fans at its feet
+function crystalArch(a, hi) {
   const r = rng(a.seed), parts = [];
-  parts.push(flat(archGeometry({ span: a.span, height: a.h, thickness: r.range(4, 6), seed: a.seed % 97, radial: 6, segments: 36, bulge: 0.08 })));
+  parts.push(archGeometry({ span: a.span, height: a.h, thickness: r.range(4, 6), seed: a.seed % 97, radial: hi ? 20 : 12, segments: hi ? 96 : 56, bulge: 0.06, flutes: 6, flute: 0.12 }));
   for (let i = 0; i < 26; i++) {   // growths along the span, pointing outward
     const t = r.range(0.06, 0.94), x = (t - 0.5) * a.span, y = Math.sin(t * Math.PI) * a.h - 3;
     const out = Math.atan2(Math.cos(t * Math.PI) * a.h * Math.PI / a.span, 1);   // lean along the curve
-    const g = crystalGeometry({ height: r.range(4, 14), radius: r.range(0.6, 1.6), sides: 5, tip: 0.3 });
+    const g = quartz(r.range(4, 14), r);
     g.applyMatrix4(M4(x, y + 2, r.range(-2, 2), r.range(-0.9, 0.9), r() * TAU, -out * 0.6 + r.range(-0.5, 0.5))); parts.push(g);
   }
   for (const side of [-1, 1]) { const f = quartzFan(r.range(18, 30), r); f.translate(side * a.span * 0.5, 0, 0); parts.push(f); }
   return mergeFree(parts);
 }
-// a hovering ring of monoliths in a vertical circle, open at the bottom so a boat passes under the lowest slabs
-function monolithRing(R, n, seed) {
-  const r = rng(seed), parts = [];
-  for (let i = 0; i < n; i++) {
-    const a = -Math.PI / 2 + Math.PI / 6 + (i / (n - 1)) * (TAU - Math.PI / 3);   // gap of 120° centred straight down
-    const len = R * r.range(0.16, 0.24), g = new THREE.BoxGeometry(len * 0.32, len, len * 0.22);
-    g.applyMatrix4(M4(Math.cos(a) * R, Math.sin(a) * R, r.range(-1, 1), 0, r.range(-0.3, 0.3), a + Math.PI / 2 + r.range(-0.15, 0.15)));
-    parts.push(g);
-  }
-  return mergeFree(parts);
-}
-// a shattered prism ring: a faceted torus arc broken at the bottom, its pieces hanging below the break
-function shatteredRing(R, seed) {
-  const r = rng(seed), parts = [], arc = TAU * 0.68;
-  const t = new THREE.TorusGeometry(R, R * 0.06, 5, 36, arc); t.rotateZ(-Math.PI / 2 + (TAU - arc) / 2); parts.push(flat(t));
-  for (let i = 0; i < 18; i++) {
-    const side = i % 2 ? 1 : -1, a = -Math.PI / 2 + side * ((TAU - arc) / 2 - r.range(0.05, 0.4));
-    const g = crystalGeometry({ height: r.range(4, 11), radius: r.range(1.2, 2.8), sides: 5, tip: 0.35 });
-    g.applyMatrix4(M4(Math.cos(a) * R * r.range(0.9, 1.1), Math.sin(a) * R + r.range(-6, 6), r.range(-4, 4), r() * TAU, r() * TAU, r() * TAU)); parts.push(g);
+// a sleek ring: a smooth dark torus with beveled monolith keystones round it (in the XY plane, centre at the origin)
+function sleekRing(R, hi, seed) {
+  const r = rng(seed), parts = [], t = new THREE.TorusGeometry(R, 2.6, hi ? 14 : 8, hi ? 160 : 96); parts.push(t);
+  for (let k = 0; k < 6; k++) {
+    const a = Math.PI / 2 + (k / 6) * TAU, b = bevelBox(4.6, 13, 8.5, 0.5, hi ? 2 : 1);
+    b.translate(0, -6.5, 0); b.applyMatrix4(M4(Math.cos(a) * R, Math.sin(a) * R, 0, 0, 0, a - Math.PI / 2 + r.range(-0.05, 0.05)));
+    if (Math.sin(a) * R > -R + 14) parts.push(b); else b.dispose();
   }
   return mergeFree(parts);
 }
@@ -198,7 +184,7 @@ function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed }) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.computeVertexNormals(); parts.push(g);
   for (let i = 0; i < 46; i++) {
-    const a = r() * TAU, hh = hMax * r.range(1.1, 2.0), c = crystalGeometry({ height: hh, radius: hh * r.range(0.05, 0.09), sides: r() < 0.5 ? 4 : 6, tip: r.range(0.15, 0.3) });
+    const a = r() * TAU, hh = hMax * r.range(1.1, 2.0), c = facetedPrism({ height: hh, radius: hh * r.range(0.05, 0.09), sides: r() < 0.5 ? 4 : 6, chamfer: 0.15, tip: r.range(0.15, 0.3) });
     c.applyMatrix4(M4(Math.cos(a) * R * r.range(1.0, 1.1), -10, Math.sin(a) * R * r.range(1.0, 1.1), r.range(-0.15, 0.15), r() * TAU, r.range(-0.15, 0.15))); parts.push(c);
   }
   return mergeFree(parts);
@@ -208,7 +194,7 @@ function ridgeRing({ R, seg = 360, rows = 3, hMin, hMax, seed }) {
 export default {
   id: 'prismatic-salt-flats',
   name: 'The Prismatic Salt Flats',
-  tagline: 'Glide a black mirror under a turning nebula, between bismuth towers and through floating prism rings.',
+  tagline: 'Glide an obsidian mirror under a turning nebula, between gunmetal bismuth towers and through rings of light.',
   category: 'psychedelic',
   tile: T,
   spawn: SPAWN,
@@ -223,12 +209,12 @@ export default {
     shafts: false,
   },
   waterUniforms: {
-    deep: 0x1a1036, shallow: 0x4c3c74, foam: 0xffffff,
-    reflectivity: 1, fresnelPower: 1.2, r0: 0.55, clarity: 0, chop: 0.02, mirror: 0.94, specPower: 2000,
-    waveHeight: 0, foamAmount: 0, iridescence: 0.3, salt: 0.5,
+    deep: 0x05031a, shallow: 0x0e0a24, foam: 0xf0e8ff,
+    reflectivity: 1, fresnelPower: 4, r0: 0.3, clarity: 0, chop: 0.02, mirror: 0.95, specPower: 2400,
+    waveHeight: 0, foamAmount: 0, iridescence: 0.08, salt: 0.22,
   },
-  particles: { count: 900, color: 0xff7ae0, color2: 0x7af0ff, size: 0.3, shape: 'streak', box: [120, 6, 120], y: [0.3, 6], brightness: 1.0 },
-  trail: { mode: 'rainbow', width: 1.4, life: 14, brightness: 1.0 },
+  particles: { count: 600, color: 0xff7ae0, color2: 0x7af0ff, size: 0.25, shape: 'streak', box: [120, 6, 120], y: [0.3, 6], brightness: 0.7 },
+  trail: { mode: 'rainbow', width: 1.2, life: 14, brightness: 0.9 },
 
   // steady and smooth: the direction swings in long waves across the flats and in time; a lift through each gate
   windField(x, z, t) {
@@ -241,11 +227,12 @@ export default {
     return { speed, direction: dir, turbulence: 0.02, updraft: 0, drag: 0 };
   },
 
-  // crystal clusters, outcrops, gate hoppers and the feet of the arches are solid; shoals are awash and the rings hover
+  // crystal clusters, outcrops, gate hoppers, the feet of the arches and where each ring meets the water are solid; shoals are awash
   distanceToShore(x, z) {
     let d = Infinity;
     for (const s of SITES) d = Math.min(d, dist(x, z, s.x, s.z) - s.rad);
     for (const o of OUTCROPS) d = Math.min(d, dist(x, z, o.x, o.z) - o.r * 0.9);
+    for (const g of RINGS) for (const side of [-1, 1]) d = Math.min(d, dist(x, z, g.x + Math.cos(g.ry) * side * g.foot, g.z - Math.sin(g.ry) * side * g.foot) - 4);
     for (const a of ARCHES) for (const side of [-1, 1]) {
       const fx = a.x + Math.cos(a.ry) * side * a.span * 0.5, fz = a.z - Math.sin(a.ry) * side * a.span * 0.5;
       d = Math.min(d, dist(x, z, fx, fz) - 9);
@@ -256,41 +243,47 @@ export default {
 
   buildScene(group, kit) {
     const r = rng(8);
-    const bismuthMat = kit.fx({ name: 'salt.bismuth', features: ['IRID'], color: 0x9a88b0, params: [0.9, 0.9, 1.1, 0], rim: 0x40205a, rimPow: 3, spec: 0.6 });
-    const quartzMat = kit.fx({ name: 'salt.quartz', features: ['ICE', 'IRID'], color: 0xa894e8, color2: 0xe8dcff, rim: 0xd05ab8, rimPow: 2.5, params: [0.55, 0.38, 1.1, 0] });
-    const archMat = kit.fx({ name: 'salt.arch', features: ['ICE', 'IRID'], color: 0x7a6ad0, color2: 0xd8ccff, rim: 0x3ac8d0, rimPow: 3, params: [0.7, 0.42, 1.2, 0] });
-    const ringMat = kit.fx({ name: 'salt.ring', features: ['IRID'], color: 0xd8d0f0, params: [1.4, 0.9, 1.4, 0], rim: 0xffffff, rimPow: 4, spec: 0.8 });
-    const haloMats = [kit.fx({ name: 'salt.halo.a', features: ['GLOW'], color: 0xff6ad8, alpha: 0.45, additive: true, transparent: true, depthWrite: false }),
-      kit.fx({ name: 'salt.halo.b', features: ['GLOW'], color: 0x5af0ff, alpha: 0.45, additive: true, transparent: true, depthWrite: false })];
-    const monoMat = kit.fx({ name: 'salt.monolith', features: ['IRID'], color: 0x1a1028, params: [1.1, 0.55, 1.8, 0], rim: 0x9a5aff, rimPow: 3, spec: 0.9 });
-    const shardMat = kit.fx({ name: 'salt.shards', features: ['IRID'], color: 0xe0d8f8, params: [1.2, 0.85, 1.5, 0], rim: 0xffd0ff, rimPow: 2, spec: 1.0 });
-    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE'], color: 0x6c5a88, color2: 0xe8dcf0, params2: [0.18, 0, 0, 0], rim: 0x5a3a8a, rimPow: 3, spec: 0.2 });
-    const rockMat = kit.fx({ name: 'salt.rock', features: ['SALT', 'IRID'], color: 0x2a2038, color2: 0xd8cce8, params: [0.8, 0.3, 0.6, 0], params2: [0.22, 0, 0, 0], rim: 0x6a3aa0, rimPow: 3, spec: 0.3 });
-    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'IRID'], color: 0x24183e, params: [0.9, 0.35, 0.8, 0], rim: 0x6a3ab0, rimPow: 2.5, spec: 0.3, side: THREE.DoubleSide });
+    const hi = kit.hi, segs = hi ? 2 : 1;
+    // dark negative space: gunmetal, obsidian and charcoal-violet basalt; the thin-film colour shows only at grazing
+    // angles and on the bevels (params.w = 1), so the highlights and the boat pop against it
+    const bismuthMat = kit.fx({ name: 'salt.bismuth', features: ['METAL', 'IRID', 'DETAIL'], color: 0x34343e, params: [0.95, 0.95, 1.6, 1], detail: [0.9, 0.006, 0.5, 0.28], rim: 0x120a1e, rimPow: 4, spec: 0.8 });
+    const quartzMat = kit.fx({ name: 'salt.quartz', features: ['ICE', 'IRID'], color: 0x2a2048, color2: 0x9a86d8, rim: 0x7a3ab0, rimPow: 3, params: [0.55, 0.7, 1.3, 1] });
+    const archMat = kit.fx({ name: 'salt.arch', features: ['METAL', 'IRID', 'DETAIL'], color: 0x18121f, params: [0.8, 0.9, 1.4, 1], detail: [0.12, 0.08, 0.5, 0.22], rim: 0x1a0e2a, rimPow: 4, spec: 0.9 });
+    const ringMat = kit.fx({ name: 'salt.ring', features: ['METAL', 'IRID'], color: 0x141019, params: [1.2, 0.9, 1.5, 1], detail: [0.5, 0, 0, 0.12], rim: 0x000000, rimPow: 4, spec: 1.0 });
+    const glow = (name, color, alpha) => kit.fx({ name, features: ['GLOW'], color, alpha, additive: true, transparent: true, depthWrite: false });
+    const haloMats = [glow('salt.halo.a', 0xff6ad8, 0.3), glow('salt.halo.b', 0x5af0ff, 0.3)];
+    const rimMats = [glow('salt.rim.a', 0x4af0e8, 0.95), glow('salt.rim.b', 0xff5ad0, 0.95), glow('salt.rim.c', 0xffc44a, 0.95)];
+    const monoMat = kit.fx({ name: 'salt.monolith', features: ['METAL', 'IRID'], color: 0x18141f, params: [1.1, 0.9, 1.6, 1], detail: [0.5, 0, 0, 0.2], rim: 0x000000, rimPow: 3, spec: 0.9 });
+    const shardMat = kit.fx({ name: 'salt.shards', features: ['ICE', 'IRID'], color: 0x2a2048, color2: 0xb8a8f0, params: [1.2, 0.8, 1.4, 1], rim: 0x8a5ad0, rimPow: 3 });
+    const crustMat = kit.fx({ name: 'salt.crust', features: ['SALT', 'SPECKLE', 'DETAIL'], color: 0x2e2638, color2: 0xcabfd8, params2: [0.18, 0, 0, 0], detail: [1.2, 0.02, 0.5, 0.7], rim: 0x2a1a40, rimPow: 3, spec: 0.3 });
+    const rockMat = kit.fx({ name: 'salt.basalt', features: ['SALT', 'DETAIL'], color: 0x2a2432, color2: 0xc8bed6, params2: [0.3, 0, 0, 0], detail: [1.4, 0.025, 0.6, 0.6], rim: 0x3a2856, rimPow: 3, spec: 0.35 });
+    const farMat = kit.fx({ name: 'salt.far', features: ['FAR', 'DETAIL'], color: 0x1e1a28, detail: [0.03, 1.5, 0.3, 0.8], rim: 0x3a2a60, rimPow: 2.5, spec: 0.25, side: THREE.DoubleSide });
 
     // mid layer: hero clusters
     for (const s of SITES) {
-      const { bismuth, quartz } = heroCluster(s);
+      const { bismuth, quartz } = heroCluster(s, segs);
       const b = kit.mesh(bismuth, bismuthMat, 'salt.bismuth'), q = kit.mesh(quartz, quartzMat, 'salt.quartz');
       b.position.set(s.x, 0, s.z); q.position.set(s.x, 0, s.z); group.add(b, q);
     }
     // near/mid: slanted crystal arches
     for (const a of ARCHES) {
-      const m = kit.mesh(crystalArch(a), archMat, 'salt.arch');
+      const m = kit.mesh(crystalArch(a, hi), archMat, 'salt.arch');
       m.position.set(a.x, 0, a.z); m.rotation.set(a.tilt, a.ry, 0, 'YXZ'); group.add(m);
     }
-    // mid: hovering rings (the bottom of each is open: sail under the lowest slabs)
+    // mid: three sleek dark rings standing in the mirror, a thin glowing rim inside each (sail through the middle)
     const bigRings = [];
-    for (const b of BIGRINGS) {
-      const m = kit.mesh(b.kind ? shatteredRing(b.R, 31 + b.R | 0) : monolithRing(b.R, 14, 31 + b.R | 0), b.kind ? ringMat : monoMat, b.kind ? 'salt.ring.shattered' : 'salt.ring.monoliths');
-      m.position.set(b.x, b.R * 0.62, b.z); m.rotation.y = b.ry; group.add(m); bigRings.push({ b, m });
+    for (const g of RINGS) {
+      const ring = new THREE.Group(); ring.name = 'salt.ring'; ring.position.set(g.x, g.R - g.sink, g.z); ring.rotation.y = g.ry;
+      const body = kit.mesh(sleekRing(g.R, hi, 31 + g.hue), ringMat, 'salt.ring.body');
+      const rim = kit.mesh(new THREE.TorusGeometry(g.R - 2.9, 0.32, 8, hi ? 160 : 96), rimMats[g.hue], 'salt.ring.rim'); rim.renderOrder = 5;
+      ring.add(body, rim); group.add(ring); bigRings.push({ g, ring });
     }
 
-    // gates: a faceted ring on its edge, a glow halo, a floating monolith each side over a bismuth hopper
-    const ringGeo = kit.geo(new THREE.TorusGeometry(28, 2.2, 4, 10));
-    const haloGeo = kit.geo(new THREE.TorusGeometry(28, 4.2, 8, 40));
-    const monoGeo = kit.geo(crystalGeometry({ height: 26, radius: 3.4, sides: 4, tip: 0.12 }));
-    const blockGeo = kit.geo(hopper(16, 7, 0.09));
+    // gates: a sleek ring on its edge, a glow halo, a floating monolith each side over a bismuth hopper
+    const ringGeo = kit.geo(new THREE.TorusGeometry(28, 2.0, hi ? 14 : 8, hi ? 128 : 72));
+    const haloGeo = kit.geo(new THREE.TorusGeometry(28, 4.2, 10, hi ? 96 : 48));
+    const monoGeo = kit.geo(facetedPrism({ height: 26, radius: 3.4, sides: 4, chamfer: 0.2, tip: 0.12 }));
+    const blockGeo = kit.geo(hopper(16, 6, 0.09, segs));
     const gates = [];
     for (const g of GATES) {
       const gg = new THREE.Group(); gg.name = 'salt.gate'; gg.position.set(g.x, 0, g.z); gg.rotation.y = g.ry;
@@ -304,12 +297,12 @@ export default {
       gates.push({ g, ring, halo, monos });
     }
 
-    // near layer: faceted salt-capped outcrops with quartz sprouts
-    const rockGeos = [0, 1, 2].map((v) => rockGeometry({ radius: 1, detail: 1, rough: 0.45, seed: 11 + v * 7, squashY: 0.75 + 0.15 * v, flatBottom: true }));
+    // near layer: salt-capped basalt outcrops (hexagonal columns, beveled caps) with quartz sprouts
+    const rockGeos = [0, 1, 2].map((v) => basaltCluster({ radius: 1, col: 0.27, hMin: 0.12, hMax: 0.75 + 0.25 * v, seed: 11 + v * 7 }));
     const rocks = rockGeos.map((g, v) => kit.instanced(g, rockMat, Math.max(1, OUTCROPS.filter((o) => o.v === v).length), `salt.outcrop.${v}`));
     const ri = [0, 0, 0];
-    for (const o of OUTCROPS) setInst(rocks[o.v], ri[o.v]++, o.x, -o.r * 0.15, o.z, o.ry, o.r, r.range(-0.15, 0.15), r.range(-0.15, 0.15), o.r * r.range(0.6, 1.1));
-    const sproutGeo = crystalGeometry({ height: 1, radius: 0.09, sides: 6, tip: 0.2 });
+    for (const o of OUTCROPS) setInst(rocks[o.v], ri[o.v]++, o.x, -0.3, o.z, o.ry, o.r, r.range(-0.06, 0.06), r.range(-0.06, 0.06), o.r * r.range(0.7, 1.2));
+    const sproutGeo = facetedPrism({ height: 1, radius: 0.08, sides: 6, chamfer: 0.18, tip: 0.22 });
     const sprouts = kit.instanced(sproutGeo, quartzMat, OUTCROPS.length * 3, 'salt.outcrop.sprouts');
     let si = 0;
     for (const o of OUTCROPS) for (let k = 0; k < 3; k++) {
@@ -319,8 +312,8 @@ export default {
     // jagged salt shelves and crusty crystal shoals
     const shelfGeos = [0, 1, 2].map((v) => shelfGeometry(40 + v * 13));
     const shelves = shelfGeos.map((g, v) => kit.instanced(g, crustMat, Math.max(1, SHELVES.filter((o) => o.v === v).length), `salt.shelf.${v}`));
-    const hi = [0, 0, 0];
-    for (const s of SHELVES) setInst(shelves[s.v], hi[s.v]++, s.x, 0, s.z, s.ry, s.len, 0, 0, s.w);
+    const sI = [0, 0, 0];
+    for (const s of SHELVES) setInst(shelves[s.v], sI[s.v]++, s.x, 0, s.z, s.ry, s.len, 0, 0, s.w);
     const shoalGeos = [0, 1, 2].map((v) => rockGeometry({ radius: 1, detail: 2, rough: 0.55, seed: 70 + v * 9, squashY: 0.18, flatBottom: true }));
     const shoals = shoalGeos.map((g, v) => kit.instanced(g, crustMat, Math.max(1, SHOALS.filter((o) => o.v === v).length), `salt.shoal.${v}`));
     const oi = [0, 0, 0];
@@ -328,7 +321,7 @@ export default {
     group.add(...rocks, sprouts, ...shelves, ...shoals);
 
     // prism shards hovering over the flats, turning slowly
-    const shardGeo = crystalGeometry({ height: 3, radius: 0.55, sides: 5, tip: 0.35 });
+    const shardGeo = facetedPrism({ height: 3, radius: 0.5, sides: 5, chamfer: 0.2, tip: 0.35 });
     const shards = kit.instanced(shardGeo, shardMat, kit.n(260), 'salt.shards');
     const sh = [];
     for (let i = 0; i < shards.count; i++) {
@@ -357,7 +350,7 @@ export default {
           ring.position.y = halo.position.y = 24 + 0.6 * Math.sin(time * 0.4 + g.ph);
           monos.forEach((m, k) => { m.rotation.y += (k ? 0.2 : -0.2) * dt; m.position.y = 12 + 1.2 * Math.sin(time * 0.5 + g.ph + k * 2); });
         }
-        for (const { b, m } of bigRings) { m.position.y = b.R * 0.62 + 1.5 * Math.sin(time * 0.25 + b.ph); m.rotation.z = 0.05 * Math.sin(time * 0.12 + b.ph); }
+        for (const { g, ring } of bigRings) ring.position.y = g.R - g.sink + 0.35 * Math.sin(time * 0.3 + g.ph);
         placeShards(time);
       },
       dispose() {},

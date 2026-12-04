@@ -343,3 +343,64 @@ export function rockGeometry({ radius = 20, detail = 3, rough = 0.35, seed = 4, 
   g.computeVertexNormals();   // polyhedra are non-indexed: faceted normals
   return g;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// crisp, beveled solids (the fidelity pass): edges that catch the light instead of raw cubes and plain lathes
+
+// a faceted prism with chamfered vertical edges: a pointed crystal (tip > 0: fraction of the height in the point) or a
+// flat-topped column (tip = 0, topBevel = the cap's bevel in m). chamfer = how much of each corner is cut (0..0.5).
+// Non-indexed (flat facets); uv: x = height in m, y = turns round. Base at y = -2 (sunk a little).
+export function facetedPrism({ height = 30, radius = 3, sides = 6, chamfer = 0.16, tip = 0.2, topBevel = 0, skew = 0 } = {}) {
+  const d = (Math.PI / sides) * chamfer, ring = (y, r) => {
+    const out = []; for (let k = 0; k < sides; k++) { const a = (k / sides) * TAU; out.push([a - d, r, y], [a + d, r, y]); } return out;
+  };
+  const rings = [ring(-2, radius * 0.94)];
+  if (tip > 0) rings.push(ring(height * (1 - tip), radius));
+  else { rings.push(ring(height - topBevel, radius)); if (topBevel > 0) rings.push(ring(height, radius - topBevel)); }
+  const pos = [], uv = [], P = (a, r, y) => [Math.cos(a) * r + skew * y, y, Math.sin(a) * r];
+  const push = (v, a) => { pos.push(...P(v[0], v[1], v[2])); uv.push(v[2], ((v[0] / TAU) % 1 + 1) % 1); };
+  const n = sides * 2;
+  for (let j = 0; j < rings.length - 1; j++) {
+    const A = rings[j], B = rings[j + 1];
+    for (let i = 0; i < n; i++) { const i2 = (i + 1) % n; push(A[i]); push(B[i2]); push(B[i]); push(A[i]); push(A[i2]); push(B[i2]); }
+  }
+  const top = rings[rings.length - 1], apex = tip > 0 ? [0, 0, height] : [0, 0, height];
+  for (let i = 0; i < n; i++) { const i2 = (i + 1) % n; push(top[i]); push(apex); push(top[i2]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.computeVertexNormals();
+  return g;
+}
+
+// a box with beveled edges, w × h × d, base at y = 0 (centred in x and z). segs: bevel steps (1 = a chamfer)
+export function bevelBox(w, h, d, bevel = 0.1, segs = 1) {
+  const b = Math.min(bevel, w * 0.45, h * 0.45, d * 0.45), s = new THREE.Shape();
+  s.moveTo(-w / 2 + b, -d / 2 + b); s.lineTo(w / 2 - b, -d / 2 + b); s.lineTo(w / 2 - b, d / 2 - b); s.lineTo(-w / 2 + b, d / 2 - b); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: segs, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2); g.translate(0, b, 0);
+  return g;
+}
+
+// a square frame (a hopper step): outer side `size`, wall `wall`, height `h`, beveled; base at y = 0
+export function bevelFrame(size, wall, h, bevel = 0.1, segs = 1) {
+  const b = Math.min(bevel, wall * 0.3, h * 0.3), o = size / 2 - b, i = size / 2 - wall + b;
+  const s = new THREE.Shape(); s.moveTo(-o, -o); s.lineTo(o, -o); s.lineTo(o, o); s.lineTo(-o, o); s.closePath();
+  const hole = new THREE.Path(); hole.moveTo(-i, -i); hole.lineTo(-i, i); hole.lineTo(i, i); hole.lineTo(i, -i); hole.closePath(); s.holes.push(hole);
+  const g = new THREE.ExtrudeGeometry(s, { depth: h - 2 * b, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: segs, curveSegments: 1 });
+  g.rotateX(-Math.PI / 2); g.translate(0, b, 0);
+  return g;
+}
+
+// a cluster of basalt columns on a hex grid: flat beveled caps stepping in height (outcrops, cliffs, stacks)
+export function basaltCluster({ radius = 10, col = 1.6, hMin = 2, hMax = 12, seed = 5, sides = 6 } = {}) {
+  const r = rng(seed), parts = [], dx = col * 1.78, dz = col * 1.54;
+  for (let gz = -Math.ceil(radius / dz); gz <= Math.ceil(radius / dz); gz++) for (let gx = -Math.ceil(radius / dx); gx <= Math.ceil(radius / dx); gx++) {
+    const x = gx * dx + (gz & 1) * dx / 2, z = gz * dz, d = Math.hypot(x, z) / radius;
+    if (d > 1 || r() < 0.08) continue;
+    const h = hMin + (hMax - hMin) * Math.pow(1 - d, 1.3) * r.range(0.6, 1.1) + fbm2(x * 0.2 + seed, z * 0.2) * 2;
+    const g = facetedPrism({ height: Math.max(0.8, h), radius: col * r.range(0.86, 1.0), sides, chamfer: 0.12, tip: 0, topBevel: col * 0.14 });
+    g.rotateY(r.range(-0.12, 0.12)); g.translate(x, -r.range(0, 0.6), z); parts.push(g);
+  }
+  const g = mergeGeoms(parts); for (const p of parts) p.dispose();
+  return g;
+}
