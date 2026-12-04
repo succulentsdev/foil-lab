@@ -19,7 +19,7 @@ SLUG = "hobie-16"
 LOA = 5.04
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 BEAM_OA = 2.41
-HALF_W_OUT = 0.215                      # outboard half-breadth at the sheer, max
+HALF_W_OUT = 0.200                      # outboard half-breadth at the sheer, max
 HULL_Y = BEAM_OA / 2 - HALF_W_OUT       # hull reference line (port +, stbd -)
 N_STATIONS = 48
 N_RING = 48                             # points round each hull section
@@ -28,25 +28,26 @@ N_RING = 48                             # points round each hull section
 KEEL = [(-2.52, -0.060), (-2.15, -0.115), (-1.60, -0.180), (-0.90, -0.228), (-0.25, -0.245),
         (0.40, -0.235), (1.00, -0.215), (1.40, -0.190),
         # spoon bow: z = -0.19 + 0.568 s^2 over the last 1.12 m, keel meets the sheer at the tip
-        (1.60, -0.172), (1.80, -0.118), (2.00, -0.027), (2.20, 0.100), (2.30, 0.177),
-        (2.40, 0.263), (2.46, 0.318), (2.52, 0.378)]
-# Sheer (deck edge) z(x): near flat banana sheer, bow tip ~0.60 and stern deck ~0.61 above keel.
-SHEER = [(-2.52, 0.365), (-2.0, 0.352), (-1.0, 0.335), (0.0, 0.328), (1.0, 0.334),
-         (1.8, 0.348), (2.3, 0.364), (2.52, 0.380)]
+        (1.60, -0.172), (1.80, -0.118), (2.00, -0.027), (2.20, 0.105), (2.30, 0.185),
+        (2.40, 0.280), (2.46, 0.345), (2.52, 0.410)]
+# Sheer (deck edge) z(x): Hobie banana rocker, bow deck ~0.20 above midships, slight rise aft.
+SHEER = [(-2.52, 0.410), (-2.0, 0.372), (-1.0, 0.338), (0.0, 0.325), (0.8, 0.334),
+         (1.4, 0.362), (1.9, 0.410), (2.2, 0.460), (2.4, 0.505), (2.52, 0.535)]
 # Half-breadth at sheer (outboard, inboard) and section centre shift (planform asymmetry:
 # straight inboard side, curved outboard side).
-W_OUT = [(-2.52, 0.165), (-2.1, 0.185), (-1.3, 0.205), (-0.4, 0.215), (0.4, 0.212),
-         (1.1, 0.197), (1.6, 0.172), (2.0, 0.132), (2.3, 0.088), (2.45, 0.052), (2.52, 0.012)]
-W_IN = [(-2.52, 0.155), (-2.1, 0.172), (-1.3, 0.190), (-0.4, 0.198), (0.4, 0.196),
-        (1.1, 0.188), (1.6, 0.172), (2.0, 0.145), (2.3, 0.110), (2.45, 0.075), (2.52, 0.012)]
+W_OUT = [(-2.52, 0.153), (-2.1, 0.172), (-1.3, 0.191), (-0.4, 0.200), (0.4, 0.197),
+         (1.1, 0.183), (1.6, 0.160), (2.0, 0.123), (2.3, 0.084), (2.46, 0.058)]
+W_IN = [(-2.52, 0.144), (-2.1, 0.160), (-1.3, 0.177), (-0.4, 0.184), (0.4, 0.182),
+        (1.1, 0.175), (1.6, 0.160), (2.0, 0.135), (2.3, 0.103), (2.46, 0.075)]
+NOSE_R = 0.06                           # blunt rounded bow nose, lofted past the last station
 CROWN = 0.035                           # deck crown at the centreline
 
 FRONT_BEAM_X = 0.49                     # mast step / front crossbeam (2.03 m aft of the bow tip)
 REAR_BEAM_X = -1.52                     # rear crossbeam (1.0 m forward of the transom)
-FRAME_Z = 0.47                          # crossbeam centre height (on the pylons)
+FRAME_CLEAR = 0.28                      # daylight between deck and underside of the frame
+FRAME_Z = None                          # crossbeam centre height, set from the deck in main()
 MAST_LEN = 8.08
 MAST_RAKE = math.radians(4.0)
-STEP_Z = FRAME_Z + 0.06
 
 
 def interp(table, x):
@@ -146,19 +147,19 @@ def hull_section(x, side):
         return w * f * (1.0 - flare * u)
     # fullness exponents: U-shaped sections aft, finer V entry forward
     tf = (x - X_STERN) / LOA
-    a_out = 3.4 + (1.9 - 3.4) * tf ** 1.3
-    a_in = 2.8 + (1.5 - 2.8) * tf ** 1.3
+    a_out = 5.0 + (2.8 - 5.0) * tf ** 1.3
+    a_in = 2.2 + (1.4 - 2.2) * tf ** 1.3
     zt = zs - r
     hd = max(zt - zk, 0.002)
     # outboard side, fillet -> keel
     for k in range(n_side):
         u = 0.5 - 0.5 * math.cos(math.pi * k / n_side)      # cluster at gunwale and keel
-        pts.append((x, yc + side * half(u, wo, a_out, 0.10), zt - hd * u)); deck.append(False)
+        pts.append((x, yc + side * half(u, wo, a_out, 0.02), zt - hd * u)); deck.append(False)
     pts.append((x, yc + side * (wo - wi) * 0.04, zk)); deck.append(False)   # keel
     # inboard side, keel -> fillet
     for k in range(n_side - 1, -1, -1):
         u = 0.5 - 0.5 * math.cos(math.pi * k / n_side)
-        pts.append((x, yc - side * half(u, wi, a_in, 0.04), zt - hd * u)); deck.append(False)
+        pts.append((x, yc - side * half(u, wi, a_in, 0.12), zt - hd * u)); deck.append(False)
     # inboard gunwale fillet (topside -> deck)
     for k in range(1, n_fil + 1):
         th = 0.5 * math.pi * k / n_fil
@@ -184,7 +185,7 @@ def station_xs():
     # cluster stations toward the spoon bow and the transom
     t = np.linspace(0, 1, N_STATIONS)
     s = 1 - (1 - t) ** 1.35                              # extra density at the bow
-    return X_STERN + LOA * s
+    return X_STERN + (LOA - NOSE_R) * s
 
 
 def build_hull(mats, parent):
@@ -196,6 +197,12 @@ def build_hull(mats, parent):
             p, d = hull_section(float(x), side)
             rings.append(p); deckflags = d
         u_vals = [(x - X_STERN) / LOA for x in xs]
+        # blunt, slightly upturned nose: shrink the last section about its centre
+        last = np.array(rings[-1]); c = last.mean(axis=0)
+        for th in np.linspace(0.3, 1.45, 5):
+            dx = NOSE_R * math.sin(th)
+            rings.append([tuple(c + (q - c) * math.cos(th) + np.array([dx, 0, 0.35 * dx])) for q in last])
+            u_vals.append((c[0] + dx - X_STERN) / LOA)
         v, f, uv, fv = loft(rings, cap_start=True, cap_end=True, u_vals=u_vals)
         off = len(all_v)
         all_v += v; all_uv += uv
@@ -319,7 +326,7 @@ def build_mast(mats, parent):
     for k in range(n_st):
         t = k / (n_st - 1)
         h = MAST_LEN * t
-        taper = 1.0 if h < MAST_LEN - 1.3 else 1.0 - 0.55 * ((h - (MAST_LEN - 1.3)) / 1.3) ** 1.2
+        taper = 1.0 if t < 0.75 else 1.0 - 0.28 * ((t - 0.75) / 0.25) ** 1.6
         sec = teardrop(0.120 * taper, 0.072 * taper)
         rings.append([(a, b, h) for a, b in sec])
     v, f, uv, _ = loft(rings)
@@ -366,35 +373,36 @@ def build_rudder(name, side, mats, parent):
     zt = interp(SHEER, X_STERN)
     # casting (stock) on the transom gudgeons, axis vertical, origin on the axis
     parts = []
-    parts.append(beam_along((0, 0, -0.10), (0, 0, 0.42 - zt + 0.12), rounded_rect(0.07, 0.06, 0.02)))
+    parts.append(beam_along((0, 0, -0.10), (0, 0, 0.18), rounded_rect(0.07, 0.06, 0.02)))
     # tiller arm: forward and inboard to the tiller crossbar
-    parts.append(beam_along((0, 0, 0.40 - zt + 0.12), (0.62, -side * 0.18, 0.40 - zt + 0.14), rounded_rect(0.03, 0.03, 0.01)))
+    parts.append(beam_along((0, 0, 0.16), (0.62, -side * 0.18, 0.18), rounded_rect(0.03, 0.03, 0.01)))
     v, f, uv = [], [], []
     for pv, pf, puv, _ in parts:
         off = len(v); v += pv; uv += puv; f += [tuple(i + off for i in face) for face in pf]
     mi = [0] * len(f)
-    # blade: NACA 0012, raked aft, tapered tip, leading edge just aft of the pivot axis
-    chord_root, chord_tip, span = 0.26, 0.15, 1.00
+    # blade: NACA 0012, slight forward sweep under the transom, elliptical rounded tip
+    chord_root, chord_tip, span = 0.26, 0.17, 1.00
     rings = []
-    n_st = 26
+    n_st = 30
     for k in range(n_st):
-        t = k / (n_st - 1)
-        c = chord_root + (chord_tip - chord_root) * t ** 1.5
-        if t > 0.9:
-            c *= math.sqrt(max(1 - ((t - 0.9) / 0.1) ** 2, 0.04))   # rounded tip
+        t = 1 - (1 - k / (n_st - 1)) ** 1.6 if k else 0.0  # stations packed toward the tip
+        t = min(t, 0.999)
+        c0 = chord_root + (chord_tip - chord_root) * t ** 1.5
+        fe = 1.0 if t < 0.82 else math.sqrt(max(1 - ((t - 0.82) / 0.18) ** 2, 0.02))
+        c = c0 * fe
         z = 0.02 - span * t
-        xr = -0.03 - 0.18 * t                               # aft rake
-        rings.append([(xr - a - 0.0 * c, b, z) for a, b in foil_section(c, 0.12)])
+        xr = -0.03 + 0.13 * t ** 1.2 - 0.4 * (c0 - c)       # forward sweep; tip rounds from both edges
+        rings.append([(xr - a, b, z) for a, b in foil_section(c, 0.12)])
     bv, bf, buv, _ = loft(rings)
     off = len(v); v += bv; uv += buv; f += [tuple(i + off for i in face) for face in bf]; mi += [1] * len(bf)
     ob = new_obj(name, v, f, uv, [mats["hardware"], mats["foil"]], mi, parent=parent)
-    ob.location = (axis_x, y, zt - 0.12)
+    ob.location = (axis_x, y, zt - 0.12)                 # tiller arm sits ~0.04 above the stern deck
     return ob
 
 
 def build_tillerbar(mats, parent):
     zt = interp(SHEER, X_STERN)
-    z = zt - 0.12 + 0.40 - zt + 0.14
+    z = zt - 0.12 + 0.18
     x = X_STERN - 0.07 + 0.62
     v, f, uv, _ = beam_along((x, -(HULL_Y - 0.18), z), (x, HULL_Y - 0.18, z), rounded_rect(0.032, 0.032, 0.01), 4)
     return new_obj("TillerBar", v, f, uv, [mats["hardware"]], parent=parent)
@@ -412,6 +420,10 @@ def main():
         "tramp": material("Trampoline_Mesh", (0.08, 0.08, 0.09), 0.9),
         "foil": material("Rudder_Blade", (0.93, 0.93, 0.92), 0.3),
     }
+    global FRAME_Z, STEP_Z
+    deck_top = max(interp(SHEER, bx) + CROWN for bx in (FRONT_BEAM_X, REAR_BEAM_X))
+    FRAME_Z = deck_top + FRAME_CLEAR + 0.0475         # underside of the 0.095 m front beam clears the deck
+    STEP_Z = FRAME_Z + 0.06
     root = bpy.data.objects.new("Hobie16", None)
     scn.collection.objects.link(root)
     build_hull(mats, root)
