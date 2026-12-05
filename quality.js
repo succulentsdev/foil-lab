@@ -53,7 +53,8 @@ export function resolveQuality(win = globalThis, override) {
   // Mobile keeps 1.5 as the ceiling but starts at 1.25 (startPixelRatio); app.js's adaptive guard climbs back up
   // with headroom and may step down to floor (0.85 on mobile, 1 on desktop).
   const mobile = tier === 'mobile';
-  const maxPixelRatio = 1.5, floor = mobile ? 0.85 : 1, startPixelRatio = mobile ? 1.25 : maxPixelRatio;
+  // mobile budget: capped at 1.25 (iOS Safari at dpr 3 was the main fill-rate cost), starting at 1.1
+  const maxPixelRatio = mobile ? 1.25 : 1.5, floor = mobile ? 0.85 : 1, startPixelRatio = mobile ? 1.1 : maxPixelRatio;
   const dpr = (win && win.devicePixelRatio) || 1;
   return { choice, tier, quality: mobile ? 'low' : 'high', ultra: tier === 'ultra', style: mobile ? 'default' : readStyle(win), maxPixelRatio, startPixelRatio, floor,
     pixelRatio: Math.min(dpr, startPixelRatio), auto: detectTier(win) };

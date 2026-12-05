@@ -64,7 +64,8 @@ void main(){
     baseY = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).y;
 #endif
     float din = min(w.x - uSeam.x, uSeam.y - w.x);
-    w.y = baseY + (w.y - baseY) * mix(0.02, 1.0, smoothstep(0.0, 55.0, din));
+    float tp = smoothstep(0.0, 55.0, din);
+    w.y = baseY - 6.0 * (1.0 - tp) + (w.y - baseY) * mix(0.0, 1.0, tp);   // sinks below its water line at the reach's ends
   }
 #endif
 #ifdef USE_INSTANCING_COLOR
@@ -106,6 +107,7 @@ float seamEdge(){
   float nz = (fbm2g(vW.zy * 0.05) - 0.5) * 6.0;
   float s = min(vW.x - uSeam.x, uSeam.y - vW.x) + nz;
   if (s < 0.0) discard;
+  if (fbm2g(vW.xz * 0.06 + vW.y * 0.04) > smoothstep(0.0, 55.0, s) * 1.15) discard;   // and dissolves organically as it goes
   return 1.0 - smoothstep(0.0, 9.0, s);
 #endif
 }

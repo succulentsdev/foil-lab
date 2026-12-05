@@ -139,8 +139,10 @@ export function crossing(x) {
   if (t >= 1) return { k, s, xb, a: b, b, t: 0, mist, trip: 0.12 + 0.88 * mist };
   return { k, s, xb, a, b, t, mist, trip: 0.12 + 0.88 * Math.max(mist, 4 * t * (1 - t) * 0.6) };
 }
-// visible window: previous, current, next
-export const wantedReaches = (x) => { const k = reachOf(x); return [k - 1, k, k + 1]; };
+// visible window (strict): the current biome; the next only from ~130 m before its boundary (before the crossfade
+// starts); the previous only until 20 m past the transition. Everything else is hidden and paused.
+export const NEXT_LEAD = 130, PREV_TAIL = TRANS_LEN + 20;
+export const wantedReaches = (x) => { const k = reachOf(x), u = x - k * REACH, out = [k]; if (u > REACH - NEXT_LEAD) out.push(k + 1); if (u < PREV_TAIL) out.push(k - 1); return out; };
 export const featureName = (x) => { const s = Math.round(x / REACH), f = featOf(s), xb = s * REACH; return x > xb - f.before - 40 && x < xb + f.after + 40 ? f.name : ''; };
 export const featureOf = featOf;
 

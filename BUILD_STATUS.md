@@ -38,4 +38,21 @@ modules, so "build green" = `node --check` on every changed module + `tests/_riv
     iridescence (IRID) on Salt Flats crystals and coral; ICE (backlit rim) on icebergs; glowing VEINS through the
     Trench / Caldera basalt; matte rock range 0.82–0.95. Trench water calmed (chop ×0.4, spec ×0.5, mirror ×0.5).
   - Not done: Astral Coral's own underwater coral tufts (map scatter) were left as they are.
-- [ ] **M5** Biome separation, active culling, mobile/desktop scaling
+- [x] **M5** Biome separation, active culling, mobile/desktop scaling — `voyage.js`, `runtime.js`, `materials.js`, `setpieces.js`, `quality.js`, `tests/_river.mjs`
+  - Strict active window: the current biome only; the next from ~130 m before its boundary (before the crossfade
+    starts), the previous until 20 m past the transition. Others are hidden and their updates, particles and gorge
+    segments paused. Measured in the ride test: ≤ 2 worlds placed (was 3).
+  - Bleed-through: props sink 6 m below their own water line and dissolve organically (fbm) over a biome's last 55 m —
+    no slope walls, no cut line. Verified: no Canopy hill over the Megacity, no Megacity skyline behind the Salt Flats.
+  - Mobile: pixel ratio capped 1.25 (start 1.1, floor 0.85); particles ×0.35 (−65%); trip pass / bloom / depth
+    pre-pass / planar mirror already never built on mobile.
+  - Draw calls: set pieces merged per material — 266 → 54 for all ten biomes (~27 → ~5 a biome). Headless phone
+    readout (SwiftShader, so fps is not meaningful): 80–86 draw calls, 410–550 k triangles per frame.
+  - Final verification: `node --check` on every module, `tests/_river.mjs` OK, `tests/_fantasy_maps.mjs` OK, headless
+    renders on mobile / stylized-high / ultra with no shader or page errors.
+
+## Notes / fallbacks
+- No build step exists (ES modules served as-is), so "build green" is the checks above.
+- Tier switching reloads the page (modules bake their tier in when built); `?vx=` restores your place.
+- Real-device FPS still needs measuring on an iPhone: the diagnostics readout is on by default on mobile.
+- Astral Coral's own underwater tufts were not re-scattered.

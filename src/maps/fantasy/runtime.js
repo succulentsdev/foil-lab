@@ -139,7 +139,7 @@ export function createFantasyHost(o) {
     X = enhanced ? ultraOf(d) : null; SX = stylized ? stylizedOf(d) : null;
     pdef = X && d.ultra && d.ultra.particlesDef ? { ...(d.particles || {}), ...d.ultra.particlesDef } : (d.particles || {});
     ptMat.dispose(); ptMat = particleMaterial(U, pdef); points.material = ptMat;
-    ptCount = Math.min(PT_MAX, Math.round((pdef.count || 900) * (quality === 'low' ? 0.5 : ultra ? X.particles : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
+    ptCount = Math.min(PT_MAX, Math.round((pdef.count || 900) * (quality === 'low' ? 0.35 : ultra ? X.particles : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
     if (X) { applyUltra(U, X); applyWaterUltra(waterMat, X, d.waterUniforms || {}); }
     if (SX) { applyStylized(U, SX); waterMat.uniforms.uUltraW.value.z = SX.water.foamWidth; }
     built = d.buildScene(tile, kit) || {};
@@ -676,7 +676,7 @@ export function createFantasyHost(o) {
       trailMat.dispose(); trailMat = trailMaterial(U, def.trail); trail.material = trailMat;
       pdef = X && dom.ultra && dom.ultra.particlesDef ? { ...def.particles, ...dom.ultra.particlesDef } : def.particles;
       ptMat.dispose(); ptMat = particleMaterial(U, pdef); points.material = ptMat;
-      ptCount = Math.min(PT_MAX, Math.round((pdef.count || 900) * (quality === 'low' ? 0.5 : ultra ? X.particles : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
+      ptCount = Math.min(PT_MAX, Math.round((pdef.count || 900) * (quality === 'low' ? 0.35 : ultra ? X.particles : 1))); ptGeo.setDrawRange(0, ptCount); ptReady = false;
       if (ux && X && !force) { ux.setMap(def, X); voy.bakeT = c.t; }   // the dominant map's hull wake, and a fresh sky environment
       voy.ptBright = def.particles.brightness ?? 1;
     }
@@ -774,7 +774,7 @@ export function createFantasyHost(o) {
     }
     for (const s of voy.slots.values()) { s.tile.position.y = V.level(s.k) - Y; s.SU.uWaterY.value = V.level(s.k) - Y; }
     for (const sp of voy.sp.values()) sp.group.position.y = -Y;
-    if (voy.gorge) { voy.gorge.keep([k - 1, k, k + 1]); voy.gorge.update(Y, def.atmosphere); }
+    if (voy.gorge) { voy.gorge.keep([...voy.slots.keys()]); voy.gorge.update(Y, def.atmosphere); }
     // the flat mirror is wrong on a slope: fade it out on the chutes and ramps
     u.uMirror.value = (def.waterUniforms.mirror || 0) * (1 - sst(0.01, 0.05, Math.abs(V.pathSlope(bx))));
   }

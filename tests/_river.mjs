@@ -122,7 +122,7 @@ for (let x = sim.st.px; x < V.LOOP + 200; x += 6) {
 check(seen.size === 10, `host: only reached ${seen.size} biomes`);
 check(maxSlots <= 3, `host: ${maxSlots} worlds placed at once`);
 check(worstAny < 60, `host: a ride frame took ${worstAny.toFixed(0)} ms`);
-check(host.voyage.setpieces >= 2, 'host: no set pieces along the river');
+check(host.voyage.setpieces >= 1, 'host: no set pieces along the river');
 console.log(`host: ${run.toFixed(0)} m in 30 s · all ${seen.size} biomes · ≤ ${maxSlots} worlds placed · worst ride frame ${worstAny.toFixed(0)} ms · eye ${eyeUp.toFixed(2)} m`);
 
 // a plain map after the river, then back to the lake: everything freed

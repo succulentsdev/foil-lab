@@ -6,7 +6,7 @@
 // differently every loop), at the reach's water level; runtime.js moves the group by −(the raft's height).
 import * as THREE from 'three';
 import * as V from './voyage.js';
-import { rng, jaggedColumn, facetedPrism, TAU, NOISE_GLSL, FOG_GLSL } from './core.js';
+import { rng, jaggedColumn, facetedPrism, TAU, NOISE_GLSL, FOG_GLSL, mergeGeoms } from './core.js';
 import { buildWaterworks } from './waterworks.js';
 import { createCraggySpireGeometry, createNaturalArchGeometry, createFloatingIslandGeometry, createTabularIcebergGeometry, createFissureRingGeometry, CORRIDOR_CLEARANCE } from './organicGeometry.js';
 
@@ -185,6 +185,20 @@ void main(){ vec2 q = vW.xz * uSc + vec2(-uTime * uSp * 0.05, uTime * 0.01);
   // ---- the elevation feature on the way in: sheets, walls and spray ----
   const ww = buildWaterworks(k, { U, quality, FAR_LAYER, tint: water.shallow ?? 0x9fd8e8, foam: water.foam ?? 0xf4fbff });
   if (ww) { g.add(ww.group); res.push(ww); }
+  // merge every fx prop that shares a material into one mesh (a reach: ~40 meshes → ~5 draw calls). The merged mesh
+  // sits at the reach's water level so the seam taper sinks props toward their own water line.
+  {
+    const L = V.level(k), byMat = new Map();
+    for (const m of [...g.children]) if (m.isMesh && m.material && m.material.uniforms && m.material.uniforms.uSeam) { if (!byMat.has(m.material)) byMat.set(m.material, []); byMat.get(m.material).push(m); }
+    for (const [mat, list] of byMat) {
+      if (list.length < 2) continue;
+      const parts = list.map((m) => { m.updateMatrix(); const gg = m.geometry.clone(); gg.applyMatrix4(m.matrix); gg.translate(0, -L, 0); if (!gg.attributes.normal) gg.computeVertexNormals(); return gg; });
+      const merged = mergeGeoms(parts); merged.name = `sp.merged.${mat.name}`; res.push(merged);
+      for (const pp of parts) pp.dispose();
+      for (const m of list) g.remove(m);
+      const mm = new THREE.Mesh(merged, mat); mm.position.y = L; mm.frustumCulled = false; g.add(mm);
+    }
+  }
   g.traverse((o) => { o.layers.enable(FAR_LAYER); if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return { group: g, dispose() { for (const r of res) r.dispose(); } };
 }
