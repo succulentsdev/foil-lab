@@ -432,6 +432,7 @@ export function createFantasyHost(o) {
   // reach by a glowing seam (fx shaders, uSeam), parted out of the river channel (uRiv*), and its far backdrop fades by
   // weight. Sky, light, fog, water, particles and trail blend between the two reaches either side of a crossing.
   const VOY_NAME = 'The Dreaming River';
+  const _white = new THREE.Color(1, 1, 1);
   const _lb = new THREE.Vector3(), _box = new THREE.Box3(), _sph = new THREE.Sphere();
   const mapName = (id) => { const e = fantasyEntry(id); return e ? e.name.replace(/^The /, '') : id; };
 
@@ -459,7 +460,7 @@ export function createFantasyHost(o) {
     look.yaw = look.pitch = 0; walk.px = walk.pz = 0; bindLook(); chrome(true);
     voy.sp = new Map(); voy.rx = V.START_X;
     try { const vx = win && Number(new URLSearchParams(win.location.search).get('vx')); if (vx > 0) voy.rx = vx; } catch (err) { /* no query */ }
-    voy.raft = RAFT.createRaft(); voy.raft.group.traverse((o) => o.layers.enable(FAR_LAYER)); root.add(voy.raft.group);
+    voy.raft = RAFT.createRaft(); for (const ob of [voy.raft.group, voy.raft.skirt]) { ob.traverse((o) => o.layers.enable(FAR_LAYER)); root.add(ob); }
     voy.gorge = createGorge({ U, quality, FAR_LAYER }); root.add(voy.gorge.group);
     const sp = V.startPose();
     voy.worlds = new Map();
@@ -567,7 +568,7 @@ export function createFantasyHost(o) {
   }
   function disposeWorlds() {
     for (const k of [...voy.slots.keys()]) freeSlot(k);
-    if (voy.raft) { root.remove(voy.raft.group); voy.raft.dispose(); voy.raft = null; }
+    if (voy.raft) { root.remove(voy.raft.group); root.remove(voy.raft.skirt); voy.raft.dispose(); voy.raft = null; }
     if (voy.gui) { voy.gui.destroy(); voy.gui = null; }
     if (voy.diagAuto != null && renderer.info) renderer.info.autoReset = voy.diagAuto;
     if (walk.padEl && walk.padEl.parentNode) { walk.padEl.parentNode.removeChild(walk.padEl); walk.padEl = null; }
@@ -736,7 +737,14 @@ export function createFantasyHost(o) {
         if (sz) tripPass.setSize(sz.x, sz.y);
       }).catch((err) => console.warn('[voyage] trip pass', err));
     }
-    if (tripPass) { tripPass.enabled = true; tripPass.uniforms.uTrip.value = voy.trip; tripPass.uniforms.uTime.value = time; return; }
+    if (tripPass) {
+      tripPass.enabled = true; tripPass.uniforms.uTrip.value = voy.trip; tripPass.uniforms.uTime.value = time;
+      // split-tone from the blended biome: shadows toward its zenith, highlights toward its sun (luminance-normalised)
+      const A = def.atmosphere || {}, norm = (c) => { const l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b || 1; c.multiplyScalar(1 / l).lerp(_white, 0.5); c.r = clamp(c.r, 0.6, 1.5); c.g = clamp(c.g, 0.6, 1.5); c.b = clamp(c.b, 0.6, 1.5); return c; };
+      norm(tripPass.uniforms.uShadowTint.value.set((A.sky && A.sky.zenith) ?? 0xffffff));
+      norm(tripPass.uniforms.uHighTint.value.set((A.sun && A.sun.color) ?? 0xffffff));
+      return;
+    }
     if (!doc || !doc.body || typeof doc.createElement !== 'function') return;
     if (!veil) {
       veil = doc.createElement('div'); veil.id = 'fl-voyage-veil';
@@ -867,6 +875,7 @@ export function createFantasyHost(o) {
     _re.set(P.roll, P.yaw, P.pitch, 'YZX'); rm.quaternion.setFromEuler(_re);   // (x: roll, y: yaw, z: pitch)
     rm.updateMatrixWorld();
     voy.raft.update(time, -V.raftYaw(voy.rx, time));
+    voy.raft.skirtAt(S.position.x, S.position.z, P.yaw, V.CFG.paused ? 0 : V.raftSpeed(voy.rx), time, (def.waterUniforms && def.waterUniforms.foam) ?? null);
     // eyes: on the deck, moving with the raft (pitch and roll at 70% — enough to feel it)
     _rv.set(walk.px, RAFT.DECK.y + RAFT.WALK.eye + Math.sin(walk.bob) * 0.035, walk.pz).applyMatrix4(rm.matrixWorld);
     cam.position.copy(_rv);

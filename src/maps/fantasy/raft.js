@@ -35,8 +35,40 @@ export function createRaft() {
   const flagGeo = new THREE.PlaneGeometry(1.1, 0.45, 8, 1); flagGeo.translate(0.55, 0, 0);
   const flag = add(flagGeo, cloth, -2.2, DECK.y + 3.35, 0);
   const fp = flagGeo.attributes.position, base = Float32Array.from(fp.array);
+  // foam skirt: on the water round both pontoons, with a wake streak behind each, scaled by speed (yaw only: it stays
+  // flat on the water while the raft pitches and rolls)
+  const skirt = new THREE.Group(); skirt.name = 'voyage.raft.foam';
+  const skirtMat = new THREE.ShaderMaterial({
+    name: 'voyage.raft.foam', transparent: true, depthWrite: false,
+    uniforms: { uTime: { value: 0 }, uSpeed: { value: 0 }, uFoam: { value: new THREE.Color(0xf4fbff) }, uHalf: { value: new THREE.Vector2(DECK.len / 2 + 0.4, DECK.beam / 2 - 0.45) } },
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: /* glsl */`
+uniform float uTime; uniform float uSpeed; uniform vec3 uFoam; uniform vec2 uHalf; varying vec2 vP;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+void main(){
+  float a = 0.0;
+  for (int s = -1; s <= 1; s += 2) {
+    vec2 q = vP - vec2(0.0, float(s) * uHalf.y);
+    float d = length(vec2(max(abs(q.x) - uHalf.x, 0.0), q.y));                       // distance to the pontoon
+    float ring = smoothstep(1.3, 0.45, d) * smoothstep(0.3, 0.55, d);
+    float wake = q.x < -uHalf.x ? smoothstep(0.9 + (-uHalf.x - q.x) * 0.12, 0.2, abs(q.y)) * exp((q.x + uHalf.x) * 0.12) * clamp(uSpeed / 8.0, 0.0, 1.0) : 0.0;
+    float nn = n(vec2(vP.x * 1.6 + uTime * uSpeed * 0.35, vP.y * 2.2) ) * 0.6 + n(vP * 4.0 - uTime * 0.7) * 0.4;
+    a = max(a, (ring * 0.85 + wake) * smoothstep(0.35, 0.75, nn));
+  }
+  if (a < 0.01) discard;
+  gl_FragColor = vec4(uFoam, a * 0.8);
+  #include <colorspace_fragment>
+}`,
+  });
+  res.push(skirtMat);
+  { const sg = new THREE.PlaneGeometry(DECK.len + 26, DECK.beam + 6, 1, 1); sg.rotateX(-Math.PI / 2); sg.translate(-10, 0, 0); res.push(sg);
+    const sm = new THREE.Mesh(sg, skirtMat); sm.frustumCulled = false; sm.renderOrder = 2; skirt.add(sm); }
   return {
-    group: g,
+    group: g, skirt,
+    // the skirt: on the water at the raft's x, z with its yaw; speed (m/s) scales the wake; foam colour from the biome
+    skirtAt(x, z, yaw, speed, time, foam) { skirt.position.set(x, 0.04, z); skirt.rotation.set(0, yaw, 0); skirtMat.uniforms.uTime.value = time; skirtMat.uniforms.uSpeed.value = speed; if (foam != null) skirtMat.uniforms.uFoam.value.set(foam); },
     // the pennant ripples, pointing downwind (yaw in the raft's frame)
     update(time, windYaw = 0) {
       flag.rotation.y = windYaw;
