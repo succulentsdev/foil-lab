@@ -24,5 +24,18 @@ modules, so "build green" = `node --check` on every changed module + `tests/_riv
   - Added: raft grounding — a foam skirt on the water round both pontoons with speed-scaled wake streaks behind each
     hull, tinted with the biome's foam colour (the ultra hull froth follows the hidden Hobie's hulls, so it also trails
     the raft). The raft has no sail, so sailcloth SSS does not apply; its pennant is cloth-lit.
-- [ ] **M4** Organic geometry library + material realism
+- [x] **M4** Organic geometry library + material realism — `organicGeometry.js` (new), `setpieces.js`, `cloud-sea.js`, `materials.js`, `runtime.js`
+  - organicGeometry.js: createCraggySpireGeometry, createNaturalArchGeometry (never narrower than CORRIDOR_CLEARANCE
+    = 14 m), createFloatingIslandGeometry, createTabularIcebergGeometry, createFissureRingGeometry — seeded 3D fbm
+    displacement, flat-shaded (creased), merge-ready.
+  - Replaced: every torus arch / portal arch → natural arches; Caldera basalt → multi-tier craggy spires with magma
+    fissures at the waterline, volcano → jagged caldera rim round a glowing crater; Antarctic spikes + cyan rings →
+    tabular icebergs and an ice shelf; Trench ribcage + spine tube → three wide, high basalt sea-arches set well back;
+    Sky Islands inverted cones → terraced floating islands (set pieces + the Cloud Sea's far horizon), the horizon's
+    horn "picket fence" → soft cloud-banked mesas on a smooth ridge profile; two scrolling billow planes over the
+    cloud surface; Coral's glowing ring portal → a sculpted coral arch.
+  - Materials: wet band (rock darkens 38% within 1.5 m of its water line, every fx prop, lone maps too); thin-film
+    iridescence (IRID) on Salt Flats crystals and coral; ICE (backlit rim) on icebergs; glowing VEINS through the
+    Trench / Caldera basalt; matte rock range 0.82–0.95. Trench water calmed (chop ×0.4, spec ×0.5, mirror ×0.5).
+  - Not done: Astral Coral's own underwater coral tufts (map scatter) were left as they are.
 - [ ] **M5** Biome separation, active culling, mobile/desktop scaling

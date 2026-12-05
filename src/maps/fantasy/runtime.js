@@ -534,7 +534,7 @@ export function createFantasyHost(o) {
       uWrapT: { value: T },
       uSeam: { value: new THREE.Vector4(0, 0, 1, 1) },
       uRivA: { value: new THREE.Vector3(...ch.a) }, uRivK: { value: new THREE.Vector3(...ch.k) }, uRivP: { value: new THREE.Vector3(...ch.p) },
-      uRivO: { value: new THREE.Vector2(0, ch.width) },
+      uRivO: { value: new THREE.Vector2(0, ch.width) }, uWaterY: { value: 0 },
     });
     const sk = createKit({ U: SU, T, quality, fxMaterial });
     const g = new THREE.Group(); g.name = `fantasy.voyage.${id}`; g.visible = false; root.add(g);
@@ -654,7 +654,9 @@ export function createFantasyHost(o) {
     }
     const wOf = (d) => {   // ultra: the map's ultra.waterUniforms over its water block (as setMap does)
       const W0 = d.waterUniforms || {}, UW = ultra && d.ultra && d.ultra.waterUniforms;
-      return UW ? { ...W0, ...UW, glow: { ...(W0.glow || {}), ...(UW.glow || {}) } } : W0;
+      const w = UW ? { ...W0, ...UW, glow: { ...(W0.glow || {}), ...(UW.glow || {}) } } : W0;
+      // the trench: softer and less stippled in the mid-ground (less chop, specular sparkle and mirror)
+      return voy.defs.get('bioluminescent-trench') === d ? { ...w, chop: (w.chop ?? 0.3) * 0.4, specPower: Math.max(60, (w.specPower ?? 400) * 0.5), mirror: (w.mirror ?? 0) * 0.5, reflectivity: (w.reflectivity ?? 1) * 0.75 } : w;
     };
     const W = t > 0 ? mixObj(wOf(da), wOf(db), t) : { ...wOf(da) };
     if (enhanced) X = t > 0 ? mixUltra(ultraOf(da), ultraOf(db), t) : ultraOf(da);
@@ -770,7 +772,7 @@ export function createFantasyHost(o) {
       const s = k - 1 + j, f = V.featureOf(s);
       u.uBnd.value[j].set(s * V.REACH, V.level(s - 1), V.level(s), f.band); u.uBndF.value[j].set(f.before, f.after, f.n, f.pool);
     }
-    for (const s of voy.slots.values()) s.tile.position.y = V.level(s.k) - Y;
+    for (const s of voy.slots.values()) { s.tile.position.y = V.level(s.k) - Y; s.SU.uWaterY.value = V.level(s.k) - Y; }
     for (const sp of voy.sp.values()) sp.group.position.y = -Y;
     if (voy.gorge) { voy.gorge.keep([k - 1, k, k + 1]); voy.gorge.update(Y, def.atmosphere); }
     // the flat mirror is wrong on a slope: fade it out on the chutes and ramps

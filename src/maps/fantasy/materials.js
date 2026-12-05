@@ -82,6 +82,7 @@ uniform vec3 uColor; uniform vec3 uColor2; uniform vec3 uEmissive; uniform vec3 
 uniform vec4 uParams; uniform vec4 uParams2; uniform vec4 uDetail; uniform float uRimPow; uniform float uAlpha; uniform float uSpec;
 uniform vec2 uWrapC; uniform float uWrapT;
 uniform vec4 uSeam;   // Dreaming River: x, y = the slot's reach (world x), z = its weight (FAR backdrops), w = 1 on
+uniform float uWaterY;   // the water's height under these props (0 for a lone map): rock darkens just above it
 #ifdef ULTRA
 uniform vec4 uUltra; uniform vec4 uCaus; uniform vec3 uZenith; uniform vec3 uHorizon;
 uniform vec4 uUltraD;   // surface detail: x scale /m, y bump depth (m), z..w dry roughness range
@@ -415,6 +416,9 @@ void main(){
 #else
   col += emi;
 #endif
+#if !defined(FAR) && !defined(ADDITIVE) && !defined(GLOW) && !defined(BEAM) && !defined(RIPPLE) && !defined(POOL)
+  { float wet = 1.0 - smoothstep(0.0, 1.5, vW.y - uWaterY); col *= mix(1.0, 0.62, wet * 0.85); }   // wet at the waterline
+#endif
   float ff = fogFactor(vW, cameraPosition);
 #ifdef ULTRA
   hdrAdd = emi * uUltra.x + glint * min(uUltra.x * 1.4, 1.5);   // true emitters and sun glints only
@@ -437,7 +441,7 @@ void main(){
 
 // Dreaming River uniforms when a map runs on its own: no seam, no parting, no breath (read-only, shared)
 const VOY_OFF = { uSeam: { value: new THREE.Vector4(0, 0, 1, 0) }, uRivA: { value: new THREE.Vector3() }, uRivK: { value: new THREE.Vector3() },
-  uRivP: { value: new THREE.Vector3() }, uRivO: { value: new THREE.Vector2() }, uBreath: { value: 0 } };
+  uRivP: { value: new THREE.Vector3() }, uRivO: { value: new THREE.Vector2() }, uBreath: { value: 0 }, uWaterY: { value: 0 } };
 export function fxMaterial(U, o = {}) {
   const c = (v, d) => new THREE.Color(v ?? d);
   const defines = {}; for (const f of o.features || []) defines[f] = ''; if (o.additive) defines.ADDITIVE = '';
@@ -453,7 +457,7 @@ export function fxMaterial(U, o = {}) {
       uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uWrapC: U.uWrapC, uWrapT: U.uWrapT,
       uWind: U.uWind || { value: new THREE.Vector3() },
       uSeam: U.uSeam || VOY_OFF.uSeam, uRivA: U.uRivA || VOY_OFF.uRivA, uRivK: U.uRivK || VOY_OFF.uRivK, uRivP: U.uRivP || VOY_OFF.uRivP,
-      uRivO: U.uRivO || VOY_OFF.uRivO, uBreath: U.uBreath || VOY_OFF.uBreath,
+      uRivO: U.uRivO || VOY_OFF.uRivO, uBreath: U.uBreath || VOY_OFF.uBreath, uWaterY: U.uWaterY || VOY_OFF.uWaterY,
       uColor: { value: c(o.color, 0x888888) }, uColor2: { value: c(o.color2, o.color ?? 0x888888) },
       uEmissive: { value: c(o.emissive, 0x000000) }, uEmissive2: { value: c(o.emissive2, o.emissive ?? 0x000000) },
       uRim: { value: c(o.rim, 0x000000) }, uRimPow: { value: o.rimPow ?? 3 },

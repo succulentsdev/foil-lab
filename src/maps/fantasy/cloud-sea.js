@@ -6,6 +6,7 @@
 //                    rock beneath trailing roots and moss, waterfalls pouring off their rims into the cloud, chains
 //                    mooring them to the peaks;
 //   far (600 m+):    snow-capped mountain ranges all round, more islands drifting far off (rides with you).
+import { createFloatingIslandGeometry } from './organicGeometry.js';
 import * as THREE from 'three';
 import { TAU, rng, wrapD, jaggedColumn, rockGeometry, organicTube, setInst, scatter, ridgeRing, M4, mergeFree, bevelBox, facetedPrism } from './core.js';
 
@@ -367,15 +368,15 @@ export default {
     // far layer: snowy ranges and distant islands all round, riding with the boat
     const horizon = new THREE.Group(); horizon.name = 'sky.horizon'; horizon.userData.noWrap = true;
     for (const [R, hMin, hMax, seed, n] of [[2000, 120, 380, 6, 14], [2800, 220, 560, 2, 10]]) {
-      const g = ridgeRing({ R, hMin, hMax, seed, base: -60, spires: (q) => {
+      const g = ridgeRing({ R, hMin, hMax, seed, base: -60, profile: 'smooth', spires: (q) => {
         const out = [];
-        for (let i = 0; i < 30; i++) {   // horn peaks
-          const a = q() * TAU, hh = hMax * q.range(1.1, 1.7), c = jaggedColumn({ height: hh, radius: hh * q.range(0.18, 0.28), top: 0.04, sides: 9, rings: 14, jag: 0.12, seed: 5 + i });
+        for (let i = 0; i < 18; i++) {   // cloud-banked mesas (were horn peaks)
+          const a = q() * TAU, hh = hMax * q.range(0.55, 0.95), c = jaggedColumn({ height: hh, radius: hh * q.range(0.45, 0.7), top: 0.62, sides: 11, rings: 10, jag: 0.18, seed: 5 + i });   // soft cloud-banked mesas, not horns
           c.applyMatrix4(M4(Math.cos(a) * R * q.range(1.0, 1.08), -40, Math.sin(a) * R * q.range(1.0, 1.08), 0, q() * TAU, 0)); out.push(c);
         }
         for (let i = 0; i < n; i++) {   // floating islands far off
-          const a = q() * TAU, rr = q.range(50, 120), c = jaggedColumn({ height: rr * 1.2, radius: rr, top: 0.05, sides: 12, rings: 8, jag: 0.12, seed: 50 + i });
-          c.rotateX(Math.PI); c.applyMatrix4(M4(Math.cos(a) * R * 0.85, q.range(200, 420), Math.sin(a) * R * 0.85, 0, 0, 0)); out.push(c);
+          const a = q() * TAU, rr = q.range(50, 120), c = createFloatingIslandGeometry(rr, rr * 1.4, 50 + i);   // sculpted, terraced underside
+          c.applyMatrix4(M4(Math.cos(a) * R * 0.85, q.range(200, 420), Math.sin(a) * R * 0.85, 0, 0, 0)); out.push(c);
         }
         return out;
       } });
