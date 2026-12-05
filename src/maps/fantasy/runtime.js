@@ -455,9 +455,10 @@ export function createFantasyHost(o) {
     if (enhanced) await uxReady;
     if (ticket !== loading) return false;
     teardownMap();
-    voy = { warm: 0, culled: null, worlds: new Map(), slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, fx: null, fxSpin: null, F: null, Y: 0 };
+    voy = { warm: 0, culled: null, isolate: false, diag: false, diagAuto: null, worlds: new Map(), slots: new Map(), defs: new Map(), loads: new Map(), queue: [], pairKey: '', lastT: -1, domId: null, trip: 0, drift: true, fx: null, fxSpin: null, F: null, Y: 0 };
     look.yaw = look.pitch = 0; walk.px = walk.pz = 0; bindLook(); chrome(true);
     voy.sp = new Map(); voy.rx = V.START_X;
+    try { const vx = win && Number(new URLSearchParams(win.location.search).get('vx')); if (vx > 0) voy.rx = vx; } catch (err) { /* no query */ }
     voy.raft = RAFT.createRaft(); voy.raft.group.traverse((o) => o.layers.enable(FAR_LAYER)); root.add(voy.raft.group);
     voy.gorge = createGorge({ U, quality, FAR_LAYER }); root.add(voy.gorge.group);
     const sp = V.startPose();
@@ -568,6 +569,7 @@ export function createFantasyHost(o) {
     for (const k of [...voy.slots.keys()]) freeSlot(k);
     if (voy.raft) { root.remove(voy.raft.group); voy.raft.dispose(); voy.raft = null; }
     if (voy.gui) { voy.gui.destroy(); voy.gui = null; }
+    if (voy.diagAuto != null && renderer.info) renderer.info.autoReset = voy.diagAuto;
     if (walk.padEl && walk.padEl.parentNode) { walk.padEl.parentNode.removeChild(walk.padEl); walk.padEl = null; }
     { const t = doc && doc.getElementById && doc.getElementById('fl-voyage-title'); if (t && t.parentNode) t.parentNode.removeChild(t); clearTimeout(voy.titleT); }
     waterMat.uniforms.uLiftOn.value = 0;
@@ -693,6 +695,13 @@ export function createFantasyHost(o) {
     liftFrame(bx);
     boat.group.visible = false;   // first person: you ride the raft, not the Hobie
     titleFrame(bx);
+    if (voy.isolate) {   // review: only the biome the raft is in (its world, set pieces and gorge)
+      const cur = V.reachOf(bx);
+      for (const s of voy.slots.values()) s.tile.visible = s.k === cur;
+      for (const [k, sp] of voy.sp) sp.group.visible = k === cur;
+      if (voy.gorge) voy.gorge.keep([cur]);
+    } else if (!voy.warm) { for (const s of voy.slots.values()) s.tile.visible = true; for (const sp of voy.sp.values()) sp.group.visible = true; }
+    diagFrame(dt);
     if (voy.guiO) voy.guiO.progress = (bx - V.loopBase(bx)) / V.LOOP;
     for (const s of voy.slots.values()) {
       const T = s.T, lz = bz - s.zo, W = s.ch.width;
@@ -871,14 +880,19 @@ export function createFantasyHost(o) {
   }
 
   // ---- the Voyage dev tuner (lil-gui; desktop; ?gui=0 hides it) ----
+  // ---- the Voyage dev tuner (lil-gui; every tier, ?gui=0 hides it). Bottom-right, out of the way of the biome badge
+  // (top-left) and Menu (bottom-left); starts collapsed on narrow / portrait screens. ----
+  const HERO_U = [150, 120, 170, 140, 160, 190, 150, 200, 170, 180];   // m into each biome: a clear, framed vantage
   async function voyageGui() {
-    if (quality === 'low' || !win || !doc || typeof doc.createElement !== 'function') return;
+    if (!win || !doc || typeof doc.createElement !== 'function') return;
     try { if (new URLSearchParams(win.location.search).get('gui') === '0') return; } catch (err) { /* no query */ }
     let GUI; try { ({ GUI } = await import('three/addons/libs/lil-gui.module.min.js')); } catch (err) { return; }
     if (!voy || voy.gui) return;
-    const gui = new GUI({ title: 'Voyage', autoPlace: false }); voy.gui = gui;   // placed by hand (not stacked with the other lil-gui panels)
-    gui.domElement.style.cssText += ';position:fixed;top:34px;left:10px;z-index:40';
+    const narrow = (win.innerWidth || 1280) < 760;
+    const gui = new GUI({ title: 'Voyage', autoPlace: false, width: 260 }); voy.gui = gui;   // placed by hand (not stacked with the other lil-gui panels)
+    gui.domElement.style.cssText += ';position:fixed;right:10px;bottom:12px;top:auto;left:auto;z-index:40;max-height:70vh;overflow-y:auto';
     doc.body.appendChild(gui.domElement);
+    if (narrow) gui.close();
     const names = {}; V.ORDER.forEach((id, i) => { names[`${i + 1} · ${mapName(id)}`] = i; });
     const o = { biome: 0, progress: 0 };
     gui.add(o, 'biome', names).name('Jump to biome').onChange((i) => teleport(V.loopBase(voy.rx) + i * V.REACH + 20));
@@ -886,8 +900,50 @@ export function createFantasyHost(o) {
     voy.guiO = o;
     gui.add(V.CFG, 'fade', 20, 260, 1).name('Transition zone (m)').onChange(() => { voy.pairKey = ''; });
     gui.add(V.CFG, 'speed', 0, 16, 0.1).name('Raft speed (m/s)');
-    gui.add(V.CFG, 'paused').name('Pause the river');
+    gui.add(V.CFG, 'paused').name('Pause the river').listen();
+    // Review Mode: hero bookmarks (paused, looking ahead), single-biome isolation, diagnostics
+    const rv = gui.addFolder('Review Mode');
+    const SHORT = ['Coral', 'Canyon', 'Salt Flats', 'Megacity', 'Canopy', 'Sanctuary', 'Icebergs', 'Trench', 'Caldera', 'Sky Islands'];
+    const marks = {};
+    SHORT.forEach((nm, i) => {
+      marks[`${i + 1}: ${nm}`] = () => { teleport(V.loopBase(voy.rx) + i * V.REACH + HERO_U[i]); V.CFG.paused = true; look.pitch = 0.04; };
+      rv.add(marks, `${i + 1}: ${nm}`);
+    });
+    // visual tier: modules bake their tier in when built, so a switch reloads (keeping your place in the voyage)
+    const tierO = { tier: quality === 'low' ? 'mobile' : ux ? 'ultra-cinematic' : 'stylized-high' };
+    rv.add(tierO, 'tier', ['mobile', 'stylized-high', 'ultra-cinematic']).name('Visual tier').onChange((t) => {
+      try {
+        const u = new URL(win.location.href), q = { mobile: 'mobile', 'stylized-high': 'high', 'ultra-cinematic': 'ultra' }[t];
+        u.searchParams.set('quality', q); u.searchParams.set('style', t === 'stylized-high' ? 'stylized' : 'default');
+        u.searchParams.set('map', V.VOYAGE_ID); u.searchParams.set('vx', String(Math.round(voy.rx)));
+        win.location.replace(u.toString());
+      } catch (err) { console.warn('[voyage] tier switch', err); }
+    });
+    rv.add(voy, 'isolate').name('Isolate current biome');
+    if ((win.location && /[?&]diag=1/.test(win.location.search)) || quality === 'low') voy.diag = true;   // on by default on mobile (and with ?diag=1)
+    rv.add(voy, 'diag').name('Diagnostics readout').onChange((v) => { if (!v) diagShow(null); });
+    if (narrow) rv.close();
   }
+
+  // diagnostics: FPS, draw calls and triangles for the whole frame (every pass), and the active quality tier.
+  // renderer.info normally resets on every render() call (the composer makes several a frame), so while the readout is
+  // on it is reset once a frame here instead, and read just before.
+  function diagFrame(dt) {
+    const info = renderer.info;
+    if (!voy.diag || !info || !info.render) { if (voy.diagAuto != null && info) { info.autoReset = voy.diagAuto; voy.diagAuto = null; } return; }
+    // app.js resets renderer.info at the start of each frame; with autoReset off the counts then sum every pass, and a
+    // microtask (it runs once this frame's rendering is done) reads the frame's totals
+    if (voy.diagAuto == null) { voy.diagAuto = info.autoReset; info.autoReset = false; }
+    queueMicrotask(() => { if (voy) { voy.dCalls = info.render.calls; voy.dTris = info.render.triangles; } });
+    voy.fps = voy.fps ? voy.fps + ((dt > 0 ? 1 / dt : 0) - voy.fps) * 0.08 : 60;
+    voy.diagT = (voy.diagT || 0) + dt; if (voy.diagT < 0.5) return; voy.diagT = 0;
+    const tier = quality === 'low' ? 'mobile' : ux ? 'ultra' : 'desktop', calls = voy.dCalls || 0, tris = voy.dTris || 0;
+    const pr = renderer.getPixelRatio ? renderer.getPixelRatio().toFixed(2) : '?';
+    diagShow(`${voy.fps.toFixed(0)} fps · ${calls} dc · ${tris >= 1e6 ? (tris / 1e6).toFixed(1) + 'M' : (tris / 1000).toFixed(0) + 'k'} tri · ${tier} ${pr}×`);
+  }
+  // shown in the Voyage panel's own title bar: visible even collapsed, and it can never overlap anything else
+  function diagShow(text) { if (voy && voy.gui) voy.gui.title(text ? `Voyage · ${text}` : 'Voyage'); }
+
 
   // a float, not a sail: the sim's panels, bars and stats step aside while the river is up (the Menu button stays)
   function chrome(on) {
