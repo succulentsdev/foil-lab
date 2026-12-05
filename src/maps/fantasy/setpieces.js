@@ -7,19 +7,20 @@
 import * as THREE from 'three';
 import * as V from './voyage.js';
 import { rng, jaggedColumn, facetedPrism, TAU } from './core.js';
+import { buildWaterworks } from './waterworks.js';
 
 // per biome: rock colours, glow accent, obstacle kind, portal kind, how big things get
 const STYLE = {
-  'astral-coral-reverie': { rock: 0x6a2f5e, rock2: 0xff8fcf, glow: 0xff6fd8, kind: 'coral', portal: 'lightring', h: [30, 80] },
-  'chromatic-mirage': { rock: 0xb8562e, rock2: 0xf4b070, glow: 0x8af0ff, kind: 'hoodoo', portal: 'stacks', h: [40, 120] },
-  'prismatic-salt-flats': { rock: 0xdfe8ff, rock2: 0xa8c0ff, glow: 0xe8f4ff, kind: 'crystal', portal: 'crystalarch', h: [25, 90] },
-  'sunken-megacity': { rock: 0x27313c, rock2: 0x6a7a8a, glow: 0xffc070, kind: 'tower', portal: 'overpass', h: [60, 160] },
-  'flooded-canopy': { rock: 0x3a281a, rock2: 0x587a36, glow: 0xc8ff90, kind: 'trunk', portal: 'rootarch', h: [40, 110] },
-  'clockwork-lotus': { rock: 0x3e3238, rock2: 0xd8a060, glow: 0xffd080, kind: 'stone', portal: 'torii', h: [20, 60] },
-  'antarctic-labyrinth': { rock: 0xcfe6f5, rock2: 0x7fb0d0, glow: 0x9fe0ff, kind: 'ice', portal: 'icearch', h: [30, 100] },
-  'bioluminescent-trench': { rock: 0x0f1317, rock2: 0x1e2e36, glow: 0x37e6ff, kind: 'basalt', portal: 'basaltgate', h: [40, 130] },
-  'volcanic-caldera': { rock: 0x1a1210, rock2: 0x3a2018, glow: 0xff6020, kind: 'basalt', portal: 'lavaarch', h: [30, 110] },
-  'cloud-sea': { rock: 0xd8c8b0, rock2: 0x86a06a, glow: 0xffe0a0, kind: 'island', portal: 'goldring', h: [20, 60] },
+  'astral-coral-reverie': { rock: 0x6a2f5e, rock2: 0xff8fcf, glow: 0xff6fd8, kind: 'coral', portal: 'lightring' , h: [18, 50], rs: 0.8, clear: [18, 34], landmark: 'knot' },
+  'chromatic-mirage': { rock: 0xb8562e, rock2: 0xf4b070, glow: 0x8af0ff, kind: 'hoodoo', portal: 'stacks' , h: [40, 120], rs: 1, clear: [14, 28], landmark: 'arch2' },
+  'prismatic-salt-flats': { rock: 0xdfe8ff, rock2: 0xa8c0ff, glow: 0xe8f4ff, kind: 'crystal', portal: 'crystalarch' , h: [25, 90], rs: 1, clear: [16, 32], landmark: 'cluster' },
+  'sunken-megacity': { rock: 0x27313c, rock2: 0x6a7a8a, glow: 0xffc070, kind: 'tower', portal: 'overpass' , h: [60, 160], rs: 1, clear: [12, 24], landmark: 'megatower' },
+  'flooded-canopy': { rock: 0x3a281a, rock2: 0x587a36, glow: 0xc8ff90, kind: 'trunk', portal: 'rootarch' , h: [40, 110], rs: 1, clear: [12, 24], landmark: 'tree' },
+  'clockwork-lotus': { rock: 0x3e3238, rock2: 0xd8a060, glow: 0xffd080, kind: 'stone', portal: 'torii' , h: [20, 60], rs: 1, clear: [18, 34], landmark: 'lotus' },
+  'antarctic-labyrinth': { rock: 0xcfe6f5, rock2: 0x7fb0d0, glow: 0x9fe0ff, kind: 'ice', portal: 'icearch' , h: [30, 100], rs: 1, clear: [12, 24], landmark: 'spire' },
+  'bioluminescent-trench': { rock: 0x0f1317, rock2: 0x1e2e36, glow: 0x37e6ff, kind: 'basalt', portal: 'basaltgate' , h: [40, 130], rs: 1, clear: [12, 24], landmark: 'ribs' },
+  'volcanic-caldera': { rock: 0x1a1210, rock2: 0x3a2018, glow: 0xff6020, kind: 'basalt', portal: 'lavaarch' , h: [30, 110], rs: 1, clear: [14, 28], landmark: 'volcano' },
+  'cloud-sea': { rock: 0xd8c8b0, rock2: 0x86a06a, glow: 0xffe0a0, kind: 'island', portal: 'goldring' , h: [20, 60], rs: 1, clear: [16, 32], landmark: 'island' },
 };
 
 // path frame at x: centre (x, z), unit flow direction (tx, tz), unit left normal (nx, nz), water height y, bend sign
@@ -28,7 +29,7 @@ function frame(x) {
   return { x, z, tx, tz, nx: -tz, nz: tx, y: V.pathY(x), bend: Math.sign(V.riverCurv(x)) || 1 };
 }
 
-export function buildSetpieces(k, { U, fxMaterial, quality = 'high', FAR_LAYER = 1 }) {
+export function buildSetpieces(k, { U, fxMaterial, quality = 'high', FAR_LAYER = 1, water = {} }) {
   const id = V.idOf(k), S = STYLE[id], R = rng(4242 + k * 977), hi = quality !== 'low';
   const g = new THREE.Group(); g.name = `voyage.setpieces.${k}.${id}`;
   const res = [];
@@ -59,10 +60,10 @@ export function buildSetpieces(k, { U, fxMaterial, quality = 'high', FAR_LAYER =
 
   // ---- obstacles: close on the outside of each bend, so the path visibly weaves between them ----
   let side = 1;
-  for (let x = x0 + 40 + R() * 20; x < x1 - 60; x += hi ? R.range(22, 36) : R.range(34, 50)) {
+  for (let x = x0 + 70 + R() * 20; x < x1 - 60; x += hi ? R.range(22, 36) : R.range(34, 50)) {   // (the first 70 m stay open: room to arrive)
     const F = frame(x); side = R() < 0.75 ? -F.bend : -side;
-    const h = R.range(S.h[0], S.h[1]) * (R() < 0.15 ? 1.8 : 1), r = R.range(3.5, 8) * (S.kind === 'tower' ? 1.6 : 1);
-    const d = side * (r + R.range(14, 30));   // the raft is ~5 m wide: close enough to feel, never in your face
+    const h = R.range(S.h[0], S.h[1]) * (R() < 0.15 ? 1.8 : 1), r = R.range(3.5, 8) * S.rs * (S.kind === 'tower' ? 1.6 : 1);
+    const d = side * (r + R.range(S.clear[0], S.clear[1]));   // the raft is ~5 m wide: close enough to feel, never in your face
     const [px, pz] = sideways(F, d);
     if (S.kind === 'island') {   // floating islands: an inverted cone with a cap, hanging over the water beside the path
       const geo = new THREE.ConeGeometry(r * 2.2, r * 3.2, 9, 3); geo.rotateX(Math.PI);
@@ -98,14 +99,33 @@ export function buildSetpieces(k, { U, fxMaterial, quality = 'high', FAR_LAYER =
     if (R() < 0.6) { const gl = new THREE.TorusGeometry(rad - tube * 0.9, 0.45, 6, 40, Math.PI); add(gl, glow, F.x, F.y - 3, F.z, ry); }
   }
 
-  // ---- the landmark the path bends toward ----
+  // ---- the landmark the path bends toward (one per biome, its own shape) ----
   {
-    const F = frame(x0 + V.REACH * R.range(0.55, 0.75)), d = F.bend * R.range(80, 120), [px, pz] = sideways(F, d);
-    const h = R.range(180, 300), r = R.range(18, 28);
-    if (S.kind === 'island') { const geo = new THREE.ConeGeometry(r * 3, r * 5, 12, 4); geo.rotateX(Math.PI); add(geo, rock, px, F.y + 120, pz); }
-    else add(column(h, r, k * 7 + 3), rock, px, F.y - 4, pz, R() * TAU);
-    const halo = new THREE.TorusGeometry(r * 2.4, 1.6, 8, 48); halo.rotateX(Math.PI / 2 - 0.25);
-    add(halo, glow, px, F.y + (S.kind === 'island' ? 150 : h * 0.86), pz);
+    const far = S.landmark === 'lotus' || S.landmark === 'island' ? 1.6 : 1;
+    const F = frame(x0 + V.REACH * R.range(0.55, 0.72)), d = F.bend * R.range(85, 125) * far, [px, pz] = sideways(F, d), y = F.y;
+    const halo = (r, hy, tilt = 0.25) => { const h = new THREE.TorusGeometry(r, 1.6, 8, 48); h.rotateX(Math.PI / 2 - tilt); add(h, glow, px, hy, pz); };
+    switch (S.landmark) {
+      case 'knot': { const kn = new THREE.TorusKnotGeometry(34, 7, 160, 14, 2, 5); kn.scale(1, 2.2, 1); add(kn, rock, px, y + 90, pz); halo(60, y + 175); break; }   // a spiralling coral knot
+      case 'arch2': { const a1 = new THREE.TorusGeometry(70, 12, 12, 48, Math.PI); add(a1, rock, px, y - 6, pz, R() * TAU); const a2 = new THREE.TorusGeometry(48, 8, 12, 48, Math.PI); add(a2, rock, px, y - 6, pz, R() * TAU); halo(30, y + 90); break; }
+      case 'cluster': for (let i = 0; i < 6; i++) { const c = facetedPrism({ height: R.range(90, 240), radius: R.range(9, 18), sides: 6, tip: 0.05 }); const m = add(c, i % 2 ? rock : glow, px + R.range(-28, 28), y - 4, pz + R.range(-28, 28)); m.rotation.set(R.range(-0.25, 0.25), R() * TAU, R.range(-0.25, 0.25)); } break;
+      case 'megatower': { const b = new THREE.BoxGeometry(36, 320, 36, 1, 12, 1); b.translate(0, 160, 0); add(b, rock, px, y - 4, pz, R() * TAU);
+        const sp = new THREE.CylinderGeometry(0.8, 2.4, 70, 6); add(sp, glow, px, y + 350, pz); halo(46, y + 250, 0); halo(38, y + 200, 0); break; }
+      case 'tree': { add(jaggedColumn({ height: 220, radius: 22, top: 0.45, sides: 12, rings: 16, jag: 0.15, seed: k }), rock, px, y - 4, pz);
+        for (let i = 0; i < 5; i++) { const b = new THREE.IcosahedronGeometry(R.range(45, 70), 1); add(b, glow, px + R.range(-50, 50), y + R.range(190, 250), pz + R.range(-50, 50)); } break; }
+      case 'lotus': { const ly = y + 120;   // a colossal lotus floating over the basin
+        for (let i = 0; i < 14; i++) { const pg = new THREE.SphereGeometry(1, 16, 10); pg.scale(10, 3, 36); pg.translate(0, 0, 34); const m = add(pg, i % 2 ? rock : glow, px, ly, pz, (i / 14) * TAU); m.rotation.x = -0.95 - (i % 2) * 0.3; m.rotation.order = 'YXZ'; }
+        add(new THREE.SphereGeometry(16, 20, 14), glow, px, ly + 6, pz); halo(80, ly - 6, 0); break; }
+      case 'spire': { add(facetedPrism({ height: 300, radius: 26, sides: 7, chamfer: 0.3, tip: 0.05 }), rock, px, y - 4, pz); halo(40, y + 220); break; }
+      case 'ribs': {   // a leviathan's ribcage the river runs through
+        const Fr = frame(x0 + V.REACH * 0.45), ry = Math.atan2(-Fr.nz, Fr.nx);
+        for (let i = 0; i < 7; i++) { const Fi = frame(Fr.x + i * 16), rg = new THREE.TorusGeometry(34 - Math.abs(i - 3) * 2.5, 2.6, 8, 40, Math.PI); add(rg, i % 3 === 1 ? glow : rock, Fi.x, Fi.y - 4, Fi.z, Math.atan2(-Fi.nz, Fi.nx)); }
+        const sp = new THREE.CylinderGeometry(3, 3, 7 * 16, 10); sp.rotateZ(Math.PI / 2); add(sp, rock, Fr.x + 48, Fr.y + 30, Fr.z, ry); break; }
+      case 'volcano': { const c = new THREE.CylinderGeometry(40, 170, 230, 24, 6, false); c.translate(0, 115, 0); add(c, rock, px * 1 + F.nx * F.bend * 120, y - 6, pz + F.nz * F.bend * 120);
+        const rim = new THREE.TorusGeometry(42, 4, 8, 40); rim.rotateX(Math.PI / 2); add(rim, glow, px + F.nx * F.bend * 120, y + 226, pz + F.nz * F.bend * 120); break; }
+      case 'island': { const ig = new THREE.ConeGeometry(90, 150, 14, 5); ig.rotateX(Math.PI); add(ig, rock, px, y + 160, pz); add(new THREE.CylinderGeometry(92, 90, 8, 14), glow, px, y + 238, pz);
+        const fall = new THREE.PlaneGeometry(14, 230, 1, 6); fall.translate(0, -115 + 236, 0); add(fall, glow, px + 60, y, pz, R() * TAU); break; }
+      default: add(column(240, 22, k * 7 + 3), rock, px, y - 4, pz, R() * TAU); halo(50, y + 200);
+    }
   }
 
   // ---- the portal at the way in ----
@@ -134,6 +154,9 @@ export function buildSetpieces(k, { U, fxMaterial, quality = 'high', FAR_LAYER =
     }
   }
 
+  // ---- the elevation feature on the way in: sheets, walls and spray ----
+  const ww = buildWaterworks(k, { U, quality, FAR_LAYER, tint: water.shallow ?? 0x9fd8e8, foam: water.foam ?? 0xf4fbff });
+  if (ww) { g.add(ww.group); res.push(ww); }
   g.traverse((o) => { o.layers.enable(FAR_LAYER); if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
   return { group: g, dispose() { for (const r of res) r.dispose(); } };
 }

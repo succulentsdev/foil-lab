@@ -557,7 +557,7 @@ export function createFantasyHost(o) {
     w.k = k; w.SU.uSeam.value.set(k * V.REACH, (k + 1) * V.REACH, 1, 1); w.SU.uRivO.value.x = zo;
     w.tile.position.z = zo; w.tile.visible = true;
     voy.slots.set(k, { k, id, def: w.def, T: w.T, zo, ch: w.ch, SU: w.SU, kit: w.kit, tile: w.tile, built: w.built, world: w });
-    if (!voy.sp.has(k)) { const sp = buildSetpieces(k, { U: w.SU, fxMaterial, quality, FAR_LAYER }); root.add(sp.group); voy.sp.set(k, sp); }
+    if (!voy.sp.has(k)) { const sp = buildSetpieces(k, { U: w.SU, fxMaterial, quality, FAR_LAYER, water: w.def.waterUniforms || {} }); root.add(sp.group); voy.sp.set(k, sp); }
   }
   function freeSlot(k) {
     const s = voy && voy.slots.get(k); if (!s) return;
@@ -569,6 +569,7 @@ export function createFantasyHost(o) {
     if (voy.raft) { root.remove(voy.raft.group); voy.raft.dispose(); voy.raft = null; }
     if (voy.gui) { voy.gui.destroy(); voy.gui = null; }
     if (walk.padEl && walk.padEl.parentNode) { walk.padEl.parentNode.removeChild(walk.padEl); walk.padEl = null; }
+    { const t = doc && doc.getElementById && doc.getElementById('fl-voyage-title'); if (t && t.parentNode) t.parentNode.removeChild(t); clearTimeout(voy.titleT); }
     waterMat.uniforms.uLiftOn.value = 0;
     for (const w of voy.worlds.values()) {
       if (w.built && typeof w.built.dispose === 'function') try { w.built.dispose(); } catch (err) { console.warn('[voyage] dispose', err); }
@@ -601,7 +602,7 @@ export function createFantasyHost(o) {
       voy.culled = [];
       for (const w of voy.worlds.values()) { w.tile.visible = true; w.tile.traverse((o) => { if (o.frustumCulled) { voy.culled.push(o); o.frustumCulled = false; } }); }
       voy.warmSp = [];   // and one set of set pieces per biome (their shader variants)
-      for (let i = 0; i < V.ORDER.length; i++) { const w = voy.worlds.get(V.ORDER[i]); if (!w) continue; const sp = buildSetpieces(i, { U: w.SU, fxMaterial, quality, FAR_LAYER }); sp.group.traverse((o) => { o.frustumCulled = false; }); root.add(sp.group); voy.warmSp.push(sp); }
+      for (let i = 0; i < V.ORDER.length; i++) { const w = voy.worlds.get(V.ORDER[i]); if (!w) continue; const sp = buildSetpieces(i, { U: w.SU, fxMaterial, quality, FAR_LAYER, water: w.def.waterUniforms || {} }); sp.group.traverse((o) => { o.frustumCulled = false; }); root.add(sp.group); voy.warmSp.push(sp); }
     } else {
       for (const sp of voy.warmSp || []) { root.remove(sp.group); sp.dispose(); } voy.warmSp = null;
       for (const o of voy.culled) o.frustumCulled = true;
@@ -638,13 +639,15 @@ export function createFantasyHost(o) {
     const da = voy.defs.get(V.idOf(c.a)) || voy.defs.get(V.idOf(c.b)), db = voy.defs.get(V.idOf(c.b)) || da;
     if (!da) return;
     const key = `${c.a}:${c.b}`;
-    if (!force && key === voy.pairKey && Math.abs(c.t - voy.lastT) < 0.002 && Math.abs(c.mist - (voy.lastMist || 0)) < 0.01) return;
+    if (!force && key === voy.pairKey && Math.abs(c.t - voy.lastT) < 0.002 && Math.abs(c.mist - (voy.lastMist || 0)) < 0.01 && !(c.mist > 0.05)) return;
     voy.pairKey = key; voy.lastT = c.t; voy.lastMist = c.mist;
     const t = da === db ? 0 : c.t, trip = c.trip;   // (crossing() already holds the 0.12 floor)
     def.atmosphere = t > 0 ? mixAtmosphere(da.atmosphere || {}, db.atmosphere || {}, t) : (da.atmosphere || {});
     if (c.mist > 0.01) {   // the transition scene: a mist bank round the boundary, lit with the blended colours
       const F0 = def.atmosphere.fog || {}, dens = (F0.density ?? 0.0006) * (1 + 14 * c.mist) + 0.004 * c.mist;
-      def.atmosphere = { ...def.atmosphere, fog: { ...F0, density: dens } };
+      const col = new THREE.Color(F0.color ?? (def.atmosphere.sky && def.atmosphere.sky.horizon) ?? 0x888888)
+        .offsetHSL(0.07 * Math.sin(time * 0.6) * c.mist, 0.18 * c.mist, 0.08 * c.mist);   // a luminous, slowly shifting bank
+      def.atmosphere = { ...def.atmosphere, fog: { ...F0, density: dens, color: col } };
     }
     const wOf = (d) => {   // ultra: the map's ultra.waterUniforms over its water block (as setMap does)
       const W0 = d.waterUniforms || {}, UW = ultra && d.ultra && d.ultra.waterUniforms;
@@ -689,6 +692,7 @@ export function createFantasyHost(o) {
     blendTo(c);
     liftFrame(bx);
     boat.group.visible = false;   // first person: you ride the raft, not the Hobie
+    titleFrame(bx);
     if (voy.guiO) voy.guiO.progress = (bx - V.loopBase(bx)) / V.LOOP;
     for (const s of voy.slots.values()) {
       const T = s.T, lz = bz - s.zo, W = s.ch.width;
@@ -775,12 +779,14 @@ export function createFantasyHost(o) {
     const pitch = Math.atan(V.pathSlope(x)) * 0.9 + 0.025 * Math.sin(time * 1.1);
     const roll = clamp(-V.riverCurv(x) * v * v * 0.02, -0.14, 0.14) + 0.035 * Math.sin(time * 1.37 + 0.5);
     const heave = 0.1 * Math.sin(time * 1.7) + 0.05 * Math.sin(time * 2.9 + 1);
-    return { yaw, pitch, roll, heave };
+    // your weight: the raft dips toward where you stand (eased, so walking rocks it)
+    walk.wx += (walk.px - walk.wx) * 0.06; walk.wz += (walk.pz - walk.wz) * 0.06;
+    return { yaw, pitch: pitch - walk.wx * 0.014, roll: roll + walk.wz * 0.022, heave: heave - 0.012 * Math.hypot(walk.wx, walk.wz) };
   }
 
   // ---- first person on the deck: drag (mouse / touch) to look, WASD / arrows or the left-thumb pad (touch) to walk ----
   const look = { yaw: 0, pitch: 0, drag: null, bound: null };
-  const walk = { px: 0, pz: 0, keys: {}, pad: null, padEl: null, bob: 0 };
+  const walk = { px: 0, pz: 0, wx: 0, wz: 0, keys: {}, pad: null, padEl: null, bob: 0 };
   function bindLook() {
     const el = renderer.domElement;
     if (look.bound || !el || typeof el.addEventListener !== 'function') return;
@@ -892,6 +898,26 @@ export function createFantasyHost(o) {
       doc.head.appendChild(st);
     }
     doc.body.classList.toggle('fl-voyage', !!on);
+  }
+  // a title card as each biome opens (and the voyage's own at the start)
+  function titleCard(big, small) {
+    if (!doc || typeof doc.createElement !== 'function' || !doc.body) return;
+    let el = doc.getElementById('fl-voyage-title');
+    if (!el) {
+      el = doc.createElement('div'); el.id = 'fl-voyage-title';
+      el.style.cssText = 'position:fixed;left:0;right:0;top:22%;text-align:center;pointer-events:none;z-index:20;color:#fff;opacity:0;transition:opacity 1.2s ease;'
+        + 'text-shadow:0 2px 18px rgba(0,0,0,.55);font:600 30px/1.2 ui-serif,Georgia,serif;letter-spacing:.06em';
+      doc.body.appendChild(el);
+    }
+    el.innerHTML = `${big}<div style="font:500 14px/1.6 ui-sans-serif,system-ui,sans-serif;letter-spacing:.22em;text-transform:uppercase;opacity:.85">${small}</div>`;
+    el.style.opacity = '1'; clearTimeout(voy.titleT); voy.titleT = setTimeout(() => { el.style.opacity = '0'; }, 3200);
+  }
+  function titleFrame(x) {
+    const k = V.reachOf(x), u = x - k * V.REACH;
+    if (u > V.TRANS_LEN * 0.6 && u < 120 && voy.titled !== k) {
+      voy.titled = k; const i = V.biomeIndex(k);
+      titleCard(mapName(V.idOf(k)), `${i + 1} of 10 · ${V.SPACE[i]}${voy.first ? '' : ''}`);
+    }
   }
   function voyHud() {
     const x = voy.rx, c = voy.c || V.crossing(x), here = c.t < 0.5 ? c.a : c.b, feat = V.featureName(x);

@@ -9,7 +9,8 @@ export const WALK = { x: 2.9, z: 2.0, speed: 2.2, eye: 1.62 };   // walkable hal
 export function createRaft() {
   const g = new THREE.Group(); g.name = 'voyage.raft';
   const res = [];
-  const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: 0, emissive: o.e ?? 0x000000, emissiveIntensity: o.ei ?? 1 }); res.push(m); return m; };
+  // a faint self-glow (12% of the base colour) keeps the raft readable on night worlds and in the stylized grade
+  const mat = (c, o = {}) => { const m = new THREE.MeshStandardMaterial({ color: c, roughness: o.r ?? 0.85, metalness: 0, emissive: o.e ?? new THREE.Color(c).multiplyScalar(0.12), emissiveIntensity: o.ei ?? 1 }); res.push(m); return m; };
   const wood = mat(0x8a5a34), wood2 = mat(0x6b4426), hull = mat(0x2c3a44, { r: 0.6 }), rope = mat(0xc8b08a), lamp = mat(0xffd08a, { e: 0xffb050, ei: 2.2 }), cloth = mat(0xd84a6a, { r: 0.9 });
   cloth.side = THREE.DoubleSide;
   const add = (geo, m, x, y, z) => { res.push(geo); const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; };
