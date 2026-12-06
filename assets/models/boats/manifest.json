@@ -307,10 +307,10 @@
         "beam": 2.59,
         "hullDepth": 0.53,
         "mastHeight": 9.1,
-        "draft": 0.85,
+        "draft": 0.92,
         "waterlineOffsetY": 0.12,
         "hasFoils": true,
-        "foilType": "Z-board",
+        "foilType": "curved-board",
         "rudderCount": 2,
         "sailType": "soft_main",
         "hasJib": true,
@@ -350,9 +350,9 @@
           1.132
         ]
       },
-      "bytes": 907992,
-      "tris": 41920,
-      "updated": "2026-12-06T21:12:10Z",
+      "bytes": 893096,
+      "tris": 41136,
+      "updated": "2026-12-06T21:17:20Z",
       "buildScript": "scripts/boat-pipeline/build_nacra-17.py"
     }
   }

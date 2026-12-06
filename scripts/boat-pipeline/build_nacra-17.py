@@ -417,22 +417,24 @@ def fillet_path(pts, radii, step=0.03):
 
 
 def build_daggerboard(name, side, mats, parent):
-    """Olympic Z-board (~1.71 m along the board, 0.20 chord): shaft down and slightly outboard through the case,
-    a sharp knee inboard into a near-level lifting wing, and a second knee turning the inner tip down.
+    """Nacra 17 MkII board (~1.7 m along the foil, 0.20 chord; per Grant's race photo, Dec 6): a near-vertical shaft
+    leaning slightly outboard below the hull, a smooth bend inboard into a long straight lower arm angled ~50 deg
+    in from vertical, curling a little further inboard toward the tip.
     Origin on the deck case head, local Z = the case axis (board lift)."""
     z_deck = deck_z(BOARD_X) + 0.012
-    z_knee = -0.65 - z_deck                                 # knee 0.65 m below the waterline
-    knee = (side * 0.075, z_knee)                           # ~4 deg outboard lean in the shaft
-    wing_end = (knee[0] - side * 0.50, z_knee + 0.02)       # 0.5 m wing inboard, slight dihedral
-    tip = (wing_end[0] - side * 0.03, wing_end[1] - 0.10)    # tip turned down
-    path, tang = fillet_path([(0.0, 0.05), knee, wing_end, tip], [0.07, 0.045])
+    z_bend = -0.45 - z_deck                                 # bend starts ~0.35 m below the hull bottom
+    bend = (side * 0.03, z_bend)
+    a1, a2 = math.radians(50), math.radians(64)
+    arm_end = (bend[0] - side * 0.55 * math.sin(a1), z_bend - 0.55 * math.cos(a1))
+    tip = (arm_end[0] - side * 0.25 * math.sin(a2), arm_end[1] - 0.25 * math.cos(a2))
+    path, tang = fillet_path([(0.0, 0.05), bend, arm_end, tip], [0.38, 0.30])
     seg = [0.0]
     for a, b in zip(path[:-1], path[1:]):
         seg.append(seg[-1] + float(np.linalg.norm(b - a)))
-    Ltot, s_knee = seg[-1], 0.05 - z_knee
+    Ltot, s_bend = seg[-1], 0.05 - z_bend
     rings, n_tip = [], 5
     for k, (p, tv, s) in enumerate(zip(path, tang, seg)):
-        chord = 0.20 if s < s_knee else 0.20 - 0.05 * ((s - s_knee) / (Ltot - s_knee)) ** 1.3
+        chord = 0.20 if s < s_bend else 0.20 - 0.07 * ((s - s_bend) / (Ltot - s_bend)) ** 1.2
         if k >= len(path) - n_tip:
             q = (k - (len(path) - n_tip) + 1) / n_tip
             chord *= math.sqrt(max(1 - q ** 2, 0.04))
