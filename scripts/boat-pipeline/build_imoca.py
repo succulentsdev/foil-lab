@@ -21,9 +21,9 @@ SLUG = "imoca"
 # ---------------------------------------------------------------- principal dimensions
 LOA = 18.28
 X_STERN, X_BOW = -LOA / 2, LOA / 2
-N_STATIONS = 84
+N_STATIONS = 120
 BOW_ROUND = 0.95                 # planform rounds off over the last BOW_ROUND m (full scow-style nose)
-CROWN = 0.10                     # deck camber at the centreline
+CROWN = 0.15                     # deck camber at the centreline (convex foredeck)
 
 # Bottom centreline z(x): flat run aft, banana rocker forward, rising to meet the deck at the stem
 KEEL = [(-9.14, -0.06), (-6.0, -0.22), (-2.5, -0.30), (0.5, -0.28), (3.0, -0.16), (5.0, 0.05),
@@ -42,11 +42,11 @@ P_BOTTOM = [(-9.14, 3.2), (-3.0, 3.0), (2.0, 2.5), (5.5, 1.8), (8.0, 1.4), (9.14
 X_COCKPIT = -5.0                 # cockpit front wall = coachroof aft face
 COCKPIT_DEPTH = 0.45
 COCKPIT_HALF = 1.58
-X_ROOF_TOE = 1.6                 # coachroof fairs into the foredeck here
+X_ROOF_TOE = -1.30               # coachroof fairs into the deck just aft of the mast step
 
 # Appendage / rig stations
-X_FOIL = -0.55                   # foil exits just ahead of the mast
-X_MAST = -1.20
+X_FOIL = -0.10                   # foil exits just ahead of the mast
+X_MAST = -0.75                   # stepped on deck, clear of the windscreen
 X_KEEL = -1.60
 X_PINTLE = -9.30                 # rudder axis, just aft of the transom
 Y_RUDDER = 1.55
@@ -223,7 +223,7 @@ def cockpit_depth(x):
 
 def crown(x, y):
     ys = sheer_hb(x)
-    return CROWN * min(1.0, ys / 2.0) * (1 - min(abs(y) / ys, 1.0) ** 2)
+    return CROWN * min(1.0, ys / 1.1) * (1 - min(abs(y) / ys, 1.0) ** 2)
 
 
 def deck_z(x, y=0.0):
@@ -262,7 +262,9 @@ def full_section(x):
 
 def build_hull(mats, parent):
     # stations packed toward the bow, where the rocker and the round nose change fastest
-    xs = [X_STERN + LOA * (0.55 * t + 0.45 * (1 - (1 - t) ** 2.2)) for t in np.linspace(0, 1, N_STATIONS)]
+    xb = X_BOW - 1.6
+    xs = [X_STERN + (xb - X_STERN) * (0.6 * t + 0.4 * (1 - (1 - t) ** 1.8)) for t in np.linspace(0, 1, N_STATIONS)]
+    xs += [xb + 1.6 * math.sin(0.5 * math.pi * t) for t in np.linspace(0, 1, 34)[1:]]   # fine round nose
     rings, flags = [], None
     for x in xs:
         r, flags = full_section(x)
@@ -271,7 +273,17 @@ def build_hull(mats, parent):
     v, f, uv, fv = loft(rings, cap_start="ngon", cap_end="ngon", u_vals=u)
     n = len(rings[0])
     mi = [0 if j < 0 else (1 if (flags[j] or flags[(j + 1) % n]) else 0) for j in fv]
-    return new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent)
+    ob = new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent, sharp_deg=62)
+    # crisp sheer and hard chine (and cockpit wall top) as explicit sharp edges; the rest smooth
+    me = ob.data
+    crisp = {9, 16, n - 9, n - 16, 5, n - 5}
+    for e in me.edges:
+        a, b = e.vertices
+        if a // n != b // n and a % n == b % n and a % n in crisp:
+            e.use_edge_sharp = True
+    wn = ob.modifiers.new("WeightedNormals", 'WEIGHTED_NORMAL')
+    wn.keep_sharp = True
+    return ob
 
 
 def build_coachroof(mats, parent):
@@ -311,12 +323,10 @@ def build_coachroof(mats, parent):
         s_, h = roof[min(i, len(roof) - 1)]
         a = 2 * math.pi * (j + 0.5) / n_ring
         frac = max(math.sin(a), 0) ** e_top
-        side = abs(math.cos(a)) > 0.45 and math.sin(a) > 0
         win = False
-        if side and 0.12 < s_ < 0.74 and 0.40 < frac < 0.86 and h > 0.30:
-            win = True                                     # side windows
-        if 0.50 < s_ < 0.70 and frac > 0.55 and abs(math.cos(a)) < 0.80 and math.sin(a) > 0:
-            win = True                                     # raked windscreen wrapping round the front
+        if math.sin(a) > 0 and 0.40 < frac < 0.88 and 0.12 < s_ < 0.80 and h > 0.22:
+            # one continuous wrap-around band: side windows, and the raked windscreen across the front face
+            win = abs(math.cos(a)) > 0.45 or s_ > 0.55
         mi.append(1 if win else 0)
     return new_obj("Coachroof", v, f, uv, [mats["deck"], mats["window"]], mi, parent=parent)
 
@@ -378,23 +388,23 @@ def foil_exit(side):
 
 # (outboard, dz, dx) from the hull exit: dz < 0 down, dx < 0 aft. The first two points run back up
 # inside the foil case. Shaft out and down, thick lifting elbow, tip sweeping up toward the sky.
-FOIL_CTRL = [(-1.00, 0.30, 0.0), (-0.50, 0.15, 0.0), (0.0, 0.0, 0.0), (0.90, -0.42, 0.0), (1.62, -1.00, -0.04),
-             (2.12, -1.52, -0.10), (2.58, -1.82, -0.16), (3.02, -1.70, -0.22), (3.32, -1.22, -0.28),
-             (3.50, -0.52, -0.34)]
+FOIL_CTRL = [(-1.00, 0.30, 0.0), (-0.50, 0.15, 0.0), (0.0, 0.0, 0.0), (0.80, -0.36, 0.0), (1.60, -0.78, -0.03),
+             (2.30, -1.17, -0.07), (2.78, -1.38, -0.12), (3.20, -1.33, -0.17), (3.52, -1.04, -0.22),
+             (3.77, -0.64, -0.27), (3.98, -0.20, -0.32)]
 
 
 def build_foil(name, side, mats, parent):
     ctrl = [(a, side * o, d) for o, d, a in FOIL_CTRL]
-    path = smooth_path(ctrl, 8)
+    path = smooth_path(ctrl, 10)
     n = len(path)
     t = np.linspace(0, 1, n)
     ch = []
     for tt in t:
-        c = 0.86 if tt < 0.30 else (0.86 - 0.10 * (tt - 0.30) / 0.35 if tt < 0.65 else 0.76 - 0.30 * ((tt - 0.65) / 0.35) ** 1.3)
+        c = 1.05 if tt < 0.30 else (1.05 - 0.15 * (tt - 0.30) / 0.35 if tt < 0.65 else 0.90 - 0.32 * ((tt - 0.65) / 0.35) ** 1.3)
         if tt > 0.94:
             c *= math.sqrt(max(1 - ((tt - 0.94) / 0.06) ** 2, 0.06))
         ch.append(c)
-    v, f, uv, _ = sweep(path, ch, 0.12, le_frac=0.30, n=16)
+    v, f, uv, _ = sweep(path, ch, 0.15, le_frac=0.30, n=18)    # NACA 0015
     ob = new_obj(name, v, f, uv, [mats["foil"]], parent=parent, sharp_deg=60)
     ob.location = foil_exit(side)
     return ob
@@ -473,6 +483,12 @@ def build_deck_gear(mats, parent):
                 yy, zz = y * c - z * sn, y * sn + z * c        # rotate about X like the blade
                 box.append((X_PINTLE + x, side * Y_RUDDER + yy, Z_PINTLE + zz))
         parts.append((loft([box[:4], box[4:]]), 0))
+    # small flush foredeck hatch ahead of the mast (0.60 x 0.55 m), follows the deck crown
+    hx, hy, hw, hl = 1.10, 0.0, 0.275, 0.30
+    def hatch_ring(dz, inset):
+        return [(hx + sx * (hl - inset), hy + sy * (hw - inset), deck_z(hx + sx * (hl - inset), sy * (hw - inset)) + dz)
+                for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    parts.append((loft([hatch_ring(-0.02, 0.0), hatch_ring(0.012, 0.0), hatch_ring(0.016, 0.03)]), 0))
     v, f, uv, mi = merge(parts)
     return new_obj("DeckGear", v, f, uv, [mats["hardware"]], mi, parent=parent)
 
