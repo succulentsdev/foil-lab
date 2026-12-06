@@ -291,6 +291,73 @@
         "frame_hobie16",
         "tramp_hobie16"
       ]
+    },
+    "imoca": {
+      "slug": "imoca",
+      "name": "IMOCA 60 (foiling)",
+      "classId": null,
+      "modelPath": "models/boats/imoca/model.glb",
+      "blendPath": "models/boats/imoca/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "IMOCA 60 (foiling)",
+        "classId": null,
+        "type": "foiling_monohull",
+        "loa": 18.28,
+        "beam": 5.85,
+        "hullDepth": 2.17,
+        "mastHeight": 27.2,
+        "draft": 4.5,
+        "waterlineOffsetY": 0.0,
+        "hasFoils": true,
+        "foilType": "curved_side_foils",
+        "rudderCount": 2,
+        "keel": "canting",
+        "sailType": "soft_main",
+        "hasJib": true,
+        "slug": "imoca"
+      },
+      "replace": [],
+      "pivots": {
+        "Pivot_Mast": [
+          -1.2,
+          1.402,
+          0.0
+        ],
+        "Pivot_Boom": [
+          -1.343,
+          3.447,
+          0.0
+        ],
+        "Pivot_Keel": [
+          -1.6,
+          0.0505,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          -0.3,
+          0.7947,
+          -2.837
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.3,
+          0.7947,
+          2.837
+        ],
+        "Pivot_Rudder_Port": [
+          -8.62,
+          -0.0505,
+          -1.7
+        ],
+        "Pivot_Rudder_Stbd": [
+          -8.62,
+          -0.0505,
+          1.7
+        ]
+      },
+      "bytes": 562840,
+      "tris": 23348,
+      "updated": "2026-12-06T21:00:00Z"
     }
   }
 }
