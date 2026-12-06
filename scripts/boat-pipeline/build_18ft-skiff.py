@@ -5,9 +5,9 @@ Run:  blender -b --python scripts/boat-pipeline/build_18ft-skiff.py
 Writes build/18ft-skiff.blend, build/18ft-skiff_hull.blend (rig hidden, for hull render sheets)
 and assets/18ft-skiff.glb (+Y up), copied to assets/models/boats/18ft-skiff/ for the sim.
 
-Sources: hull 5.5 m (18 ft rule), hull beam ~1.8 m, LOA 8.9 m with prod and rudder gantry, wings 18 ft
-(5.5 m) overall, mast ~33 ft (10 m), rudder ~0.5 m aft of the transom (Wikipedia "18ft Skiff",
-boatdesign.net). Profile from File:18foot_skiff_Kiel2008.jpg (Wikimedia Commons, CC BY-SA 3.0).
+Sources: hull 5.49 m (18 ft rule), hull beam ~1.86 m, 1.81 m max chainplate width, racks 4.25 m tip to
+tip, 3.75 m pole, gantry 0.65 m aft, No. 1 rig ~10.2 m above the sheer (Grant's spec, Dec 6; Wikipedia
+"18ft Skiff", boatdesign.net). Profile from File:18foot_skiff_Kiel2008.jpg (Wikimedia Commons, CC BY-SA 3.0).
 """
 import math, os
 import bpy
@@ -17,39 +17,44 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SLUG = "18ft-skiff"
 
 # ---------------------------------------------------------------- principal dimensions
-LOA_HULL = 5.50
+LOA_HULL = 5.49                          # 18 ft hull
 X_STERN, X_BOW = -LOA_HULL / 2, LOA_HULL / 2
-WING_HALF = 2.75                        # 18 ft overall beam across the wings
-N_STATIONS = 48
+WING_HALF = 2.125                       # 4.25 m tip to tip across the racks
+N_STATIONS = 64
 N_SIDE = 18                             # points down each side, gunwale -> keel
 N_DECK = 8                              # points across each half deck
 
-# Keel (rocker) z(x): flat run aft, transom just immersed, forefoot rising to the waterline at the plumb stem.
-KEEL = [(-2.75, -0.055), (-2.2, -0.095), (-1.4, -0.125), (-0.6, -0.135), (0.2, -0.128),
-        (1.0, -0.105), (1.7, -0.068), (2.2, -0.032), (2.55, -0.005), (2.75, 0.03)]
+# Keel (rocker) z(x): flat run aft, transom just immersed, V forefoot rising to the plumb stem.
+KEEL = [(-2.745, -0.06), (-2.2, -0.10), (-1.4, -0.13), (-0.6, -0.14), (0.2, -0.135),
+        (1.0, -0.12), (1.7, -0.09), (2.2, -0.055), (2.55, -0.02), (2.745, 0.02)]
 # Sheer z(x): low freeboard, rising toward the bow.
-SHEER = [(-2.75, 0.295), (-1.8, 0.300), (-0.8, 0.312), (0.2, 0.330), (1.2, 0.365),
-         (2.0, 0.405), (2.5, 0.435), (2.75, 0.450)]
-# Half-breadth at the gunwale: wide flat stern, max beam aft of midships, fine plumb-stemmed entry.
-HALF_W = [(-2.75, 0.780), (-2.2, 0.845), (-1.4, 0.895), (-0.6, 0.900), (0.2, 0.860),
-          (0.9, 0.765), (1.5, 0.610), (2.0, 0.430), (2.4, 0.240), (2.65, 0.090), (2.75, 0.012)]
-# Bottom deadrise (deg): V entry forward, nearly flat planing run aft.
-DEADRISE = [(-2.75, 3.0), (-1.5, 5.0), (0.0, 9.0), (1.0, 15.0), (1.8, 22.0), (2.4, 30.0), (2.75, 36.0)]
+SHEER = [(-2.745, 0.300), (-1.8, 0.310), (-0.8, 0.325), (0.2, 0.345), (1.2, 0.380),
+         (2.0, 0.420), (2.5, 0.450), (2.745, 0.465)]
+# Half-breadth at the gunwale: 1.86 m max beam, wide flat stern, fine plumb-stemmed entry.
+HALF_W = [(-2.745, 0.800), (-2.2, 0.870), (-1.4, 0.920), (-0.6, 0.930), (0.2, 0.900),
+          (0.9, 0.800), (1.5, 0.640), (2.0, 0.450), (2.4, 0.250), (2.65, 0.095), (2.745, 0.012)]
+# Bottom deadrise (deg): sharp V in the forward third, flat planing run aft.
+DEADRISE = [(-2.745, 2.0), (-1.5, 3.0), (-0.4, 6.0), (0.6, 14.0), (1.2, 24.0), (1.8, 34.0),
+            (2.3, 42.0), (2.745, 48.0)]
 FLARE = 0.10                            # topside flare: chine is this fraction narrower than the gunwale
 CROWN = 0.03
+CHINE_R = (0.022, 0.045)                # chine radius aft -> forward (hard chine)
 
-MAST_X = 0.10                           # mast step, 2.65 m aft of the stem (Kiel photo)
-MAST_LEN = 10.8                         # rig-to-hull ratio from the Kiel photo
+MAST_X = 0.10                           # mast step, 2.645 m aft of the stem (Kiel photo)
+MAST_LEN = 10.15                        # masthead ~10.2 m above the sheer (No. 1 rig)
 MAST_RAKE = math.radians(3.0)
-CB_X = -0.05                            # centreboard case just aft of the mast
-PROD_LEN = 2.90                         # bowsprit beyond the stem (LOA 8.9 m with the gantry)
-GANTRY_X = X_STERN - 0.50               # rudder axis 0.5 m aft of the transom
+CP_X = -0.30                            # chainplates / front wing mounts
+CP_Y = 0.90                             # 1.81 m class max chainplate width
+BOOM_LEN = 3.95
+GOOSENECK_Z = 0.55                      # above the step: boom ~0.6 m above the sheer
+CB_X = -0.45                            # centreboard axis, in the cockpit aft of the mast
+PROD_X0, PROD_LEN = 1.45, 3.75          # spinnaker pole from the foredeck, 2.45 m beyond the stem
+GANTRY_X = X_STERN - 0.65               # rudder axis 0.65 m aft of the transom
+COCKPIT_FWD, COCKPIT_AFT = MAST_X - 0.25, X_STERN + 0.06
+COCKPIT_D, SIDE_DECK = 0.17, 0.22
 
-# Wings: tube racks with a little dihedral, outer rail swept aft past the transom.
-WING_IN_FWD, WING_IN_AFT = 0.45, -2.35  # inboard attachment along the gunwale
-WING_OUT_FWD, WING_OUT_AFT = -0.75, -3.30  # swept aft past the transom
-WING_DIHEDRAL = math.radians(5.0)
-TUBE_R = 0.024
+WING_DIHEDRAL = math.radians(3.0)
+TUBE_R = 0.028
 
 
 def interp(table, x):
@@ -167,29 +172,46 @@ def bezier(p0, p1, p2, p3, t):
     return tuple(s**3 * a + 3 * s * s * t * b + 3 * s * t * t * c + t**3 * d for a, b, c, d in zip(p0, p1, p2, p3))
 
 
+def smooth01(t):
+    t = min(max(t, 0.0), 1.0)
+    return t * t * (3 - 2 * t)
+
+
+def cockpit_depth(x):
+    """Recess of the open cockpit below the deck, ramped into the forward and aft bulkheads."""
+    return COCKPIT_D * smooth01((COCKPIT_FWD - x) / 0.12) * smooth01((x - COCKPIT_AFT) / 0.10)
+
+
 def half_section(x):
     """Port half of a station from deck centreline to keel: [(y, z)], deck flags."""
     zk, zs, w = interp(KEEL, x), interp(SHEER, x), max(interp(HALF_W, x), 0.004)
     dr = math.radians(interp(DEADRISE, x))
     h = zs - zk
     wc = w * (1 - FLARE)                                   # chine half-breadth
-    zc = zk + wc * math.tan(dr)                            # chine height on the deadrise line
-    zc = min(zc, zk + 0.75 * h)
+    zc = min(zk + wc * math.tan(dr), zk + 0.75 * h)        # chine on the straight deadrise line
     pts, deck = [], []
-    for k in range(N_DECK):                                # crowned deck, centre -> gunwale
-        y = w * k / N_DECK
-        pts.append((y, zs + CROWN * (1 - (y / w) ** 2))); deck.append(True)
-    # topside + bilge + bottom as one cubic: gunwale -> chine -> keel. Harder bilge aft, softer forward.
+    # deck: crowned foredeck; aft of the mast the inner part drops into the open cockpit, leaving side decks
+    cw = max(w - SIDE_DECK, 0.3 * w)
+    d = cockpit_depth(x)
+    ys = [cw * k / 5 for k in range(6)] + [cw + 0.012, cw + 0.5 * (w - cw)]
+    for k, y in enumerate(ys[:N_DECK]):
+        pts.append((y, zs + CROWN * (1 - (y / w) ** 2) - (d if k <= 5 else 0.0))); deck.append(True)
+    # straight flared topside -> small-radius chine -> straight V bottom
     tf = (x - X_STERN) / LOA_HULL
-    hard = 0.85 - 0.45 * tf
-    P0 = (w, zs)
-    P1 = (wc + (w - wc) * 0.2, zc + (zs - zc) * (1 - hard))
-    P2 = (wc * (0.35 + 0.5 * hard), zk + wc * (0.35 + 0.5 * hard) * math.tan(dr))
-    P3 = (0.0, zk)
-    for k in range(N_SIDE):
-        t = k / N_SIDE
-        t = 0.5 - 0.5 * math.cos(math.pi * t)              # cluster at gunwale and keel
-        pts.append(bezier(P0, P1, P2, P3, t)); deck.append(k == 0)
+    rc = CHINE_R[0] + (CHINE_R[1] - CHINE_R[0]) * tf
+    G, C, K = np.array([w, zs]), np.array([wc, zc]), np.array([0.0, zk])
+    l1, l2 = np.linalg.norm(G - C), np.linalg.norm(K - C)
+    u1, u2 = (G - C) / max(l1, 1e-6), (K - C) / max(l2, 1e-6)
+    half = 0.5 * math.acos(float(np.clip(np.dot(u1, u2), -1, 1)))
+    df = min(rc / max(math.tan(half), 1e-3), 0.4 * l1, 0.4 * l2)
+    A, B = C + u1 * df, C + u2 * df
+    for k in range(6):                                     # topside
+        pts.append(tuple(G + (A - G) * (k / 6))); deck.append(k == 0)
+    for k in range(5):                                     # chine round
+        t = k / 5
+        pts.append(tuple((1 - t) ** 2 * A + 2 * (1 - t) * t * C + t * t * B)); deck.append(False)
+    for k in range(7):                                     # bottom
+        pts.append(tuple(B + (K - B) * (k / 7))); deck.append(False)
     return pts, deck
 
 
@@ -222,75 +244,114 @@ def deck_z(x, y=0.0):
 
 
 # ---------------------------------------------------------------- wings (racks) and trampolines
-def wing_pts(side):
-    def inner(x):
-        return (x, side * interp(HALF_W, x), interp(SHEER, x) + 0.02)
-    z_out = interp(SHEER, -1.0) + 0.02 + (WING_HALF - 0.9) * math.tan(WING_DIHEDRAL)
-    return (inner(WING_IN_FWD), inner(WING_IN_AFT),
-            (WING_OUT_FWD, side * WING_HALF, z_out), (WING_OUT_AFT, side * WING_HALF, z_out))
+def chaikin(pts, it=4):
+    for _ in range(it):
+        out = [pts[0]]
+        for a, b in zip(pts[:-1], pts[1:]):
+            a, b = np.array(a, float), np.array(b, float)
+            out += [tuple(0.75 * a + 0.25 * b), tuple(0.25 * a + 0.75 * b)]
+        out.append(pts[-1]); pts = out
+    return pts
+
+
+def pipe(pts, r, n=10):
+    """Swept circular tube along a polyline (smooth bends, no joints)."""
+    P = np.array(pts, float); rings = []
+    for i in range(len(P)):
+        t = P[min(i + 1, len(P) - 1)] - P[max(i - 1, 0)]; t /= np.linalg.norm(t)
+        up = np.array([0, 0, 1.0]) if abs(t[2]) < 0.9 else np.array([1.0, 0, 0])
+        sd = np.cross(up, t); sd /= np.linalg.norm(sd); up = np.cross(t, sd)
+        rings.append([tuple(P[i] + sd * a + up * b) for a, b in circle(r, n)])
+    return loft(rings)
+
+
+def wing_z(x, y):
+    return interp(SHEER, x) + 0.03 + max(abs(y) - CP_Y, 0.0) * math.tan(WING_DIHEDRAL)
+
+
+def wing_outline():
+    """Port rack in plan: curved perimeter from the front mount out, aft and back in flush with the transom,
+    and the inboard gunwale rail back to the front mount."""
+    hw = lambda x: interp(HALF_W, x)
+    ctrl = [(CP_X, hw(CP_X)), (-0.62, 1.60), (-0.95, WING_HALF), (-1.10, WING_HALF), (-2.40, WING_HALF),
+            (-2.62, WING_HALF), (X_STERN, WING_HALF - 0.22), (X_STERN, hw(X_STERN))]
+    outer = chaikin(ctrl, 4)
+    inner = [(float(x), hw(float(x)) - 0.015) for x in np.linspace(CP_X, X_STERN, 24)]
+    return outer, inner
 
 
 def build_wings(mats, parent):
     parts = []
-    sec = circle(TUBE_R)
+    outer, inner = wing_outline()
     for s in (1, -1):
-        fi, ai, fo, ao = wing_pts(s)
-        parts.append(tube(fi, fo, sec))                    # front tube
-        parts.append(tube(ai, ao, sec))                    # rear tube
-        parts.append(tube(fo, ao, circle(TUBE_R * 1.15)))  # outer rail (crew sit/trapeze here)
-        mi_ = tuple((np.array(fi) + np.array(ai)) / 2)
-        mo_ = tuple((np.array(fo) + np.array(ao)) / 2)
-        parts.append(tube(mi_, mo_, circle(TUBE_R * 0.8)))  # middle spoke
-        # under-braces: from low on the topside up to the outer rail (compression struts)
-        for pin, pout in ((fi, fo), (ai, ao)):
-            low = (pin[0], s * (abs(pin[1]) - 0.04), pin[2] - 0.20)
-            mid = tuple(np.array(pin) + (np.array(pout) - np.array(pin)) * 0.62)
-            parts.append(tube(low, mid, circle(TUBE_R * 0.7)))
-        # gunwale bar the racks bolt to
-        parts.append(tube(fi, ai, rounded_rect(0.05, 0.035)))
+        o3 = [(x, s * y, wing_z(x, y)) for x, y in outer]
+        parts.append(pipe(o3, TUBE_R))                     # perimeter: front tube, outer rail, aft tube
+        parts.append(pipe([(x, s * y, wing_z(x, y)) for x, y in inner], TUBE_R * 0.9))   # gunwale rail
+        for xt in (-1.30, -1.85, -2.40):                    # angled under-struts into the topsides
+            top = min(o3, key=lambda p: (p[0] - xt) ** 2 + (abs(p[1]) - WING_HALF) ** 2)
+            low = (top[0], s * (interp(HALF_W, top[0]) - 0.01), 0.05)
+            parts.append(tube(low, (top[0], top[1] * 0.98, top[2] - 0.01), circle(TUBE_R * 0.65)))
     v, f, uv = merge(parts)
     return new_obj("Wings", v, f, uv, [mats["hardware"]], parent=parent)
 
 
 def build_wing_tramps(mats, parent):
+    """Taut mesh inside each curved rack: a flat fan from the panel centroid."""
+    outer, inner = wing_outline()
+    poly = outer + list(reversed(inner))[1:-1]
     verts, uvs, faces = [], [], []
-    nu, nv = 12, 10
     for s in (1, -1):
-        fi, ai, fo, ao = [np.array(p) for p in wing_pts(s)]
         base = len(verts)
-        for i in range(nu + 1):
-            u = i / nu
-            pin, pout = fi + (ai - fi) * u, fo + (ao - fo) * u
-            for j in range(nv + 1):
-                t = j / nv
-                p = pin + (pout - pin) * t
-                sag = 0.03 * math.sin(math.pi * u) * math.sin(math.pi * t)
-                verts.append((p[0], p[1], p[2] - sag + 0.005)); uvs.append((u, t))
-        for i in range(nu):
-            for j in range(nv):
-                a = base + i * (nv + 1) + j
-                q = (a, a + nv + 1, a + nv + 2, a + 1)
-                faces.append(q if s > 0 else q[::-1])
-    return new_obj("WingTramps", verts, faces, uvs, [mats["tramp"]], parent=parent)
+        c = np.mean(np.array(poly), axis=0)
+        ring = [tuple(c)] + poly
+        for x, y in ring:
+            verts.append((x, s * y, wing_z(x, y) + 0.004)); uvs.append(((x - X_STERN) / LOA_HULL, abs(y) / WING_HALF))
+        n = len(poly)
+        for k in range(n):
+            fc = (base, base + 1 + k, base + 1 + (k + 1) % n)
+            faces.append(fc if s > 0 else fc[::-1])
+    return new_obj("WingTramps", verts, faces, uvs, [mats["tramp"]], smooth=False, parent=parent)
 
 
 # ---------------------------------------------------------------- bowsprit, gantry
+def prod_point(x):
+    """Point on top of the spinnaker pole at station x."""
+    z0, tip_x, tip_z = deck_z(PROD_X0) + 0.04, PROD_X0 + PROD_LEN, interp(SHEER, X_BOW) + 0.16
+    return (x, 0.0, z0 + (tip_z - z0) * (x - PROD_X0) / (tip_x - PROD_X0) + 0.035)
+
+
 def build_bowsprit(mats, parent):
-    z0 = deck_z(1.6) + 0.04
-    tip = (X_BOW + PROD_LEN, 0, interp(SHEER, X_BOW) + 0.16)
-    parts = [tube((1.6, 0, z0), tip, circle(0.035, 14), 6)]
+    z0 = deck_z(PROD_X0) + 0.04
+    tip = (PROD_X0 + PROD_LEN, 0, interp(SHEER, X_BOW) + 0.16)
+    parts = [tube((PROD_X0, 0, z0), tip, circle(0.035, 14), 6)]
     parts.append(tube(tip, (X_BOW - 0.01, 0, interp(KEEL, X_BOW) + 0.08), circle(0.005, 6)))   # bobstay
+    fx = X_BOW + 0.55                                       # forestay tang on the pole
+    fp = prod_point(fx)
+    parts.append(tube((fx - 0.03, 0, fp[2] - 0.02), (fx + 0.03, 0, fp[2] - 0.02), rounded_rect(0.02, 0.05)))
     v, f, uv = merge(parts)
     return new_obj("Bowsprit", v, f, uv, [mats["hardware"]], parent=parent)
 
 
-def build_gantry(mats, parent):
+def gantry_head():
     zt = interp(SHEER, X_STERN)
-    head = (GANTRY_X + 0.04, 0, zt + 0.02)
-    parts = []
+    return (GANTRY_X + 0.03, 0, zt + 0.04), (GANTRY_X + 0.03, 0, zt - 0.22)
+
+
+def build_gantry(mats, parent):
+    """Rigid triangulated carbon frame from the transom out to the rudder head."""
+    zt = interp(SHEER, X_STERN)
+    ht, hb = gantry_head()
+    parts = [tube(ht, hb, rounded_rect(0.07, 0.06))]        # vertical head tube (rudder bearings)
+    tc = {s: (X_STERN + 0.02, s * 0.55, zt + 0.01) for s in (1, -1)}
+    bc = {s: (X_STERN + 0.01, s * 0.42, zt - 0.20) for s in (1, -1)}
+    parts.append(tube(tc[1], tc[-1], circle(0.020)))        # transom top bar
+    parts.append(tube(bc[1], bc[-1], circle(0.016)))        # transom lower bar
     for s in (1, -1):
-        parts.append(tube((X_STERN + 0.25, s * 0.55, zt + 0.01), head, circle(0.022)))
-        parts.append(tube((X_STERN + 0.02, s * 0.45, zt - 0.20), head, circle(0.016)))
+        parts.append(tube(tc[s], ht, circle(0.024)))        # upper arms
+        parts.append(tube(bc[s], hb, circle(0.020)))        # lower arms
+        parts.append(tube(tc[s], hb, circle(0.016)))        # diagonals
+        parts.append(tube(bc[s], ht, circle(0.016)))
+        parts.append(tube(tc[s], bc[s], circle(0.016)))     # transom posts
     v, f, uv = merge(parts)
     return new_obj("RudderGantry", v, f, uv, [mats["hardware"]], parent=parent)
 
@@ -339,33 +400,41 @@ def build_mast(mats, parent):
 
     def to_mast(p):                                        # world (relative to step) -> mast local
         dx, dy, dz = p[0] - MAST_X, p[1], p[2] - step_z
-        return (dx * cm - dz * sm, dy, dx * sm + dz * cm)
+        return (dx * cm + dz * sm, dy, -dx * sm + dz * cm)   # inverse of the pivot rotation (0, -rake, 0)
     hound = (0, 0, hz)
-    stem = to_mast((X_BOW - 0.05, 0, interp(SHEER, X_BOW) + 0.03))
+    stem = to_mast(prod_point(X_BOW + 0.55))               # forestay down to the tang on the pole
     rig.append(tube(hound, stem, circle(0.004, 6)))         # forestay
     for s in (1, -1):
-        chain = to_mast((MAST_X - 0.45, s * (interp(HALF_W, MAST_X - 0.45) - 0.02), interp(SHEER, MAST_X - 0.45) + 0.02))
+        chain = to_mast((CP_X, s * CP_Y, deck_z(CP_X, CP_Y)))
         tip = (-0.22, s * 0.62, 0.48 * MAST_LEN)
         rig.append(tube(hound, tip, circle(0.003, 6)))
-        rig.append(tube(tip, chain, circle(0.003, 6)))      # cap shrouds over the spreaders
-    # trapeze wires (three per side) from just below the hounds, hanging free
-    for s in (1, -1):
-        for k in range(3):
-            rig.append(tube((0, s * 0.03, hz - 0.1 - 0.15 * k), to_mast((MAST_X - 0.8 - 0.25 * k, s * 2.0, 1.15)),
-                            circle(0.0025, 5)))
+        rig.append(tube(tip, chain, circle(0.003, 6)))      # cap shrouds over the spreaders to the chainplates
     v, f, uv = merge(rig)
     new_obj("Rig_Stays", v, f, uv, [mats["hardware"]], parent=piv)
-    # boom on the gooseneck
-    L = 3.05
+    # chainplate fittings on the deck edge, where the shrouds land
+    cps = [tube((CP_X + 0.03, s * CP_Y, deck_z(CP_X, CP_Y) - 0.01), (CP_X - 0.03, s * CP_Y, deck_z(CP_X, CP_Y) - 0.01),
+                rounded_rect(0.025, 0.03)) for s in (1, -1)]
+    v, f, uv = merge(cps)
+    new_obj("Chainplates", v, f, uv, [mats["hardware"]], parent=parent)
+    # boom, level, on a low gooseneck, with a vang strut from the mast base to its underside
     rings = []
     for k in range(20):
         t = k / 19
         sc = 1.0 - 0.3 * t ** 2
-        rings.append([(-0.06 - L * t, a * sc, b * sc) for a, b in rounded_rect(0.06, 0.09)])
-    v, f, uv, _ = loft(rings)
+        rings.append([(-0.06 - BOOM_LEN * t, a * sc, b * sc) for a, b in rounded_rect(0.06, 0.09)])
+    parts = [loft(rings)]
+    cr, sr = math.cos(MAST_RAKE), math.sin(MAST_RAKE)
+
+    def mast_to_boom(p):                                    # mast local -> boom local (boom rotated +rake)
+        x, y, z = p[0], p[1], p[2] - GOOSENECK_Z
+        return (x * cr - z * sr, y, x * sr + z * cr)
+    base = mast_to_boom((-0.08, 0, 0.15))
+    parts.append(tube(base, (-1.0, 0, -0.04), rounded_rect(0.045, 0.035)))
+    parts.append(tube(base, (base[0] - 0.08, 0, base[2] + 0.03), rounded_rect(0.05, 0.05)))   # vang foot
+    v, f, uv = merge(parts)
     boom = new_obj("Pivot_Boom", v, f, uv, [mats["hardware"]], parent=piv)
-    boom.location = (0, 0, 1.25)
-    boom.rotation_euler = (0, MAST_RAKE + math.radians(2.0), 0)
+    boom.location = (0, 0, GOOSENECK_Z)
+    boom.rotation_euler = (0, MAST_RAKE, 0)
     return piv
 
 
@@ -392,31 +461,31 @@ def blade(chord_root, chord_tip, span, z0, sweep, thick=0.11, le_frac=0.3):
 
 
 def build_rudder(mats, parent):
-    zt = interp(SHEER, X_STERN)
-    head_z = zt + 0.02
-    parts = [tube((0.02, 0, 0.05), (0.02, 0, -0.30), rounded_rect(0.07, 0.05))]   # stock in the gantry head
-    parts.append(tube((0.02, 0, 0.04), (1.05, 0, 0.10), circle(0.016)))           # tiller
+    ht, hb = gantry_head()
+    parts = [tube((0.0, 0, 0.06), (0.0, 0, hb[2] - ht[2] - 0.04), circle(0.022))]   # stock through the head tube
+    parts.append(tube((0.0, 0, 0.05), (1.30, 0, 0.12), rounded_rect(0.03, 0.035)))   # tiller bar
     v, f, uv = merge(parts)
     mi = [0] * len(f)
-    bv, bf, buv, _ = blade(0.25, 0.15, 1.02, -0.28, -0.05)
+    bv, bf, buv, _ = blade(0.20, 0.11, 1.10, hb[2] - ht[2] - 0.02, -0.03, 0.10, 0.25)  # slim high-aspect blade
     off = len(v); v += bv; uv += buv; f += [tuple(i + off for i in face) for face in bf]; mi += [1] * len(bf)
     ob = new_obj("Pivot_Rudder", v, f, uv, [mats["hardware"], mats["foil"]], mi, parent=parent)
-    ob.location = (GANTRY_X, 0, head_z)                   # origin on the rudder axis at the gantry head
+    ob.location = (ht[0] - 0.03, 0, ht[2])                # origin on the rudder axis at the top of the head
     return ob
 
 
 def build_centreboard(mats, parent):
     zk = interp(KEEL, CB_X)
-    bv, bf, buv, _ = blade(0.34, 0.24, 1.30, 0.0, -0.06, 0.10, 0.35)
+    bv, bf, buv, _ = blade(0.30, 0.17, 1.40, 0.0, -0.03, 0.09, 0.30)   # high-aspect NACA 0009
     ob = new_obj("Pivot_Centerboard", bv, bf, buv, [mats["foil"]], parent=parent)
     ob.location = (CB_X, 0, zk)                            # origin where the board leaves the hull bottom
     return ob
 
 
 def build_case(mats, parent):
-    """Centreboard case trunk and mast-step block on the cockpit floor."""
-    z = deck_z(CB_X)
-    parts = [tube((CB_X + 0.15, 0, z), (CB_X - 0.30, 0, z), rounded_rect(0.07, 0.10)),
+    """Centreboard case standing up from the cockpit floor, and the mast-step block on the foredeck."""
+    z0 = deck_z(CB_X) - cockpit_depth(CB_X)
+    zt = deck_z(CB_X) + 0.02
+    parts = [tube((CB_X + 0.20, 0, (z0 + zt) / 2), (CB_X - 0.30, 0, (z0 + zt) / 2), rounded_rect(0.07, zt - z0 + 0.02)),
              tube((MAST_X + 0.10, 0, deck_z(MAST_X)), (MAST_X - 0.10, 0, deck_z(MAST_X)), rounded_rect(0.12, 0.05))]
     v, f, uv = merge(parts)
     return new_obj("CaseTrunk", v, f, uv, [mats["hardware"]], parent=parent)
