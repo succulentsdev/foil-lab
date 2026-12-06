@@ -346,6 +346,60 @@
       "tris": 58624,
       "updated": "2026-12-06T21:20:02Z",
       "buildScript": "scripts/boat-pipeline/build_j-class.py"
+    },
+    "18ft-skiff": {
+      "slug": "18ft-skiff",
+      "name": "18ft Skiff",
+      "classId": null,
+      "modelPath": "models/boats/18ft-skiff/model.glb",
+      "blendPath": "models/boats/18ft-skiff/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "18ft Skiff",
+        "classId": null,
+        "type": "skiff",
+        "loa": 9.25,
+        "hullLength": 5.49,
+        "beam": 4.25,
+        "hullBeam": 1.86,
+        "hullDepth": 0.75,
+        "mastHeight": 10.2,
+        "draft": 1.54,
+        "waterlineOffsetY": 0.14,
+        "hasFoils": false,
+        "foilType": "none",
+        "rudderCount": 1,
+        "sailType": "soft_main",
+        "hasJib": true,
+        "hasGennaker": true,
+        "slug": "18ft-skiff"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.3,
+          0.494,
+          0.0
+        ],
+        "Pivot_Boom": [
+          0.271,
+          1.043,
+          0.0
+        ],
+        "Pivot_Rudder": [
+          -3.395,
+          0.4,
+          0.0
+        ],
+        "Pivot_Centerboard": [
+          -0.25,
+          -0.139,
+          0.0
+        ]
+      },
+      "bytes": 744316,
+      "tris": 32438,
+      "updated": "2026-12-06T23:45:01Z",
+      "buildScript": "scripts/boat-pipeline/build_18ft-skiff.py"
     }
   }
 }
