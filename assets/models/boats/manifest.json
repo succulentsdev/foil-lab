@@ -303,13 +303,13 @@
         "name": "J-Class",
         "classId": null,
         "type": "monohull",
-        "loa": 41.06,
+        "loa": 41.22,
         "lwl": 27.4,
-        "beam": 6.49,
+        "beam": 6.4,
         "hullDepth": 3.0,
         "mastHeight": 49.5,
-        "draft": 4.61,
-        "waterlineOffsetY": 4.61,
+        "draft": 4.62,
+        "waterlineOffsetY": 4.62,
         "hasFoils": false,
         "foilType": "keel",
         "rudderCount": 1,
@@ -320,12 +320,12 @@
       "pivots": {
         "Pivot_Mast": [
           2.4,
-          1.95,
+          1.63,
           0.0
         ],
         "Pivot_Boom": [
           2.4,
-          4.0,
+          2.95,
           0.0
         ],
         "Pivot_Rudder": [
@@ -334,9 +334,9 @@
           0.0
         ]
       },
-      "bytes": 906356,
-      "tris": 38954,
-      "updated": "2026-12-06T21:04:50Z",
+      "bytes": 1616304,
+      "tris": 58624,
+      "updated": "2026-12-06T21:20:02Z",
       "buildScript": "scripts/boat-pipeline/build_j-class.py"
     }
   }

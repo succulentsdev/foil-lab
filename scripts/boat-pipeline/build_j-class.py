@@ -9,6 +9,8 @@ Sources: Wikipedia J Class table (Ranger 1937: LOA 41.2, LWL 26.5, beam 6.35, dr
 Dykstra J5 Ranger (LOA 41.65, beam 6.41, draft 4.9), Wikipedia "165 ft masts". Profile, overhangs, keel, rudder and
 rig proportions measured off Wikipedia's J_Class_sail_plan.svg (refs/j-class/). Deck layout from Endeavour and
 Velsheda photos (flush teak deck, low varnished deckhouses, dark topsides, narrow raked transom).
+Styled as Rainbow (JH2): gloss black topsides with a gold cove stripe, white boot top, dark red bottom, laid teak
+deck, sunken helm and working cockpits, varnished mahogany deckhouses, satin black carbon rig and Park Avenue boom.
 """
 import math, os
 import bpy
@@ -24,8 +26,9 @@ X_STERN, X_BOW = -LOA / 2, LOA / 2
 N_STATIONS = 96
 TRANSOM_RAKE = 0.9                       # transom face: top sits aft of its lower edge (dx per dz)
 
-# Sheer (deck edge) z(x): low, nearly straight sheer rising to the spoon bow
-SHEER = [(-20.6, 1.70), (-14.0, 1.66), (-6.0, 1.72), (2.0, 1.84), (10.0, 2.02), (16.0, 2.22), (20.6, 2.45)]
+# Sheer (deck edge) z(x): concave sheer, lowest just aft of midships, sweeping up to the spoon bow and the counter
+SHEER = [(-20.6, 2.02), (-17.0, 1.84), (-13.0, 1.67), (-8.0, 1.55), (-3.0, 1.50), (2.0, 1.53), (7.0, 1.65),
+         (12.0, 1.88), (16.5, 2.18), (20.6, 2.58)]
 # Canoe body (hull bottom on the centreline, keel excluded): long counter aft, spoon bow forward
 CANOE = [(-20.6, 1.10), (-17.0, 0.60), (-13.5, 0.00), (-11.0, -0.42), (-8.0, -0.85), (-4.0, -1.20), (0.0, -1.30),
          (4.0, -1.20), (8.0, -0.85), (11.0, -0.45), (13.9, 0.00), (16.0, 0.55), (18.0, 1.15), (19.6, 1.80),
@@ -42,8 +45,9 @@ CROWN = 0.10                            # deck crown at full beam
 # Keel: rudder hinge line (keel trailing edge) and the long sloping keel bottom / forefoot line
 HINGE_TOP = (-9.8, -0.55)
 HINGE_BOT = (-6.6, -4.62)               # aft lower corner of the keel = max draft
-KEEL_LINE = [(-6.6, -4.62), (-5.0, -4.55), (-3.0, -4.38), (-1.0, -4.08), (1.5, -3.50), (4.5, -2.55),
-             (7.5, -1.45), (9.5, -0.78)]
+# long, nearly straight ballast keel bottom running into a raked forefoot
+KEEL_LINE = [(-6.6, -4.62), (-4.0, -4.57), (-1.5, -4.50), (0.8, -4.36), (2.8, -4.02), (4.8, -3.32),
+             (6.8, -2.32), (8.5, -1.42), (9.8, -0.70)]
 KEEL_T = 0.45                           # max keel half-thickness (lead ballast keel)
 KEEL_TC = 0.20                          # cap: half-thickness / chord
 KEEL_TE_T = 0.09                        # half-thickness at the hinge (rudder stock fairing)
@@ -52,7 +56,7 @@ KF = 1.8                                # garboard fillet size (x keel half-thic
 MAST_X = 2.4
 MASTHEAD_Z = 49.5
 BOOM_LEN = 20.5
-BOOM_Z = 4.0
+BOOM_Z = 2.95                            # gooseneck, low over the saloon house
 FORESTAY_X = 18.3
 
 # ring layout (per half section): deck, gunwale fillet, topside, boot top, bottom+keel
@@ -123,7 +127,12 @@ def keel_t(x, z):
 
 
 def smax(a, b, k):
-    return 0.5 * (a + b + math.sqrt((a - b) ** 2 + k * k)) if k > 0 else max(a, b)
+    """Smooth max with compact support (no bulge where a and b are far apart, e.g. up the topsides)."""
+    k *= 2.4
+    if k <= 0:
+        return max(a, b)
+    h = max(k - abs(a - b), 0.0) / k
+    return max(a, b) + h * h * h * k / 6.0
 
 
 def resample(poly, n, cluster=0.0):
@@ -181,7 +190,7 @@ def half_section(x):
         if tb > 1e-3:                                    # rounded keel bottom
             z0 = curve[-1][1]
             for a in np.linspace(0, 0.5 * math.pi, 8)[1:]:
-                curve.append((tb * math.cos(a), z0 - tb * 0.6 * math.sin(a)))
+                curve.append((tb * math.cos(a), z0 - tb * 0.3 * math.sin(a)))
     if curve[-1][0] > 1e-4:
         curve.append((0.0, curve[-1][1]))
     curve = [(B, zt)] + curve
@@ -238,13 +247,20 @@ def station(x):
 
 
 # ---------------------------------------------------------------- blender helpers
-def material(name, rgb, rough=0.5, metal=0.0):
+def material(name, rgb, rough=0.5, metal=0.0, coat=0.0, image=None):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     bsdf = m.node_tree.nodes.get("Principled BSDF")
     bsdf.inputs["Base Color"].default_value = (*rgb, 1.0)
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metal
+    if coat:                                       # exported as KHR_materials_clearcoat
+        bsdf.inputs["Coat Weight"].default_value = coat
+        bsdf.inputs["Coat Roughness"].default_value = 0.03
+    if image is not None:
+        tex = m.node_tree.nodes.new("ShaderNodeTexImage")
+        tex.image = image
+        m.node_tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     m.diffuse_color = (*rgb, 1.0)
     return m
 
@@ -320,7 +336,7 @@ def tube(p0, p1, r0, r1=None, n=10):
 def merge(parts):
     v, f, uv, mi = [], [], [], []
     for (pv, pf, puv, _), m in parts:
-        off = len(v); v += pv; uv += puv; f += [tuple(i + off for i in face) for face in pf]; mi += [m] * len(pf)
+        off = len(v); v += pv; uv += puv; f += [tuple(i + off for i in face) for face in pf]; mi += list(m) if isinstance(m, list) else [m] * len(pf)
     return v, f, uv, mi
 
 
@@ -329,7 +345,10 @@ def station_xs():
     t = np.linspace(0, 1, N_STATIONS)
     s = 0.55 * t + 0.45 * (0.5 - 0.5 * np.cos(np.pi * t))   # denser at both ends
     x0 = X_STERN + 0.5                                    # the raked transom adds ~0.5 m aft
-    return x0 + (X_BOW - x0) * s
+    xs = x0 + (X_BOW - x0) * s
+    hb = HINGE_BOT[0]                                     # crisp keel heel: stations right at the corner
+    xs = np.concatenate([xs[np.abs(xs - hb) > 0.12], [hb - 0.1, hb - 0.03, hb, hb + 0.05]])
+    return np.sort(xs)
 
 
 SEG_MAT = {0: 3, 1: 0, 2: 0, 3: 1, 4: 2}           # deck teak, topsides livery, boot top, antifouling
@@ -366,64 +385,227 @@ def deck_z(x, y):
     return sheer(x) + CROWN * (B / 3.2) * (1 - (y / B) ** 2)
 
 
-def deckhouse(x0, x1, half_w, h, r_plan=0.5, top_round=0.12):
-    """Low varnished deckhouse: superellipse planform lofted up from below the deck, rounded top edge."""
+# sunken cockpits: (x0, x1, half width, floor depth below the sheer)
+COCKPITS = {"helm": (-16.4, -13.3, 1.05, 0.80), "work": (-12.7, -9.7, 1.25, 0.72)}
+COCKPIT_E = 8.0                                 # planform squareness
+
+
+def cockpit_floor(key):
+    x0, x1, hw, d = COCKPITS[key]
+    return sheer(0.5 * (x0 + x1)) - d
+
+
+def build_cockpit_cutters(mats):
+    """Solid cutters subtracted from the hull: the bottom cap becomes the teak sole, the sides the varnished walls."""
+    obs = []
+    for key, (x0, x1, hw, d) in COCKPITS.items():
+        cx, a = 0.5 * (x0 + x1), 0.5 * (x1 - x0)
+        plan = superellipse(a, hw, 64, COCKPIT_E)
+        zf, zt = cockpit_floor(key), max(deck_z(cx + px, py) for px, py in plan) + 1.0
+        v, f, uv, fv = loft([[(cx + px, py, zf) for px, py in plan], [(cx + px, py, zt) for px, py in plan]])
+        mi = [0 if j < 0 else 1 for j in fv]
+        obs.append(new_obj(f"Cut_{key}", v, f, uv, [mats["deck"], mats["varnish"]], mi, smooth=False))
+    return obs
+
+
+def carve_cockpits(hull, cutters):
+    for c in cutters:
+        mod = hull.modifiers.new("cockpit", 'BOOLEAN')
+        mod.operation, mod.object, mod.solver = 'DIFFERENCE', c, 'EXACT'
+        mod.material_mode = 'TRANSFER'
+        dg = bpy.context.evaluated_depsgraph_get()
+        me = bpy.data.meshes.new_from_object(hull.evaluated_get(dg))
+        hull.modifiers.remove(mod)
+        me.name = "Hull"
+        old, hull.data = hull.data, me
+        bpy.data.meshes.remove(old)
+        bpy.data.objects.remove(c, do_unlink=True)
+
+
+def deck_planar_uv(ob, mat_name, plank_l=6.0, plank_w=2.2):
+    """Straight laid planking: project the teak faces from above so seams run fore and aft."""
+    me = ob.data
+    idx = [i for i, m in enumerate(me.materials) if m and m.name == mat_name]
+    uvl = me.uv_layers.active
+    mw = ob.matrix_world
+    for poly in me.polygons:
+        if poly.material_index in idx:
+            for li in poly.loop_indices:
+                co = mw @ me.vertices[me.loops[li].vertex_index].co
+                uvl.data[li].uv = (co.x / plank_l, co.y / plank_w)
+
+
+def teak_image(path, n=512, planks=20):
+    """Laid teak: 20 planks across 2.2 m with black caulking, staggered butts, light grain."""
+    rng = np.random.default_rng(7)
+    r = np.arange(n)[:, None].astype(float)
+    c = np.arange(n)[None, :].astype(float)
+    pw = n / planks
+    p = np.floor(r / pw)
+    tone = 0.9 + 0.18 * rng.random(planks)[p.astype(int)]
+    grain = 0.06 * np.sin(c * 0.11 + p * 2.3 + 1.5 * np.sin(r * 0.21)) + 0.03 * np.sin(c * 0.53 + r * 0.9)
+    base = np.array([0.60, 0.42, 0.26])
+    img = base[None, None, :] * (tone + grain)[..., None]
+    seam = (r % pw) < 1.8
+    butt_u = ((p * 0.37) % 1.0) * n
+    butt = (np.abs(c - butt_u) < 1.2) & ~seam
+    caulk = np.array([0.05, 0.045, 0.04])
+    img[np.broadcast_to(seam, (n, n))] = caulk
+    img[butt] = caulk
+    rgba = np.concatenate([np.clip(img, 0, 1), np.ones((n, n, 1))], axis=2)
+    im = bpy.data.images.new("Teak_Deck", n, n)
+    im.pixels.foreach_set(rgba.astype(np.float32).ravel())
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    im.filepath_raw, im.file_format = path, 'PNG'
+    im.save()
+    return im
+
+
+def deckhouse(x0, x1, hw, h, camber=0.05, tumble=0.975, lip=0.03, glass_roof=False):
+    """Low varnished deckhouse: crisp superellipse plan, slight tumblehome, cambered roof with a trim lip.
+    Returns the loft and a per-face material list (0 varnish, 3 glass)."""
     cx, a = 0.5 * (x0 + x1), 0.5 * (x1 - x0)
-    plan = superellipse(a, half_w, 40, 7.0)
+    plan = superellipse(a, hw, 64, 10.0)
     base = min(deck_z(cx + px, py) for px, py in plan) - 0.1
-    top = max(deck_z(cx + px, py) for px, py in plan) + h
+    edge = max(deck_z(cx + px, py) for px, py in plan) + h
+
+    def ring(sx, sy, z0, s=1.0):
+        return [(cx + px * sx * s, py * sy * s, z0 + camber * (1 - (py * sy * s / hw) ** 2)) for px, py in plan]
+    rings = [[(cx + px, py, base) for px, py in plan]]
+    rings.append(ring(tumble, tumble, edge))
+    lx, ly = tumble + lip / a, tumble + lip / hw
+    rings += [ring(lx, ly, edge), ring(lx, ly, edge + 0.035), ring(tumble, tumble, edge + 0.045)]
+    roof0 = len(rings) - 1
+    for sc in (0.8, 0.55, 0.3, 0.08):
+        rings.append(ring(tumble, tumble, edge + 0.045, sc))
+    v, f, uv, fv = loft(rings, cap_start=False)
+    seg = len(plan)
+    mi = [(3 if glass_roof and (k // seg >= roof0 or j < 0) else 0) for k, j in enumerate(fv)]
+    return (v, f, uv, fv), mi, (cx, a, hw * (1 + tumble) / 2, base + 0.1, edge)
+
+
+def window_box(cx, cz, y, w, hgt, depth=0.03, along='x', e=6.0, n=20):
+    """Dark tinted window or porthole set flush into a wall facing +/-y (along='x') or +/-x (along='y')."""
+    prof = superellipse(w / 2, hgt / 2, n, e)
     rings = []
-    for k, (zz, sc) in enumerate([(base, 1.0), (top - top_round, 1.0), (top - top_round * 0.35, 0.985),
-                                  (top, 0.95)]):
-        rings.append([(cx + px * sc - (0 if sc == 1 else (1 - sc) * 0), py * sc, zz) for px, py in plan])
-    return loft(rings, cap_start=False)
+    for off in (-depth, 0.007):
+        if along == 'x':
+            rings.append([(cx + pu, y + math.copysign(off, y), cz + pv) for pu, pv in prof])
+        else:
+            rings.append([(y + math.copysign(off, y), cx + pu, cz + pv) for pu, pv in prof])
+    return loft(rings)
 
 
 def build_deck_gear(mats, parent):
     parts = []
-    # deckhouses (aft to fwd): doghouse/companionway, saloon house, skylights forward of the mast
-    parts.append((deckhouse(-9.2, -6.4, 1.15, 0.58, top_round=0.07), 0))
-    parts.append((deckhouse(-4.8, -1.2, 0.95, 0.36, top_round=0.06), 0))
-    parts.append((deckhouse(4.4, 6.0, 0.55, 0.32), 0))
-    parts.append((deckhouse(8.5, 9.6, 0.45, 0.28), 0))
-    # sheet winches along both sides
-    for wx, wy in ((-12.8, 2.3), (-11.2, 2.55), (-5.8, 2.75), (0.2, 2.8), (3.6, 2.6)):
+    houses = [  # (x0, x1, half width, side height, camber, windows per side, glass roof)
+        (-9.0, -6.6, 1.05, 0.46, 0.07, 3, False),       # doghouse / companionway
+        (-4.8, -1.4, 0.90, 0.30, 0.06, 4, False),       # saloon house
+        (4.4, 5.8, 0.50, 0.17, 0.04, 0, True),          # skylights forward of the mast
+        (8.6, 9.5, 0.40, 0.15, 0.03, 0, True),
+        (13.0, 13.8, 0.40, 0.05, 0.0, 0, True),         # flush fore hatch
+        (-18.1, -17.4, 0.36, 0.04, 0.0, 0, True),       # flush lazarette hatch
+    ]
+    for x0, x1, hw, h, cam, nw, glass in houses:
+        geo, mi, (cx, a, wy, zdeck, edge) = deckhouse(x0, x1, hw, h, cam, glass_roof=glass)
+        parts.append((geo, mi))
+        if nw:
+            wz = zdeck + 0.1 + 0.55 * (edge - zdeck - 0.1)
+            span = 1.4 * a
+            for k in range(nw):
+                wx = cx - 0.5 * span + span * (k + 0.5) / nw
+                for s in (1, -1):
+                    parts.append((window_box(wx, wz, s * wy, 0.34 * min(1, span / nw / 0.5), 0.13), 3))
+    # round portholes in the doghouse's aft face
+    cx = -7.8
+    for s in (1, -1):
+        parts.append((window_box(s * 0.45, deck_z(-9.0, 0.45) + 0.28, -9.0 + 0.002, 0.18, 0.18, along='y', e=2.0,
+                                 n=24), 3))
+    # varnished coamings around the cockpits
+    for key, (x0, x1, hw, d) in COCKPITS.items():
+        ccx, a = 0.5 * (x0 + x1), 0.5 * (x1 - x0)
+        inner = superellipse(a, hw, 64, COCKPIT_E)
+        outer = superellipse(a + 0.06, hw + 0.06, 64, COCKPIT_E)
+        rr = []
+        for pl, dz in ((outer, -0.04), (outer, 0.07), (inner, 0.07), (inner, -0.04), (outer, -0.04)):
+            rr.append([(ccx + px, py, deck_z(ccx + px, py) + dz) for px, py in pl])
+        parts.append((loft(rr, cap_start=False, cap_end=False), 0))
+    # sheet winches: primaries beside the working cockpit, then along the side decks
+    for wx, wy in ((-12.2, 1.95), (-10.4, 2.15), (-5.8, 2.55), (0.2, 2.6), (3.6, 2.5)):
         for s in (1, -1):
             zb = deck_z(wx, wy)
             parts.append((tube((wx, s * wy, zb - 0.05), (wx, s * wy, zb + 0.42), 0.21, 0.17, 14), 1))
-    # steering pedestal + wheel
-    wx = -14.6
-    zb = deck_z(wx, 0)
-    parts.append((tube((wx, 0, zb - 0.05), (wx + 0.05, 0, zb + 0.95), 0.12, 0.09, 12), 1))
-    hub = Vector((wx + 0.12, 0, zb + 1.05))
-    R, n = 0.95, 36
+    # steering pedestal and binnacle on the helm cockpit sole, wheel just aft of it
+    wx, zf = -14.6, cockpit_floor("helm")
+    parts.append((tube((wx, 0, zf - 0.02), (wx, 0, zf + 0.9), 0.13, 0.10, 14), 0))
+    parts.append((tube((wx, 0, zf + 0.9), (wx, 0, zf + 1.02), 0.17, 0.17, 18), 1))
+    parts.append((tube((wx, 0, zf + 1.02), (wx, 0, zf + 1.12), 0.15, 0.04, 18), 1))
+    hub = Vector((wx - 0.28, 0, zf + 0.95))
+    parts.append((tube((wx, 0, hub.z), tuple(hub), 0.04, n=10), 1))
+    R, n = 0.85, 40
     for k in range(n):
         a0, a1 = 2 * math.pi * k / n, 2 * math.pi * (k + 1) / n
         p0 = hub + Vector((0, R * math.cos(a0), R * math.sin(a0)))
         p1 = hub + Vector((0, R * math.cos(a1), R * math.sin(a1)))
-        parts.append((tube(p0, p1, 0.035, n=8), 1))
-    for k in range(8):
-        a = 2 * math.pi * k / 8
-        parts.append((tube(hub, hub + Vector((0, R * math.cos(a), R * math.sin(a))), 0.025, n=6), 1))
+        parts.append((tube(p0, p1, 0.035, n=8), 0))
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        parts.append((tube(hub, hub + Vector((0, R * math.cos(a), R * math.sin(a))), 0.022, n=6), 1))
     # varnished capping rail along the sheer
     rings = []
     for x in np.linspace(X_STERN + 0.75, X_BOW - 0.35, 140):
-        B = half_b(x)
-        rings.append((x, B))
+        rings.append((x, half_b(x)))
     for s in (1, -1):
         rr = []
         for x, B in rings:
             yc, zb = s * (B - 0.07), deck_z(x, B - 0.07)
             rr.append([(x, yc + s * py, zb - 0.03 + pz) for py, pz in superellipse(0.065, 0.085, 12, 3.0)])
         parts.append((loft(rr), 0))
+    # gold cove stripe just under the gunwale, following the hull (and the transom rake) aft
+    for s in (1, -1):
+        rr = []
+        for x in np.linspace(X_STERN + 0.52, X_BOW - 0.45, 240):
+            zs, zc, B = sheer(x), canoe(x), max(half_b(x), 0.02)
+            r = min(0.07, 0.25 * B, 0.3 * max(zs - zc, 0.02))
+            zt = zs - r
+            D = max(zt - zc, 0.01)
+            fr = (x - X_STERN) / LOA
+            z = zs - 0.15
+            u = min(max((zt - z) / D, 0.0), 1.0)
+            y = B * max(1 - u ** sec_a(fr), 0.0) ** sec_c(fr) + 0.009
+            w = max(0.0, 1.0 - (x - X_STERN) / 1.2)
+            xx = x - TRANSOM_RAKE * w * (z - zc)
+            rr.append([(xx, s * (y + py), z + pz) for py, pz in superellipse(0.005, 0.017, 10, 4.0)])
+        parts.append((loft(rr), 2))
     v, f, uv, mi = merge(parts)
-    return new_obj("Deck_Fittings", v, f, uv, [mats["varnish"], mats["hardware"]], mi, parent=parent)
+    return new_obj("Deck_Fittings", v, f, uv, [mats["varnish"], mats["hardware"], mats["gold"], mats["glass"]], mi,
+                   parent=parent)
 
 
 # ---------------------------------------------------------------- rig
+def ell_bar(p0, p1, a0, b0, a1, b1, cdir=(1, 0, 0), n=14):
+    """Elliptical bar (spreader): chord a along cdir, thickness b across it."""
+    p0, p1 = Vector(p0), Vector(p1)
+    d = (p1 - p0).normalized()
+    c = Vector(cdir)
+    c = (c - d * c.dot(d)).normalized()
+    w = d.cross(c)
+    rings = []
+    for p, a, b in ((p0, a0, b0), (p1, a1, b1)):
+        rings.append([tuple(p + a * math.cos(2 * math.pi * k / n) * c + b * math.sin(2 * math.pi * k / n) * w)
+                      for k in range(n)])
+    return loft(rings)
+
+
+# Park Avenue boom half-section (y, z) from the bottom centre round to the floor of the flared trough
+PA_HALF = [(0.0, -0.27), (0.15, -0.26), (0.22, -0.21), (0.25, -0.10), (0.28, 0.06), (0.34, 0.22), (0.37, 0.28),
+           (0.33, 0.30), (0.27, 0.22), (0.14, 0.19), (0.0, 0.18)]
+BOOM_RISE = 0.9                                 # boom cocked up aft (baked into the mesh)
+
+
 def build_mast(mats, parent):
-    """Pivot_Mast: mast with spreaders and standing rigging, origin at the mast step on deck. Pivot_Boom is a child
-    with its origin on the gooseneck."""
+    """Pivot_Mast: carbon mast with four swept spreader sets and discontinuous standing rigging, origin at the mast
+    step on deck. Pivot_Boom is a child with its origin on the gooseneck."""
     step_z = deck_z(MAST_X, 0)
     H = MASTHEAD_Z - step_z
     rings = []
@@ -442,23 +624,25 @@ def build_mast(mats, parent):
             sec.append((xx, yy, z))
         rings.append(sec)
     parts = [(loft(rings), 0)]
-    # four spreader sets and shrouds
     chain_x = -0.6
     yb = half_b(MAST_X + chain_x) - 0.15
     zc = deck_z(MAST_X + chain_x, yb) - step_z
     spr = [(0.22, 2.9), (0.42, 2.55), (0.61, 2.1), (0.79, 1.55)]
     for s in (1, -1):
         prev = (chain_x, s * yb, zc)
+        roots, tips = [], []
         for frac, L in spr:
             z = H * frac
-            tip = (0.0, s * L, z + 0.25)
-            parts.append((tube((0, s * 0.2, z), tip, 0.07, 0.04, 8), 0))
-            parts.append((tube(prev, tip, 0.022, n=6), 1))
+            root, tip = (-0.05, s * 0.2, z), (-0.06 * L, s * L, z + 0.22)
+            parts.append((ell_bar(root, tip, 0.11, 0.035, 0.065, 0.022), 0))
+            parts.append((tube(prev, tip, 0.022, n=6), 1))  # verticals over each spreader tip
+            roots.append(root); tips.append(tip)
             prev = tip
         parts.append((tube(prev, (0.0, s * 0.18, H * 0.93), 0.02, n=6), 1))
-        # lowers straight to the chainplates
-        parts.append((tube((chain_x + 0.4, s * yb, zc), (0, s * 0.22, H * 0.22), 0.022, n=6), 1))
-    # forestay, backstay
+        # diagonals: chainplate to the first spreader root, then each tip to the next root
+        parts.append((tube((chain_x + 0.4, s * yb, zc), (0, s * 0.22, H * spr[0][0]), 0.022, n=6), 1))
+        for k in range(len(spr) - 1):
+            parts.append((tube(tips[k], (0, s * 0.2, H * spr[k + 1][0]), 0.018, n=6), 1))
     fz = deck_z(FORESTAY_X, 0) - step_z
     parts.append((tube((0.35, 0, H * 0.9), (FORESTAY_X - MAST_X, 0, fz + 0.1), 0.03, n=8), 1))
     sz = deck_z(X_STERN + 0.4, 0) - step_z
@@ -466,15 +650,15 @@ def build_mast(mats, parent):
     v, f, uv, mi = merge(parts)
     mast = new_obj("Pivot_Mast", v, f, uv, [mats["spar"], mats["rigging"]], mi, parent=parent)
     mast.location = (MAST_X, 0, step_z)
-    # boom: deep box section, tapering at both ends
+    # Park Avenue boom: wide flat-topped section with a flared trough, tapered at both ends, cocked up aft
+    prof = PA_HALF + [(-y, z) for y, z in reversed(PA_HALF[1:-1])]
     rings = []
-    n_b = 20
+    n_b = 28
     for k in range(n_b):
         t = k / (n_b - 1)
-        hgt = 0.62 * (1 - 0.35 * abs(2 * t - 0.75) ** 2)
-        wid = 0.40 * (1 - 0.25 * abs(2 * t - 0.75) ** 2)
+        sc = min(1.0, 0.72 + 0.28 * t / 0.08) * (1.0 if t < 0.82 else 1.0 - 0.3 * (t - 0.82) / 0.18)
         x = -0.35 - BOOM_LEN * t
-        rings.append([(x, py, pz) for py, pz in superellipse(wid / 2, hgt / 2, 24, 5.0)])
+        rings.append([(x, y * sc, z * sc + BOOM_RISE * t) for y, z in prof])
     v, f, uv, _ = loft(rings)
     boom = new_obj("Pivot_Boom", v, f, uv, [mats["spar"]], parent=mast)
     boom.location = (0, 0, BOOM_Z - step_z)
@@ -498,11 +682,10 @@ def build_rudder(mats, parent):
     n_st = 26
     for k in range(n_st):
         t = k / (n_st - 1)
-        z = HINGE_BOT[1] + 0.02 + (z_top - HINGE_BOT[1] - 0.02) * t
-        le = hinge_x(z) - 0.02
+        z = HINGE_BOT[1] + (z_top - HINGE_BOT[1]) * t      # flat bottom flush with the keel bottom
+        le = hinge_x(z) + 0.03                           # tucked into the keel's trailing edge
         c = 1.65 + 0.6 * ((z - HINGE_BOT[1]) / (HINGE_TOP[1] - HINGE_BOT[1])) ** 0.7
-        tip = 1.0 if t > 0.08 else 0.55 + 0.45 * (t / 0.08) ** 0.5
-        c *= tip
+        tip = 1.0
         sec = []
         n = 28
         for j in range(n):
@@ -526,15 +709,18 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scn = bpy.context.scene
     scn.unit_settings.system = 'METRIC'
-    mats = {
-        "livery": material("Hull_Livery", (0.02, 0.05, 0.13), 0.25),      # dark navy topsides
+    teak = teak_image(os.path.join(ROOT, "build", "textures", "j-class_teak_deck.png"))
+    mats = {                                                             # Rainbow (JH2) black and gold scheme
+        "livery": material("Hull_Livery", (0.006, 0.006, 0.007), 0.10, coat=1.0),   # gloss jet black topsides
         "boot": material("Boot_Top", (0.92, 0.91, 0.86), 0.3),
-        "bottom": material("Antifouling", (0.35, 0.06, 0.05), 0.7),
-        "deck": material("Deck_Teak", (0.55, 0.38, 0.22), 0.7),
-        "varnish": material("Varnish_Mahogany", (0.36, 0.14, 0.06), 0.25),
+        "bottom": material("Antifouling", (0.16, 0.022, 0.018), 0.8),             # deep dark red, matte
+        "deck": material("Deck_Teak", (0.55, 0.38, 0.22), 0.75, image=teak),       # matte laid teak
+        "varnish": material("Varnish_Mahogany", (0.26, 0.085, 0.03), 0.12, coat=1.0),
         "hardware": material("Hardware_Chrome", (0.75, 0.75, 0.76), 0.2, 1.0),
-        "spar": material("Spar_Silver", (0.72, 0.73, 0.74), 0.35, 0.6),
-        "rigging": material("Rigging_Rod", (0.2, 0.2, 0.22), 0.4, 0.8),
+        "gold": material("Gold_Cove", (1.0, 0.71, 0.29), 0.22, 1.0),
+        "glass": material("Glass_Tinted", (0.012, 0.016, 0.02), 0.04, coat=0.5),
+        "spar": material("Spar_Carbon", (0.022, 0.022, 0.025), 0.38, 0.0, coat=0.25),  # satin black carbon
+        "rigging": material("Rigging_Rod", (0.03, 0.03, 0.035), 0.45, 0.3),
     }
     root = bpy.data.objects.new("JClass", None)
     scn.collection.objects.link(root)
@@ -550,6 +736,10 @@ def main():
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
             bm.to_mesh(ob.data); bm.free()
+    bpy.context.view_layer.update()
+    hull = bpy.data.objects["Hull"]
+    carve_cockpits(hull, build_cockpit_cutters(mats))
+    deck_planar_uv(hull, "Deck_Teak")
     bpy.context.view_layer.update()
     # report principal dimensions
     hull = bpy.data.objects["Hull"]
