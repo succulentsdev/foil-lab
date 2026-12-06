@@ -1,5 +1,6 @@
 # Handoff
-- **env.js:1762** — broad sheen: `H.y` flat normal, exponent 6, `SPEC_SHEEN 0.40` (look.js:71)
-- **clouds.js / godrays.js / sky.js** — fBm lobe warp, 4 cloud layers, violet underside, sunset god-ray boost
-- **refractiveWater.js** — dual-lobe BRDF + PU palette wired; file is NOT imported in app.js (disabled)
-- **Next:** nothing pending — start fresh
+- **physics.js** — dynamic yaw (ctl.yaw 'dynamic' | 'classic'), rudder (ctl.helm 'twa' helmsman | 'rudder' tiller), Kirchhoff cross terms (no Munk moment), forward-weighted speed-scaled hull grip, reversed flow, backed jib, ventilation ramp. New HYDRO keys documented inline.
+- **constants.js** — RIG.ceAftX 0.25 (Hobie mast-rake helm balance, dynamic only; 0 for other classes)
+- **app.js** — tiller on A/D, Q/E helm trim, TWA slider = heading hold, `?yaw=classic`
+- **tests/_physics_gates.mjs** — 30/30 pass. H14 J/Z speed band 15–18.5 kt and Z leeway < 2.5° (rudder now carries helm load)
+- **Next:** tiller tacks take ~12 s at 12 kt TWS (slow); assist ladder (Full/Sport/Sim) + wind texture together; HUD + audio cues; capsize/righting

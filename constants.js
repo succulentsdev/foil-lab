@@ -53,6 +53,7 @@ export const RIG = {
   mainClew: [-1.55, 1.13, 0],          // at zero sheet angle
   mainRoach: 0.52,
   mainCE: [-0.15, 3.18, 0],            // centre of effort (for heel moment)
+  ceAftX: 0.25,                        // helm balance (dynamic yaw only): mast raked aft moves both CEs this far back
   // Roller-furling jib
   jibTack: [2.00, 0.74, 0],
   jibHead: [0.80, 5.83, 0],
@@ -133,7 +134,7 @@ export const BOAT_CLASSES = {
     mass: { total: 213, crew: 68, Ipitch: 550, Iroll: 285 },   // 145 kg boat + one 68 kg sailor
     hull: { count: 2, length: 5.04, halfLength: 2.52, centreZ: 1.005, beamOverall: 2.41, depth: 0.57, deckY: 0.57, tramY: 0.85,
       rockerBow: 0.18, rockerStern: 0.185, waterplaneStiffness: 19000, springPointsX: [1.6, 0.0, -1.6], crossbarX: [0.49, -1.52] },
-    rig: { type: 'soft', mainArea: 13.94, jibArea: 5.12, mainCE: [-0.36, 3.97, 0], jibCE: [1.24, 3.1, 0], mastX: 0.49, mastBaseY: 0.90, mastTopY: 8.96 },
+    rig: { type: 'soft', mainArea: 13.94, jibArea: 5.12, mainCE: [-0.36, 3.97, 0], jibCE: [1.24, 3.1, 0], mastX: 0.49, mastBaseY: 0.90, mastTopY: 8.96, ceAftX: 0 },
     crew: { lever: { tramp: 0.7, hike: 1.5, trapeze: 2.3 }, xRange: [-1.5, 0.3], cgBoatX: -0.15, cgBoatY: 0.75 },
     rudder: { x: -2.59, z: 1.005, tipY: -0.45, elevatorSpan: 0, elevatorChord: 0.095, elevatorRake: 0 },
     hydro: { hullWetAreaPt: 0.62, platformCdA: 1.3 },
@@ -148,7 +149,7 @@ export const BOAT_CLASSES = {
     hull: { count: 1, length: 4.23, halfLength: 2.115, centreZ: 0, beamOverall: 1.39, depth: 0.40, deckY: 0.40, tramY: 0.40,
       rockerBow: 0.16, rockerStern: 0.03, waterplaneStiffness: 24000, springPointsX: [1.3, 0.0, -1.4],
       springPointsZ: [-0.42, 0, 0.42], springWeightsZ: [0.16, 0.68, 0.16] },
-    rig: { type: 'soft', mainArea: 7.06, jibArea: 0, mainCE: [-0.25, 2.75, 0], jibCE: [0.8, 1.5, 0], mastX: 0.75, mastTopY: 6.45 },
+    rig: { type: 'soft', mainArea: 7.06, jibArea: 0, mainCE: [-0.25, 2.75, 0], jibCE: [0.8, 1.5, 0], mastX: 0.75, mastTopY: 6.45, ceAftX: 0 },
     crew: { lever: { tramp: 0.25, hike: 0.95, trapeze: 1.25 }, xRange: [-1.5, 0.1], cgBoatX: -0.1, cgBoatY: 0.25,   // trapeze = hard hike
       autoHike: { upwindDeg: 13, reachDeg: 4, rate: 0.12, min: 0.2 } },
     rudder: { x: -2.15, z: 0, tipY: -0.68, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
@@ -166,7 +167,7 @@ export const BOAT_CLASSES = {
     hull: { count: 1, length: 20.7, halfLength: 10.35, centreZ: 0, beamOverall: 5.0, depth: 1.8, deckY: 1.8, tramY: 1.9,
       rockerBow: 0.9, rockerStern: 0.12, waterplaneStiffness: 300000, springPointsX: [7.0, 0.0, -7.5],
       springPointsZ: [-1.75, 0, 1.75], springWeightsZ: [0.15, 0.70, 0.15] },
-    rig: { type: 'double-wing', trim: 'awa', mainArea: 145, jibArea: 85, mainCE: [-1.0, 13.0, 0], jibCE: [5.8, 9.5, 0], mastX: 1.8, mastTopY: 28.5,
+    rig: { type: 'double-wing', trim: 'awa', mainArea: 145, jibArea: 85, mainCE: [-1.0, 13.0, 0], jibCE: [5.8, 9.5, 0], mastX: 1.8, mastTopY: 28.5, ceAftX: 0,
       sailPolar: { clMax: 1.65, alphaPeak: 0.28, cd0: 0.028, kInduced: 0.048, luffAlpha: 0.03 } },
     crew: { lever: { tramp: 1.45, hike: 1.45, trapeze: 1.45 }, xRange: [-3.0, 1.0], cgBoatX: -0.6, cgBoatY: 1.2 },
     rudder: { x: -10.0, z: 0, tipY: -2.8, elevatorSpan: 2.1, elevatorChord: 0.28, elevatorRake: 0 },
@@ -184,7 +185,7 @@ export const BOAT_CLASSES = {
     mass: { total: 2400, crew: 550, Ipitch: 42000, Iroll: 28000 },   // 6 sailors on the windward hull
     hull: { count: 2, length: 15.0, halfLength: 7.5, centreZ: 3.9, beamOverall: 8.48, depth: 1.3, deckY: 1.3, tramY: 1.35,
       rockerBow: 0.5, rockerStern: 0.1, waterplaneStiffness: 165000, springPointsX: [5.2, 0.0, -5.4] },
-    rig: { type: 'wing', trim: 'awa', mainArea: 102, jibArea: 28, mainCE: [-0.5, 11.5, 0], jibCE: [4.5, 8.0, 0], mastX: 1.0, mastTopY: 23.6,
+    rig: { type: 'wing', trim: 'awa', mainArea: 102, jibArea: 28, mainCE: [-0.5, 11.5, 0], jibCE: [4.5, 8.0, 0], mastX: 1.0, mastTopY: 23.6, ceAftX: 0,
       sailPolar: { clMax: 1.75, alphaPeak: 0.28, cd0: 0.025, kInduced: 0.045, luffAlpha: 0.02 } },
     crew: { lever: { tramp: 3.6, hike: 3.9, trapeze: 4.1 }, xRange: [-2.5, 1.0], cgBoatX: -0.4, cgBoatY: 1.2 },
     rudder: { x: -7.2, z: 3.9, tipY: -2.2, elevatorSpan: 1.2, elevatorChord: 0.22, elevatorRake: 0 },

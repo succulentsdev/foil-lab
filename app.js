@@ -97,6 +97,7 @@ export function start(opts = {}) {
   const onLocalhost = !!(win.location && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(win.location.host));
   const FAST_DEV = (onLocalhost && !/[?&#]full=1\b/.test(_qs)) || /[?&#]fast=1\b/.test(_qs);
   // ?lab=1 water lab: no town / autopilot / assets, boat moored on the shelf drop-off, orbit camera, reload on save
+  const YAW_CLASSIC = /[?&#]yaw=classic\b/.test(_qs);   // the old kinematic heading (A/D move the TWA target)
   const LAB = /[?&#]lab=1\b/.test(_qs) ? (AREA.lab || { x: 0, z: 0 }) : null;
   // perf audit: A/B switches for measuring on a phone (?debug shows the result): ?planar=0 ?refr=0 ?bloom=0
   // ?shadows=0 (no shadow maps at all) ?pr=1.0 (fixed pixel ratio, no adaptive steps); ?godrays=0 is look.js's
@@ -456,7 +457,7 @@ export function start(opts = {}) {
     return m;
   }
 
-  const sim = createSim({ ...DEFAULTS, waves });
+  const sim = createSim({ ...DEFAULTS, waves, yaw: YAW_CLASSIC ? 'classic' : 'dynamic' });
 
   // ---- fantasy maps: loaded on first use (Scene ▸ Lake picker, [ / ] keys, ?map=<id>), switched without a reload ----
   function loadFantasy() {
@@ -586,8 +587,22 @@ export function start(opts = {}) {
     for (let i = 1; i < T.length; i++) if (a <= T[i][0]) { const p = T[i - 1], q = T[i], t = (a - p[0]) / (q[0] - p[0]); return [p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; }
     return [T[T.length - 1][1], T[T.length - 1][2]];
   }
-  const MAN = { keys: { a: false, d: false, w: false, s: false }, power: 0.8, autoTrim: true, autoCrew: true, crewAt: 0, autoRake: true, twa: null, uiAt: 0, hintAt: -Infinity, shown: '' };
+  const MAN = { keys: { a: false, d: false, w: false, s: false, q: false, e: false }, power: 0.8, autoTrim: true, autoCrew: true, crewAt: 0, autoRake: true, twa: null, uiAt: 0, hintAt: -Infinity, shown: '',
+    tiller: 0, trim: 0, hold: false };   // dynamic yaw: tiller angle (deg, + bow to port), helm trim it eases back to, TWA-slider heading hold
   const TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55;   // deg/s, fraction/s
+  // tiller (dynamic yaw): travel shrinks with speed (30° at rest, ~10° at 20 kt) and the hand moves slower at speed,
+  // so a tap at full speed carves instead of stalling the blades; let go and it eases back to the helm trim (Q / E)
+  const TILLER = !YAW_CLASSIC, TILLER_MAX = 30, TILLER_RATE = 50, TILLER_RETURN = 12, TRIM_RATE = 3;
+  const tillerLimit = (kt) => Math.max(8, TILLER_MAX / (1 + Math.max(kt, 0) / 10));
+  // who steers the sim: the player's tiller only in Manual with nothing else steering (demo, a G gybe, the shore
+  // keeper, a TWA-slider heading hold); otherwise the built-in helmsman holds ctl.twa with the rudder
+  function syncSimHelm() {
+    const want = TILLER && helm === 'manual' && !demoActive && !MAN.hold && !(course && (course.gybeStage || course.keeping)) ? 'rudder' : 'twa';
+    if (sim.ctl.helm === want) return want;
+    if (want === 'rudder') { MAN.tiller = sim.out.rudderDeg || 0; sim.setControls({ helm: 'rudder', rudder: MAN.tiller }); }
+    else sim.setControls({ helm: 'twa', twa: sim.ctl.twa });   // the helmsman picks up the heading she has now
+    return want;
+  }
   function manualHint() {
     const now = sim.st.t;
     if (now - MAN.hintAt < 4) return;
@@ -595,10 +610,12 @@ export function start(opts = {}) {
     ui.toast('The autopilot has the helm. Press Manual to steer (A/D steer, W/S power).');
   }
   function manualStatus() {
-    const t = `Power ${Math.round(MAN.power * 100)} %${MAN.autoTrim ? ' · auto-trim' : ''}${MAN.autoCrew ? ' · auto-weight' : ''} · A/D steer · W/S power`;
+    const steerTxt = sim.ctl.helm === 'rudder' ? `tiller ${Math.round(sim.out.rudderDeg || 0)}°${Math.abs(MAN.trim) > 0.4 ? ` (trim ${MAN.trim.toFixed(1)}°)` : ''} · A/D steer · Q/E trim` : MAN.hold ? 'holding TWA · A/D to steer' : 'A/D steer';
+    const t = `Power ${Math.round(MAN.power * 100)} %${MAN.autoTrim ? ' · auto-trim' : ''}${MAN.autoCrew ? ' · auto-weight' : ''} · ${steerTxt} · W/S power`;
     if (t !== MAN.shown) { MAN.shown = t; ui.setHelm('manual', t); }
   }
   function manualStep(dt) {
+    syncSimHelm();
     if (helm !== 'manual' || demoActive) return;
     // fix list step 2: in Manual the flight-rake schedule runs only behind the "Auto rake" toggle (default on)
     if (!!sim.ctl.autoRake !== MAN.autoRake) sim.setControls({ autoRake: MAN.autoRake });
@@ -607,12 +624,26 @@ export function start(opts = {}) {
     let changed = false;
     const side = sim.st.tackSide < 0 ? -1 : 1;   // +1 starboard tack: a turn to starboard heads up (TWA down)
     const steer = (k.a ? 1 : 0) - (k.d ? 1 : 0);   // +1 port, -1 starboard
-    if (MAN.twa == null || !steer) MAN.twa = sim.ctl.twa;   // follow the slider / shore keeper between key presses
-    if (steer) { MAN.twa = Math.min(Math.max(MAN.twa + steer * side * STEER_RATE * dt, TWA_MIN), TWA_MAX); changed = true; }
+    if (steer && MAN.hold) { MAN.hold = false; syncSimHelm(); }   // steering again ends a TWA-slider heading hold
+    const onTiller = sim.ctl.helm === 'rudder';
+    if (onTiller) {
+      const kt = sim.out.speedKt || 0, lim = tillerLimit(kt);
+      const tr = (k.q ? 1 : 0) - (k.e ? 1 : 0);
+      if (tr) MAN.trim = Math.min(Math.max(MAN.trim + tr * TRIM_RATE * dt, -lim / 2), lim / 2);
+      if (steer) MAN.tiller += steer * TILLER_RATE / (1 + kt / 15) * dt;
+      else MAN.tiller += Math.min(Math.max(MAN.trim - MAN.tiller, -TILLER_RETURN * dt), TILLER_RETURN * dt);
+      MAN.tiller = Math.min(Math.max(MAN.tiller, -lim), lim);
+      if (Math.abs(MAN.tiller - (sim.ctl.rudder || 0)) > 0.01) sim.setControls({ rudder: MAN.tiller });
+      MAN.twa = sim.ctl.twa;   // the TWA she is actually sailing drives the trim table
+      if (steer || tr || sim.st.t - MAN.uiAt > 0.25) changed = true;   // keep the TWA readout following her heading
+    } else {
+      if (MAN.twa == null || !steer) MAN.twa = sim.ctl.twa;   // follow the slider / shore keeper between key presses
+      if (steer) { MAN.twa = Math.min(Math.max(MAN.twa + steer * side * STEER_RATE * dt, TWA_MIN), TWA_MAX); changed = true; }
+    }
     const pw = (k.w ? 1 : 0) - (k.s ? 1 : 0);
     if (pw) { MAN.power = Math.min(Math.max(MAN.power + pw * POWER_RATE * dt, 0), 1); MAN.autoTrim = true; MAN.autoCrew = true; changed = true; }
     const c = {};
-    if (steer) c.twa = MAN.twa;
+    if (steer && !onTiller) c.twa = MAN.twa;
     if (MAN.autoTrim) {
       const [om, oj] = manualTrim(MAN.twa), p = MAN.power;
       const tm = 6 + (om - 6) * p, tj = 6 + (oj - 6) * p;
@@ -659,7 +690,7 @@ export function start(opts = {}) {
       if (demoActive) stopDemo(true);
       cancelCourseManoeuvre();
       if (name === 'mainSheet' || name === 'jibSheet') { if (MAN.autoTrim) ui.toast('Auto-trim off: you are trimming. Press W or S to hand the sheets back.'); MAN.autoTrim = false; }
-      if (name === 'twa') MAN.twa = value;
+      if (name === 'twa') { MAN.twa = value; if (TILLER && helm === 'manual') { MAN.hold = true; syncSimHelm(); } }   // the slider hands the heading to the helmsman
       if (name === 'crewMode' && MAN.autoCrew && helm === 'manual') { MAN.autoCrew = false; ui.toast('Auto weight off: you placed the crew. Press W or S to hand the weight back.'); }
       sim.setControls({ [name]: value });
     },
