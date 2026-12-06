@@ -463,6 +463,78 @@
       "tris": 41136,
       "updated": "2026-12-06T21:17:20Z",
       "buildScript": "scripts/boat-pipeline/build_nacra-17.py"
+    },
+    "ac72": {
+      "slug": "ac72",
+      "name": "AC72",
+      "classId": null,
+      "modelPath": "models/boats/ac72/model.glb",
+      "blendPath": "models/boats/ac72/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "AC72",
+        "classId": null,
+        "type": "foiling_catamaran",
+        "loa": 22.0,
+        "beam": 14.0,
+        "hullDepth": 2.06,
+        "hullBeam": 1.4,
+        "hullCenterOffset": 6.3,
+        "mastHeight": 40.1,
+        "draft": 4.26,
+        "waterlineOffsetY": 0.42,
+        "hasFoils": true,
+        "foilType": "L-foil",
+        "rudderCount": 2,
+        "sailType": "rigid_wingsail",
+        "hasJib": true,
+        "slug": "ac72"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.7,
+          2.2,
+          0.0
+        ],
+        "Mast_Flap_Lower": [
+          -3.8667,
+          2.3407,
+          0.0
+        ],
+        "Mast_Flap_Mid": [
+          -3.4434,
+          16.0879,
+          0.0
+        ],
+        "Mast_Flap_Upper": [
+          -3.0491,
+          28.8934,
+          0.0
+        ],
+        "Pivot_Rudder_Port": [
+          -9.4,
+          0.0,
+          -6.3
+        ],
+        "Pivot_Rudder_Stbd": [
+          -9.4,
+          0.0,
+          6.3
+        ],
+        "Pivot_Foil_Port": [
+          -0.75,
+          1.5467,
+          -6.02
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.75,
+          1.5467,
+          6.02
+        ]
+      },
+      "bytes": 1673664,
+      "tris": 74116,
+      "updated": "2026-12-06T23:55:12Z"
     }
   }
 }
