@@ -334,6 +334,14 @@
           0.0
         ]
       },
+      "materials": {
+        "Hull_Livery": {
+          "color": "#08080a",
+          "roughness": 0.1,
+          "clearcoat": 1.0,
+          "clearcoatRoughness": 0.03
+        }
+      },
       "bytes": 1616304,
       "tris": 58624,
       "updated": "2026-12-06T21:20:02Z",
