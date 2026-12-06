@@ -1,13 +1,15 @@
-"""Procedural Nacra 17 (bpy). 1 unit = 1 m, +X bow, -X stern, +Y port, Z = 0 static waterline.
+"""Procedural Nacra 17 MkII (bpy). 1 unit = 1 m, +X bow, -X stern, +Y port, Z = 0 static waterline.
 
 Run:  blender -b --python scripts/boat-pipeline/build_nacra-17.py
   or  bash scripts/boat-pipeline/bpy_blender.sh --python scripts/boat-pipeline/build_nacra-17.py
 Writes build/nacra-17.blend, build/nacra-17_hull.blend (rig removed, for hull render sheets)
 and assets/nacra-17.glb (+Y up), copied to assets/models/boats/nacra-17/ for the sim.
 
-Sources (refs/nacra-17/SOURCES.md): LOH 5.25, beam 2.59, hull centres 2.18-2.19, lower board bearings 2.264 apart,
-board tips 0.86 apart (curved inboard), draft boards down 1.05, bridle 1.475, T-foil rudders (nacra17.org, World
-Sailing, boat-specs.com). Profile, plan and sections from the Commons "Nacra 17.svg" line drawing (Barbetorte).
+Sources (refs/nacra-17/SOURCES.md): LOH 5.25, beam 2.59, lower board bearings 2.264 apart, bridle 1.475,
+T-foil rudders (nacra17.org, World Sailing). Beams, sprit and board station from the Commons "Nacra 17.svg"
+line drawing (Barbetorte). MkII geometry per Grant (Dec 6): Z-boards ~1.71 m long x 0.20 chord, slim
+wave-piercing hulls with reverse-raked bows and crowned decks, beams flush in molded landings, sprit ~2.5 deg up,
+~9.1 m mast at 4 deg rake, near-level boom to the rear beam.
 """
 import math, os
 import bpy
@@ -17,39 +19,35 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SLUG = "nacra-17"
 
 # ---------------------------------------------------------------- principal dimensions
-LOA = 5.25
+LOA = 5.25                              # keel tip (bow) to transom
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 BEAM_OA = 2.59
-HALF_W_OUT = 0.205
-HULL_Y = BEAM_OA / 2 - HALF_W_OUT       # 1.09: hull centres 2.18 apart (class bow-to-bow 2.178)
-N_STATIONS = 56
-N_RING = 56
+HALF_W_OUT = 0.180                      # slim racing hull, 0.36 m wide at the gunwale
+HULL_Y = BEAM_OA / 2 - HALF_W_OUT       # 1.115
+X_STEM_TOP = 2.45                       # reverse-raked stem: keel tip at X_BOW, stem head 0.175 m aft of it
+N_RING = 52
 
-# Keel z(x): shallow rocker, max draft ~0.12 just forward of midships, transom just clear of the water,
-# forefoot rounding up into a plumb stem.
+# Keel z(x): shallow rocker, forefoot running out to the keel tip (furthest forward point) just above the water.
 KEEL = [(-2.625, 0.030), (-2.45, 0.002), (-2.2, -0.034), (-1.8, -0.067), (-1.0, -0.103), (-0.2, -0.118),
-        (0.4, -0.116), (1.1, -0.100), (1.8, -0.068), (2.25, -0.036), (2.45, -0.008), (2.56, 0.024), (2.625, 0.075)]
-# Deck-edge knuckle z(x) and the gable ridge rise above it at the hull centreline.
-SHEER = [(-2.625, 0.300), (-2.2, 0.325), (-1.6, 0.343), (-0.5, 0.356), (0.5, 0.362), (1.5, 0.362),
-         (2.2, 0.362), (2.56, 0.360), (2.625, 0.345)]   # stem head rounds over
-RIDGE = [(-2.625, 0.024), (-1.8, 0.034), (0.0, 0.040), (1.5, 0.036), (2.625, 0.026)]   # shallow gable (bow view)
-# Half-breadths at the knuckle (outboard, inboard): sharp plumb bow in plan, near-straight inboard side.
-W_OUT = [(-2.625, 0.168), (-2.2, 0.190), (-1.4, 0.205), (-0.6, 0.205), (0.2, 0.193), (1.0, 0.160),
-         (1.7, 0.116), (2.2, 0.073), (2.5, 0.036), (2.625, 0.009)]
-W_IN = [(-2.625, 0.150), (-2.2, 0.180), (-1.4, 0.195), (-0.6, 0.195), (0.2, 0.184), (1.0, 0.152),
-        (1.7, 0.110), (2.2, 0.069), (2.5, 0.035), (2.625, 0.009)]
+        (0.4, -0.116), (1.1, -0.100), (1.8, -0.070), (2.2, -0.045), (2.45, -0.012), (2.56, 0.020), (2.625, 0.045)]
+# Gunwale z(x): foredeck slopes gently down to the stem head, then the stem rakes aft-up from the keel tip.
+SHEER = [(-2.625, 0.300), (-2.2, 0.325), (-1.6, 0.343), (-0.5, 0.358), (0.5, 0.366), (1.5, 0.366),
+         (2.1, 0.358), (X_STEM_TOP, 0.345), (2.50, 0.262), (2.56, 0.160), (2.60, 0.095), (2.625, 0.055)]
+CROWN = [(-2.625, 0.030), (-1.5, 0.040), (0.5, 0.045), (2.0, 0.038), (2.625, 0.020)]   # rounded deck crown
+# Half-breadths at the gunwale (outboard, inboard): fine entry, knife stem.
+W_OUT = [(-2.625, 0.150), (-2.2, 0.170), (-1.4, 0.180), (-0.6, 0.180), (0.2, 0.170), (1.0, 0.142),
+         (1.7, 0.102), (2.2, 0.062), (X_STEM_TOP, 0.030), (2.56, 0.015), (2.625, 0.006)]
+W_IN = [(-2.625, 0.138), (-2.2, 0.162), (-1.4, 0.174), (-0.6, 0.174), (0.2, 0.164), (1.0, 0.136),
+        (1.7, 0.098), (2.2, 0.060), (X_STEM_TOP, 0.030), (2.56, 0.015), (2.625, 0.006)]
 
 FRONT_BEAM_X = 0.03                     # 2.6 m aft of the bow tip (line drawing)
-REAR_BEAM_X = -2.00                     # 4.63 m aft of the bow tip
-BOARD_X = -0.62                         # daggerboard trunk, between the beams (line drawing side view)
+REAR_BEAM_X = -2.00
+BOARD_X = -0.62                         # daggerboard case, between the beams (line drawing side view)
 BOARD_Y = 2.264 / 2                     # lower bearings 2.264 apart
-BOARD_SHAFT_Z = -0.22                   # straight shaft to here, then the inboard curve
-BOARD_R, BOARD_SWEEP = 0.85, math.radians(80)   # tips 0.43 off the centreline, ~1.05 below the waterline
-SPRIT_TIP = (X_BOW + 0.76, 0.0, 0.88)
-MAST_LEN = 9.0
-MAST_RAKE = math.radians(7.0)
-FRAME_Z = STEP_Z = None                 # set from the deck in main()
-
+SPRIT_PITCH = math.radians(2.5)
+MAST_LEN = 9.1
+MAST_RAKE = math.radians(4.0)
+FRAME_Z = REAR_Z = STEP_Z = SPRIT_TIP = None   # set from the deck in main()
 
 def interp(table, x):
     xs, ys = zip(*table)
@@ -170,30 +168,31 @@ def foil_section(chord, thick, n=28):
 
 
 # ---------------------------------------------------------------- hull
-def ridge_shape(tt, e=0.18):
-    """Gable deck: 1 at the centreline, 0 at the knuckles, apex softened by e."""
-    return (math.sqrt(1 + e * e) - math.sqrt(tt * tt + e * e)) / (math.sqrt(1 + e * e) - e)
+def crown_at(x):
+    wo, wi = interp(W_OUT, x), interp(W_IN, x)
+    return interp(CROWN, x) * min(1.0, (wo + wi) / 0.34)
 
 
 def hull_section(x, side):
-    """Ring from the outboard knuckle down the near-vertical topside, round the U/V bottom, up the inboard
-    side, over the inboard knuckle and the gable deck back to the start."""
+    """Ring from the deck centre over the outboard gunwale, down the topside, round the bottom, up the inboard
+    side and back over the crowned deck."""
     zk, zs = interp(KEEL, x), interp(SHEER, x)
     wo, wi = interp(W_OUT, x), interp(W_IN, x)
-    rise = interp(RIDGE, x) * min(1.0, (wo + wi) / 0.38)   # flatter gable on the narrow bow sections
+    depth = max(zs - zk, 0.004)
+    crown = crown_at(x) * min(1.0, depth / 0.25)
     yc = HULL_Y * side
     pts, deck = [], []
-    n_side, n_fil = 16, 3
-    r = min(0.014, min(wo, wi) * 0.4)                   # crisp knuckle radius
+    n_side, n_fil = 15, 4
+    r = min(0.030, depth * 0.2, min(wo, wi) * 0.4)       # rounded gunwale
     tf = (x - X_STERN) / LOA
-    # full U aft, fine V entry at the plumb bow
-    a_out = 6.5 + (1.7 - 6.5) * tf ** 1.6
-    a_in = 5.5 + (1.6 - 5.5) * tf ** 1.6
+    # slim, slightly tucked topsides into a rounded U aft, sharp V entry forward
+    a_out = 4.2 + (1.5 - 4.2) * tf ** 1.4
+    a_in = 3.8 + (1.4 - 3.8) * tf ** 1.4
     zt = zs - r
     hd = max(zt - zk, 0.002)
 
     def half(u, w, a):
-        return w * (1.0 - u ** a) ** 0.55 * (1.0 - 0.025 * u)
+        return w * (1.0 - u ** a) ** 0.6 * (1.0 - 0.07 * u)
 
     for k in range(n_side):
         u = 0.5 - 0.5 * math.cos(math.pi * k / n_side)
@@ -209,7 +208,8 @@ def hull_section(x, side):
     for k in range(1, nd + 1):
         t = k / (nd + 1)
         y = -(wi - r) + (wi + wo - 2 * r) * t
-        pts.append((x, yc + side * y, zs + rise * ridge_shape(2 * t - 1))); deck.append(True)
+        tt = 2 * t - 1
+        pts.append((x, yc + side * y, zs + crown * (1 - tt * tt) ** 0.8)); deck.append(True)
     for k in range(n_fil, 0, -1):
         th = 0.5 * math.pi * k / n_fil
         pts.append((x, yc + side * (wo - r + r * math.cos(th)), zt + r * math.sin(th))); deck.append(k == n_fil)
@@ -220,18 +220,19 @@ def hull_section(x, side):
 
 
 def station_xs():
-    t = np.linspace(0, 1, N_STATIONS)
-    s = 0.5 - 0.5 * np.cos(np.pi * t)                    # dense at the stem and the transom
-    s = 0.55 * s + 0.45 * t
-    return X_STERN + LOA * s
+    t = np.linspace(0, 1, 50)
+    s = 0.55 * (0.5 - 0.5 * np.cos(np.pi * t)) + 0.45 * t
+    main = X_STERN + (2.40 - X_STERN) * s
+    stem = np.linspace(2.40, X_BOW, 14)[1:]              # dense through the raked stem
+    return np.concatenate([main, stem])
 
 
 def deck_z(x, y_off=0.0):
-    """Deck height at station x, y_off from the hull centreline (0 = ridge)."""
+    """Deck height at station x, y_off from the hull centreline."""
     wo, wi = interp(W_OUT, x), interp(W_IN, x)
     w = wo if y_off >= 0 else wi
     tt = max(-1.0, min(1.0, y_off / max(w, 1e-3)))
-    return interp(SHEER, x) + interp(RIDGE, x) * min(1.0, (wo + wi) / 0.38) * ridge_shape(tt)
+    return interp(SHEER, x) + crown_at(x) * (1 - tt * tt) ** 0.8
 
 
 def mound(cx, cy, z0, z1, rx, ry, n=20):
@@ -258,10 +259,10 @@ def build_hull(mats, parent):
         all_f += [tuple(i + off for i in face) for face in f]
         for j in fv:
             all_mi.append(0 if j < 0 else (1 if deckflags[j] or deckflags[(j + 1) % N_RING] else 0))
-        # beam bearers under the crossbeams, and the daggerboard trunk heads
+        # molded beam landings (a low lip round each beam) and the daggerboard case heads
         extra = []
-        for bx in (FRONT_BEAM_X, REAR_BEAM_X):
-            extra.append(mound(bx, HULL_Y * side, deck_z(bx) - 0.03, FRAME_Z - 0.04, 0.085, 0.07))
+        for bx, bz in ((FRONT_BEAM_X, FRAME_Z), (REAR_BEAM_X, REAR_Z)):
+            extra.append(mound(bx, HULL_Y * side, deck_z(bx) - 0.02, bz - 0.015, 0.075, 0.12))
         extra.append(mound(BOARD_X, BOARD_Y * side, deck_z(BOARD_X, BOARD_Y - HULL_Y) - 0.02,
                            deck_z(BOARD_X) + 0.012, 0.15, 0.045))
         for pv, pf, puv in extra:
@@ -272,26 +273,36 @@ def build_hull(mats, parent):
 
 
 # ---------------------------------------------------------------- platform
+def oval(w, h, n=28):
+    return [(w / 2 * math.cos(2 * math.pi * k / n), h / 2 * math.sin(2 * math.pi * k / n)) for k in range(n)]
+
+
+def end_round(t, e=0.03):
+    """Taper for rounded tube ends: 1 in the middle, closing to ~0.35 over the last e of the length."""
+    d = min(t, 1 - t) / e
+    return 1.0 if d >= 1 else 0.35 + 0.65 * math.sqrt(max(0.0, 1 - (1 - d) ** 2))
+
+
 def build_frame(mats, parent):
     parts = []
-    yo = HULL_Y + 0.165                                  # beam ends just inside the outer topsides
-    # front beam: aero section on the bearers, mast ball at the centre
-    parts.append(beam_along((FRONT_BEAM_X, -yo, FRAME_Z), (FRONT_BEAM_X, yo, FRAME_Z), rounded_rect(0.12, 0.08), 4))
-    parts.append(beam_along((REAR_BEAM_X, -yo, FRAME_Z), (REAR_BEAM_X, yo, FRAME_Z), rounded_rect(0.075, 0.065), 4))
+    # oval crossbeams sitting low in the landings, ending at the outer hull edges
+    for bx, bz, w, h in ((FRONT_BEAM_X, FRAME_Z, 0.12, 0.075), (REAR_BEAM_X, REAR_Z, 0.085, 0.060)):
+        ye = HULL_Y + interp(W_OUT, bx) - 0.015
+        parts.append(beam_along((bx, -ye, bz), (bx, ye, bz), oval(w, h), 60, taper=end_round))
     # mast step shoe
-    parts.append(beam_along((FRONT_BEAM_X, 0, FRAME_Z + 0.03), (FRONT_BEAM_X, 0, STEP_Z), rounded_rect(0.08, 0.08), 2))
+    parts.append(beam_along((FRONT_BEAM_X, 0, FRAME_Z + 0.02), (FRONT_BEAM_X, 0, STEP_Z), rounded_rect(0.08, 0.08), 2))
     # dolphin striker: post under the front beam and rods to the beam ends
     post_bot = (FRONT_BEAM_X, 0, FRAME_Z - 0.26)
     parts.append(beam_along((FRONT_BEAM_X, 0, FRAME_Z - 0.03), post_bot, rounded_rect(0.03, 0.03)))
     for s in (1, -1):
         parts.append(beam_along(post_bot, (FRONT_BEAM_X, s * (HULL_Y - 0.15), FRAME_Z - 0.02), rounded_rect(0.009, 0.009)))
-    # bowsprit: from the front beam centre, rising to the tack ~0.76 m past the bows
-    parts.append(beam_along((FRONT_BEAM_X + 0.05, 0, FRAME_Z + 0.01), SPRIT_TIP, rounded_rect(0.07, 0.07, e=1.0), 6,
+    # bowsprit: nearly level from the front beam centre to the tack ~0.76 m past the keel tips
+    parts.append(beam_along((FRONT_BEAM_X + 0.05, 0, FRAME_Z), SPRIT_TIP, oval(0.07, 0.07), 6,
                             taper=lambda t: 1.0 - 0.35 * t))
-    # sprit bridles to the stem heads
+    # bridles from the sprit tip to the stem heads
     for s in (1, -1):
-        parts.append(beam_along(SPRIT_TIP, (X_BOW - 0.04, s * HULL_Y, deck_z(X_BOW - 0.04) + 0.01),
-                                rounded_rect(0.008, 0.008, e=1.0), 2))
+        parts.append(beam_along(SPRIT_TIP, (X_STEM_TOP - 0.02, s * HULL_Y, deck_z(X_STEM_TOP - 0.02) + 0.01),
+                                oval(0.008, 0.008), 2))
     v, f, uv = merge(parts)
     return new_obj("Frame", v, f, uv, [mats["hardware"]], parent=parent)
 
@@ -352,21 +363,21 @@ def build_mast(mats, parent):
     piv.location = (FRONT_BEAM_X, 0, STEP_Z)              # origin on the mast-step ball
     piv.rotation_euler = (0, -MAST_RAKE, 0)
     sec = rounded_rect(0.06, 0.09)
-    rings, L = [], 2.15
+    rings, L = [], 2.0                                   # aft end over the rear beam
     for k in range(20):
         t = k / 19
         sc = 1.0 - 0.3 * t ** 2
         rings.append([(-0.07 - L * t, a * sc, b * sc) for a, b in sec])
     v, f, uv, _ = loft(rings)
     boom = new_obj("Pivot_Boom", v, f, uv, [mats["hardware"]], parent=piv)
-    boom.location = (0, 0, 0.25)                           # gooseneck
-    boom.rotation_euler = (0, MAST_RAKE + math.radians(9.0), 0)   # boom rises ~9 deg aft (line drawing)
+    boom.location = (0, 0, 0.22)                           # low gooseneck
+    boom.rotation_euler = (0, MAST_RAKE + math.radians(1.0), 0)   # near level, low over the trampoline
     return piv
 
 
 def build_rig_wires(mats, parent):
     """Static shrouds to the outboard chainplates and the forestay to the sprit (named for the rig exclusion)."""
-    hound = np.array([FRONT_BEAM_X, 0, STEP_Z]) + 7.4 * np.array([-math.sin(MAST_RAKE), 0, math.cos(MAST_RAKE)])
+    hound = np.array([FRONT_BEAM_X, 0, STEP_Z]) + 7.5 * np.array([-math.sin(MAST_RAKE), 0, math.cos(MAST_RAKE)])
     parts = []
     for s in (1, -1):
         cx = -0.86
@@ -381,40 +392,60 @@ def build_rig_wires(mats, parent):
 
 
 # ---------------------------------------------------------------- appendages
+def fillet_path(pts, radii, step=0.03):
+    """2D polyline with rounded corners (quadratic blends of radius ~r). Returns dense points and unit tangents."""
+    P = [np.array(p, float) for p in pts]
+    out = [P[0]]
+    for i in range(1, len(P) - 1):
+        a, b, c = P[i - 1], P[i], P[i + 1]
+        u1 = (b - a) / np.linalg.norm(b - a); u2 = (c - b) / np.linalg.norm(c - b)
+        th = math.acos(max(-1.0, min(1.0, float(np.dot(u1, u2)))))
+        d = min(radii[i - 1] * math.tan(th / 2), 0.45 * np.linalg.norm(b - a), 0.45 * np.linalg.norm(c - b))
+        s, e = b - u1 * d, b + u2 * d
+        n = max(2, int(np.linalg.norm(s - out[-1]) / step))
+        out += [out[-1] + (s - out[-1]) * k / n for k in range(1, n + 1)]
+        for k in range(1, 9):
+            t = k / 8
+            out.append((1 - t) ** 2 * s + 2 * (1 - t) * t * b + t * t * e)
+    n = max(2, int(np.linalg.norm(P[-1] - out[-1]) / step))
+    out += [out[-1] + (P[-1] - out[-1]) * k / n for k in range(1, n + 1)]
+    tang = []
+    for i in range(len(out)):
+        d = out[min(i + 1, len(out) - 1)] - out[max(i - 1, 0)]
+        tang.append(d / np.linalg.norm(d))
+    return out, tang
+
+
 def build_daggerboard(name, side, mats, parent):
-    """Curved C-board: vertical shaft through the trunk, then an arc curving inboard to a near-flat tip.
-    Origin on the trunk head at the deck, local Z = the trunk axis (board lift)."""
+    """Olympic Z-board (~1.71 m along the board, 0.20 chord): shaft down and slightly outboard through the case,
+    a sharp knee inboard into a near-level lifting wing, and a second knee turning the inner tip down.
+    Origin on the deck case head, local Z = the case axis (board lift)."""
     z_deck = deck_z(BOARD_X) + 0.012
-    path, tang = [], []
-    z_top, z_bend = 0.05, BOARD_SHAFT_Z - z_deck            # local z (origin at the trunk head)
-    for z in np.linspace(z_top, z_bend, 12)[:-1]:
-        path.append((0.0, z)); tang.append((0.0, -1.0))
-    for th in np.linspace(0, BOARD_SWEEP, 26):
-        path.append((-side * BOARD_R * (1 - math.cos(th)), z_bend - BOARD_R * math.sin(th)))
-        tang.append((-side * math.sin(th), -math.cos(th)))
-    # (y, z) path in the hull's transverse plane; total length for chord taper
+    z_knee = -0.65 - z_deck                                 # knee 0.65 m below the waterline
+    knee = (side * 0.075, z_knee)                           # ~4 deg outboard lean in the shaft
+    wing_end = (knee[0] - side * 0.50, z_knee + 0.02)       # 0.5 m wing inboard, slight dihedral
+    tip = (wing_end[0] - side * 0.03, wing_end[1] - 0.10)    # tip turned down
+    path, tang = fillet_path([(0.0, 0.05), knee, wing_end, tip], [0.07, 0.045])
     seg = [0.0]
     for a, b in zip(path[:-1], path[1:]):
-        seg.append(seg[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
-    Ltot = seg[-1]
-    rings = []
-    n_tip = 5
-    for k, ((py, pz), (ty, tz), s) in enumerate(zip(path, tang, seg)):
-        t = s / Ltot
-        chord = 0.21 - 0.08 * max(0.0, (t - 0.35) / 0.65) ** 1.2
-        if k >= len(path) - n_tip:                            # rounded tip from both edges
+        seg.append(seg[-1] + float(np.linalg.norm(b - a)))
+    Ltot, s_knee = seg[-1], 0.05 - z_knee
+    rings, n_tip = [], 5
+    for k, (p, tv, s) in enumerate(zip(path, tang, seg)):
+        chord = 0.20 if s < s_knee else 0.20 - 0.05 * ((s - s_knee) / (Ltot - s_knee)) ** 1.3
+        if k >= len(path) - n_tip:
             q = (k - (len(path) - n_tip) + 1) / n_tip
             chord *= math.sqrt(max(1 - q ** 2, 0.04))
-        ny, nz = tz, -ty                                       # section thickness direction in the y-z plane
-        rings.append([(a - chord * 0.5, py + b * ny, pz + b * nz) for a, b in foil_section(chord, 0.13)])
+        ny, nz = tv[1], -tv[0]
+        rings.append([(a - chord * 0.5, p[0] + b * ny, p[1] + b * nz) for a, b in foil_section(chord, 0.12)])
     bv, bf, buv, _ = loft(rings)
-    # handle block on the board head
-    hv, hf, huv, _ = beam_along((0, 0, z_top - 0.01), (0, 0, z_top + 0.05), rounded_rect(0.17, 0.035), 2)
+    hv, hf, huv, _ = beam_along((0, 0, 0.04), (0, 0, 0.08), rounded_rect(0.17, 0.035), 2)
     v, f, uv = merge([(bv, bf, buv), (hv, hf, huv)])
     mi = [0] * len(bf) + [1] * len(hf)
     ob = new_obj(name, v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=parent)
     ob.location = (BOARD_X, BOARD_Y * side, z_deck)
     ob["appendage"] = True
+    print(name, "board length along the foil %.2f m" % (Ltot + 0.03))
     return ob
 
 
@@ -423,36 +454,28 @@ def build_rudder(name, side, mats, parent):
     y = HULL_Y * side
     axis_x = X_STERN - 0.06
     z0 = interp(SHEER, X_STERN) - 0.10
-    parts = [beam_along((0, 0, -0.14), (0, 0, 0.17), rounded_rect(0.075, 0.06)),
+    parts = [beam_along((0, 0, -0.14), (0, 0, 0.17), rounded_rect(0.08, 0.06)),
              beam_along((0.03, 0, 0.15), (0.50, -side * 0.10, 0.16), rounded_rect(0.032, 0.03))]
     v, f, uv = merge(parts)
     mi = [0] * len(f)
-    # vertical blade: NACA 0012, 0.22 root to 0.15 tip, to ~0.85 below the waterline
+    # vertical blade: NACA 0012, 0.25 root to 0.19 tip, to ~0.85 below the waterline
     span = z0 + 0.85
     rings = []
     for k in range(26):
         t = k / 25
-        c = 0.22 - 0.07 * t ** 1.3
-        z = 0.0 - span * t
-        xr = -0.05 + 0.03 * t                               # leading edge just aft of the pintle axis
-        rings.append([(xr - c + a, b, z) for a, b in foil_section(c, 0.12)])
+        c = 0.25 - 0.06 * t ** 1.3
+        xr = -0.04 + 0.02 * t
+        rings.append([(xr - c + a, b, -span * t) for a, b in foil_section(c, 0.12)])
     bv, bf, buv, _ = loft(rings)
-    # elevator: T-foil at the tip, slightly forward of the blade, NACA 0010, elliptical tips
-    ez = -span + 0.02
+    # T elevator: level, NACA 0010, 0.62 span, elliptical tips, centred under the blade
+    ez = -span + 0.015
     erings = []
     for k in range(31):
         t = -1 + 2 * k / 30
-        c = 0.12 * math.sqrt(max(1 - t ** 4, 0.05))
-        erings.append([(-0.02 - c * 0.9 + a, 0.31 * t, ez + b) for a, b in foil_section(c, 0.10)])
+        c = 0.13 * math.sqrt(max(1 - t ** 4, 0.05))
+        erings.append([(-0.03 - c * 0.85 + a, 0.31 * t, ez + b) for a, b in foil_section(c, 0.10)])
     ev, ef, euv, _ = loft(erings)
-    # junction fairing: short streamlined bulb where the elevator meets the blade
-    pr = []
-    for k in range(12):
-        t = k / 11
-        rr = 0.024 * math.sin(math.pi * min(max(t, 0.02), 0.98)) ** 0.6
-        pr.append([(0.0 - 0.20 * t, rr * math.cos(a), ez + rr * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)])
-    pv, pf, puv, _ = loft(pr)
-    v2, f2, uv2 = merge([(bv, bf, buv), (ev, ef, euv), (pv, pf, puv)])
+    v2, f2, uv2 = merge([(bv, bf, buv), (ev, ef, euv)])
     off = len(v); v += v2; uv += uv2; f += [tuple(i + off for i in face) for face in f2]; mi += [1] * len(f2)
     ob = new_obj(name, v, f, uv, [mats["hardware"], mats["foil"]], mi, parent=parent)
     ob.location = (axis_x, y, z0)
@@ -479,10 +502,12 @@ def main():
         "tramp": material("Trampoline_Mesh", (0.08, 0.08, 0.09), 0.9),
         "foil": material("Foil_Carbon", (0.07, 0.07, 0.08), 0.3, 0.3),
     }
-    global FRAME_Z, STEP_Z
-    deck_top = max(deck_z(bx) for bx in (FRONT_BEAM_X, REAR_BEAM_X))
-    FRAME_Z = deck_top + 0.03 + 0.04                     # beams sit on short bearers above the ridge
-    STEP_Z = FRAME_Z + 0.07
+    global FRAME_Z, REAR_Z, STEP_Z, SPRIT_TIP
+    FRAME_Z = deck_z(FRONT_BEAM_X) + 0.010               # beams sit low, their undersides sunk into the landings
+    REAR_Z = deck_z(REAR_BEAM_X) + 0.006
+    STEP_Z = FRAME_Z + 0.065
+    sx = X_BOW + 0.76
+    SPRIT_TIP = (sx, 0.0, FRAME_Z + (sx - FRONT_BEAM_X) * math.tan(SPRIT_PITCH))
     root = bpy.data.objects.new("Nacra17", None)
     scn.collection.objects.link(root)
     build_hull(mats, root)
