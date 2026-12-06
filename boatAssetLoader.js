@@ -105,6 +105,15 @@ export async function loadBoat(slug, o = {}) {
   root.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
   const lv = entry.livery || (entry.spec && entry.spec.livery);   // manifest copies it from the spec
   if (lv && lv.map) await applyLivery(root, lv, o.renderer);
+  // materials: { <glb material name>: { color, roughness, metalness, clearcoat, clearcoatRoughness } } tuned in-game
+  const mo = entry.materials;
+  if (mo) root.traverse((m) => {
+    const t = m.isMesh && m.material && mo[m.material.name];
+    if (!t) return;
+    if (t.color) m.material.color.set(t.color);
+    for (const k of ['roughness', 'metalness', 'clearcoat', 'clearcoatRoughness']) if (k in t && k in m.material) m.material[k] = t[k];
+    m.material.needsUpdate = true;
+  });
   const spec = entry.spec || {};
   const parts = o.placeholders === false ? null : placeholders(spec, pivots);
   // boom: sail angle (rad, + to starboard); rudder: helm (rad); cant: foil cant (rad, + = tip outboard / up)
