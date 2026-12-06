@@ -291,6 +291,53 @@
         "frame_hobie16",
         "tramp_hobie16"
       ]
+    },
+    "j-class": {
+      "slug": "j-class",
+      "name": "J-Class",
+      "classId": null,
+      "modelPath": "models/boats/j-class/model.glb",
+      "blendPath": "models/boats/j-class/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "J-Class",
+        "classId": null,
+        "type": "monohull",
+        "loa": 41.06,
+        "lwl": 27.4,
+        "beam": 6.49,
+        "hullDepth": 3.0,
+        "mastHeight": 49.5,
+        "draft": 4.61,
+        "waterlineOffsetY": 4.61,
+        "hasFoils": false,
+        "foilType": "keel",
+        "rudderCount": 1,
+        "sailType": "soft_main",
+        "hasJib": true,
+        "slug": "j-class"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          2.4,
+          1.95,
+          0.0
+        ],
+        "Pivot_Boom": [
+          2.4,
+          4.0,
+          0.0
+        ],
+        "Pivot_Rudder": [
+          -9.8,
+          -0.55,
+          0.0
+        ]
+      },
+      "bytes": 906356,
+      "tris": 38954,
+      "updated": "2026-12-06T21:04:50Z",
+      "buildScript": "scripts/boat-pipeline/build_j-class.py"
     }
   }
 }
