@@ -291,6 +291,69 @@
         "frame_hobie16",
         "tramp_hobie16"
       ]
+    },
+    "nacra-17": {
+      "slug": "nacra-17",
+      "name": "Nacra 17",
+      "classId": null,
+      "modelPath": "models/boats/nacra-17/model.glb",
+      "blendPath": "models/boats/nacra-17/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "Nacra 17",
+        "classId": null,
+        "type": "foiling_catamaran",
+        "loa": 5.25,
+        "beam": 2.59,
+        "hullDepth": 0.52,
+        "mastHeight": 9.0,
+        "draft": 1.05,
+        "waterlineOffsetY": 0.12,
+        "hasFoils": true,
+        "foilType": "C-board",
+        "rudderCount": 2,
+        "sailType": "soft_main",
+        "hasJib": true,
+        "hullBeam": 0.41,
+        "hullCenterOffset": 1.09,
+        "slug": "nacra-17"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.03,
+          0.5402,
+          0
+        ],
+        "Pivot_Boom": [
+          -0.0005,
+          0.7883,
+          0
+        ],
+        "Pivot_Rudder_Port": [
+          -2.685,
+          0.2,
+          -1.09
+        ],
+        "Pivot_Rudder_Stbd": [
+          -2.685,
+          0.2,
+          1.09
+        ],
+        "Daggerboard_Port": [
+          -0.62,
+          0.4062,
+          -1.132
+        ],
+        "Daggerboard_Stbd": [
+          -0.62,
+          0.4062,
+          1.132
+        ]
+      },
+      "bytes": 709184,
+      "tris": 32576,
+      "updated": "2026-12-06T20:58:44Z",
+      "buildScript": "scripts/boat-pipeline/build_nacra-17.py"
     }
   }
 }
