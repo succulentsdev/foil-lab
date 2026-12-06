@@ -341,9 +341,9 @@
           0.0
         ]
       },
-      "bytes": 487528,
-      "tris": 20996,
-      "updated": "2026-12-06T21:09:08Z",
+      "bytes": 744624,
+      "tris": 32442,
+      "updated": "2026-12-06T21:17:05Z",
       "buildScript": "scripts/boat-pipeline/build_18ft-skiff.py"
     }
   }
