@@ -291,6 +291,62 @@
         "frame_hobie16",
         "tramp_hobie16"
       ]
+    },
+    "ac40": {
+      "slug": "ac40",
+      "name": "AC40",
+      "classId": null,
+      "modelPath": "models/boats/ac40/model.glb",
+      "blendPath": "models/boats/ac40/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "AC40",
+        "classId": null,
+        "type": "foiling_monohull",
+        "loa": 11.8,
+        "beam": 3.38,
+        "hullDepth": 1.52,
+        "mastHeight": 17.9,
+        "draft": 3.48,
+        "waterlineOffsetY": 0.0,
+        "hasFoils": true,
+        "foilType": "T-foil",
+        "rudderCount": 1,
+        "sailType": "twin_skin",
+        "hasJib": true,
+        "slug": "ac40"
+      },
+      "replace": [],
+      "pivots": {
+        "Pivot_Mast": [
+          0.4,
+          1.082,
+          0.0
+        ],
+        "Pivot_Boom": [
+          0.375,
+          1.561,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          -0.1,
+          0.709,
+          -1.536
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.1,
+          0.709,
+          1.536
+        ],
+        "Pivot_Rudder": [
+          -5.4,
+          1.542,
+          0.0
+        ]
+      },
+      "bytes": 1609344,
+      "tris": 68648,
+      "updated": "2026-12-06T23:51:26Z"
     }
   }
 }
