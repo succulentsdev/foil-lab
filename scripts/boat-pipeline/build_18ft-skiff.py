@@ -28,32 +28,33 @@ N_DECK = 8                              # points across each half deck
 KEEL = [(-2.745, -0.06), (-2.2, -0.10), (-1.4, -0.13), (-0.6, -0.14), (0.2, -0.135),
         (1.0, -0.12), (1.7, -0.09), (2.2, -0.055), (2.55, -0.02), (2.745, 0.02)]
 # Sheer z(x): low freeboard, rising toward the bow.
-SHEER = [(-2.745, 0.300), (-1.8, 0.310), (-0.8, 0.325), (0.2, 0.345), (1.2, 0.380),
-         (2.0, 0.420), (2.5, 0.450), (2.745, 0.465)]
+SHEER = [(-2.745, 0.360), (-1.8, 0.372), (-0.8, 0.392), (0.2, 0.420), (1.2, 0.468),
+         (2.0, 0.530), (2.5, 0.580), (2.745, 0.610)]   # deeper topsides, high bow (Grant's photos, Dec 6)
 # Half-breadth at the gunwale: 1.86 m max beam, wide flat stern, fine plumb-stemmed entry.
 HALF_W = [(-2.745, 0.800), (-2.2, 0.870), (-1.4, 0.920), (-0.6, 0.930), (0.2, 0.900),
           (0.9, 0.795), (1.5, 0.620), (2.0, 0.420), (2.4, 0.220), (2.65, 0.080), (2.745, 0.010)]
 # Bottom deadrise (deg): sharp V in the forward third, flat planing run aft.
 DEADRISE = [(-2.745, 2.0), (-1.5, 3.0), (-0.4, 6.0), (0.6, 14.0), (1.2, 24.0), (1.8, 34.0),
             (2.3, 42.0), (2.745, 48.0)]
-FLARE = 0.10                            # topside flare: chine is this fraction narrower than the gunwale
-CROWN = 0.03
+FLARE_T = [(-2.745, 0.08), (0.0, 0.10), (1.5, 0.16), (2.745, 0.20)]   # topside flare, more in the flared bow
+FLARE = 0.10                            # nominal (strut feet)
+CROWN = 0.05
 KNUCKLE = (0.030, 0.030)                # chine flat (width, height) from the transom to midships
 
-MAST_X = 0.10                           # mast step, 2.645 m aft of the stem (Kiel photo)
+MAST_X = 0.30                           # mast step, 2.45 m aft of the stem (side photos)
 MAST_LEN = 10.15                        # masthead ~10.2 m above the sheer (No. 1 rig)
 MAST_RAKE = math.radians(3.0)
-CP_X = -0.30                            # chainplates / front wing mounts
+CP_X = -0.35                            # chainplates / front wing mounts
 CP_Y = 0.90                             # 1.81 m class max chainplate width
 BOOM_LEN = 3.95
 GOOSENECK_Z = 0.55                      # above the step: boom ~0.6 m above the sheer
-CB_X = -0.45                            # centreboard axis, in the cockpit aft of the mast
-PROD_X0, PROD_LEN = 1.45, 3.75          # spinnaker pole from the foredeck, 2.45 m beyond the stem
+CB_X = -0.25                            # centreboard axis, in the cockpit aft of the mast
+PROD_X0, PROD_LEN = 1.45, 4.40          # spinnaker pole from the foredeck, ~3.1 m beyond the stem (side photo)
 GANTRY_X = X_STERN - 0.65               # rudder axis 0.65 m aft of the transom
 COCKPIT_FWD, COCKPIT_AFT = MAST_X - 0.25, X_STERN + 0.06
 COCKPIT_D, SIDE_DECK = 0.17, 0.22
 
-WING_DIHEDRAL = math.radians(3.0)
+WING_DIHEDRAL = math.radians(12.0)              # racks rise outboard (Grant's photos)
 TUBE_R = 0.028
 WEB_PITCH, WEB_W = 0.080, 0.017        # trampoline weave spacing and strand width
 
@@ -188,7 +189,7 @@ def half_section(x):
     zk, zs, w = interp(KEEL, x), interp(SHEER, x), max(interp(HALF_W, x), 0.004)
     dr = math.radians(interp(DEADRISE, x))
     h = zs - zk
-    wc = w * (1 - FLARE)                                   # chine half-breadth
+    wc = w * (1 - interp(FLARE_T, x))                      # chine half-breadth
     zc = min(zk + wc * math.tan(dr), zk + 0.75 * h)        # chine on the straight deadrise line
     pts, deck = [], []
     # deck: crowned foredeck; aft of the mast the inner part drops into the open cockpit, leaving side decks
@@ -276,7 +277,7 @@ def wing_outline():
     """Port rack in plan: curved perimeter from the front mount out, aft and back in flush with the transom,
     and the inboard gunwale rail back to the front mount."""
     hw = lambda x: interp(HALF_W, x)
-    ctrl = [(CP_X, hw(CP_X)), (-0.62, 1.60), (-0.95, WING_HALF), (-1.10, WING_HALF), (-2.40, WING_HALF),
+    ctrl = [(CP_X, hw(CP_X)), (-0.68, 1.60), (-0.98, WING_HALF), (-1.10, WING_HALF), (-2.40, WING_HALF),
             (-2.62, WING_HALF), (X_STERN, WING_HALF - 0.22), (X_STERN, hw(X_STERN))]
     outer = chaikin(ctrl, 4)
     inner = [(float(x), hw(float(x)) - 0.015) for x in np.linspace(CP_X, X_STERN, 24)]
