@@ -192,7 +192,7 @@ export function createSharedUniforms() {
     uTime: { value: 0 }, uSkyTime: { value: 0 }, uWaveT: { value: 0 },
     uSunDir: v3(0, 0.5, -0.86), uSunCol: c3(0xffffff), uAmbSky: c3(0x445566), uAmbGround: c3(0x221a14),
     uFogCol: c3(0x8899aa), uFogSun: c3(0x000000), uFogDen: { value: 0.0006 }, uFogHeight: { value: 0 },
-    uWrapC: { value: new THREE.Vector2() }, uWrapT: { value: 2400 }, uBoat: v3(), uBoatVel: v3(), uBreath: { value: 0 }, uWind: v3(0, 0, -1),   // uBreath: Dreaming River (m); uWind: xz = wind at the boat (direction × speed multiplier), y = turbulence
+    uWrapC: { value: new THREE.Vector2() }, uWrapT: { value: 2400 }, uBoat: v3(), uBoatVel: v3(), uBreath: { value: 0 }, uPsy: { value: new THREE.Vector4() }, uPsyO: v3(), uWind: v3(0, 0, -1),   // uBreath: Dreaming River (m); uWind: xz = wind at the boat (direction × speed multiplier), y = turbulence
     // sky
     uZenith: c3(), uMid: c3(), uHorizon: c3(), uBelow: c3(), uSunDisc: c3(), uSun: { value: new THREE.Vector4(0.9995, 0.3, 64, 0.05) },
     uNebA: c3(), uNebB: c3(), uNebC: c3(), uNeb: { value: new THREE.Vector4() }, uNebAxis: v3(0, 1, 0),

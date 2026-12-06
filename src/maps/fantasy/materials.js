@@ -84,6 +84,7 @@ uniform vec4 uParams; uniform vec4 uParams2; uniform vec4 uDetail; uniform float
 uniform vec2 uWrapC; uniform float uWrapT;
 uniform vec4 uSeam;   // Dreaming River: x, y = the slot's reach (world x), z = its weight (FAR backdrops), w = 1 on
 uniform float uWaterY;   // the water's height under these props (0 for a lone map): rock darkens just above it
+uniform vec4 uPsy; uniform vec3 uPsyO;   // Dreaming River psychedelia: x strength (0 off), y pulse radius (m), z hue shift, w pulse fade; O pulse origin
 #ifdef ULTRA
 uniform vec4 uUltra; uniform vec4 uCaus; uniform vec3 uZenith; uniform vec3 uHorizon;
 uniform vec4 uUltraD;   // surface detail: x scale /m, y bump depth (m), z..w dry roughness range
@@ -425,6 +426,25 @@ void main(){
 #ifdef ULTRA
   hdrAdd = emi * uUltra.x + glint * min(uUltra.x * 1.4, 1.5);   // true emitters and sun glints only
 #endif
+#if !defined(ADDITIVE) && !defined(BEAM) && !defined(RIPPLE) && !defined(POOL) && !defined(GLOW)
+  if (uPsy.x > 0.0) {   // living contour light: domain-warped bands crawl up every surface, hue-cycling; a light pulse from the raft sweeps them
+    float wp = fbm2g(vW.xz * 0.018 + vec2(uTime * 0.011, -uTime * 0.009)) * 16.0 + fbm2g(vW.zy * 0.05 + 3.1) * 4.0;
+    float h1 = vW.y * 0.32 + wp - uTime * 0.55, h2 = (vW.x + vW.z) * 0.9 + vW.y * 0.4 + wp * 2.0 + uTime * 0.3;
+    float l1 = 1.0 - smoothstep(0.03, 0.03 + fwidth(h1) * 1.5 + 0.02, abs(fract(h1) - 0.5));
+    l1 *= 1.0 - smoothstep(0.2, 0.55, fwidth(h1));   // no moire: lines finer than a pixel fade to the colour wash
+    float l2 = (1.0 - smoothstep(0.02, 0.02 + fwidth(h2) * 1.5 + 0.015, abs(fract(h2) - 0.5))) * 0.35 * (1.0 - smoothstep(10.0, 90.0, length(vW - cameraPosition)));
+    float pd = length(vW.xz - uPsyO.xz), ring = exp(-pow((pd - uPsy.y) / 7.0, 2.0)) * uPsy.w;
+    float beat = 0.75 + 0.25 * sin(uTime * 1.7 + pd * 0.05);
+    vec3 hc = hue3(fract(vW.y * 0.011 + wp * 0.03 + uTime * 0.035 + uPsy.z));
+    vec3 hc2 = hue3(fract(uPsy.z + 0.5 + ndv * 0.8 + uTime * 0.02));
+    float fr = pow(1.0 - ndv, 3.0);
+    vec3 psy = hc * ((l1 * 0.22 + l2) * beat + ring * (0.5 + 1.6 * l1)) + hc2 * fr * 0.28;
+    col = col * (1.0 - 0.12 * uPsy.x * l1) + psy * uPsy.x;
+#ifdef ULTRA
+    hdrAdd += hc * (l1 * 0.25 * beat + ring * (0.6 + 1.8 * l1)) * uPsy.x;
+#endif
+  }
+#endif
 #ifndef FAR
   if (uWrapT > 0.0) { vec2 e = abs(vW.xz - uWrapC); ff = max(ff, smoothstep(0.36 * uWrapT, 0.49 * uWrapT, max(e.x, e.y))); }   // hide the wrap seam
 #endif
@@ -443,7 +463,7 @@ void main(){
 
 // Dreaming River uniforms when a map runs on its own: no seam, no parting, no breath (read-only, shared)
 const VOY_OFF = { uSeam: { value: new THREE.Vector4(0, 0, 1, 0) }, uRivA: { value: new THREE.Vector3() }, uRivK: { value: new THREE.Vector3() },
-  uRivP: { value: new THREE.Vector3() }, uRivO: { value: new THREE.Vector2() }, uBreath: { value: 0 }, uWaterY: { value: 0 } };
+  uRivP: { value: new THREE.Vector3() }, uRivO: { value: new THREE.Vector2() }, uBreath: { value: 0 }, uWaterY: { value: 0 }, uPsy: { value: new THREE.Vector4() }, uPsyO: { value: new THREE.Vector3() } };
 export function fxMaterial(U, o = {}) {
   const c = (v, d) => new THREE.Color(v ?? d);
   const defines = {}; for (const f of o.features || []) defines[f] = ''; if (o.additive) defines.ADDITIVE = '';
@@ -459,7 +479,7 @@ export function fxMaterial(U, o = {}) {
       uFogCol: U.uFogCol, uFogSun: U.uFogSun, uFogDen: U.uFogDen, uFogHeight: U.uFogHeight, uWrapC: U.uWrapC, uWrapT: U.uWrapT,
       uWind: U.uWind || { value: new THREE.Vector3() },
       uSeam: U.uSeam || VOY_OFF.uSeam, uRivA: U.uRivA || VOY_OFF.uRivA, uRivK: U.uRivK || VOY_OFF.uRivK, uRivP: U.uRivP || VOY_OFF.uRivP,
-      uRivO: U.uRivO || VOY_OFF.uRivO, uBreath: U.uBreath || VOY_OFF.uBreath, uWaterY: U.uWaterY || VOY_OFF.uWaterY,
+      uRivO: U.uRivO || VOY_OFF.uRivO, uBreath: U.uBreath || VOY_OFF.uBreath, uWaterY: U.uWaterY || VOY_OFF.uWaterY, uPsy: U.uPsy || VOY_OFF.uPsy, uPsyO: U.uPsyO || VOY_OFF.uPsyO,
       uColor: { value: c(o.color, 0x888888) }, uColor2: { value: c(o.color2, o.color ?? 0x888888) },
       uEmissive: { value: c(o.emissive, 0x000000) }, uEmissive2: { value: c(o.emissive2, o.emissive ?? 0x000000) },
       uRim: { value: c(o.rim, 0x000000) }, uRimPow: { value: o.rimPow ?? 3 },
@@ -560,6 +580,7 @@ uniform vec4 uFx2;       // x cloud sea, y wind lanes, z dapple (leaf shadow), w
 uniform vec4 uLanes;     // x dir (rad), y spacing, z width, w drift speed
 uniform vec4 uRing;      // xy centre (world, wrapped), z wavelength, w speed
 uniform float uMirror; uniform float uSpecPow; uniform float uFoamAmt; uniform float uR0; uniform float uSalt;
+uniform vec4 uPsy; uniform vec3 uPsyO;
 uniform sampler2D uReflTex;
 #ifdef ULTRA
 uniform vec4 uUltra; uniform vec4 uCaus;
@@ -830,6 +851,18 @@ void main(){
     c = mix(c, cl, uFx2.x);
 #endif
   }
+  if (uPsy.x > 0.0) {   // marbled oil-slick flow, hue-cycling; bioluminescent ripples round the raft and its light pulse
+    vec2 q = xz * 0.014;
+    float n1 = fbm2g(q + vec2(uTime * 0.02, -uTime * 0.015)), n2 = fbm2g(q * 2.3 + n1 * 2.2 - vec2(uTime * 0.03, 0.0));
+    float fl = n1 * 0.6 + n2 * 0.8, fq = fl * 7.0 - uTime * 0.18;
+    float streak = 1.0 - smoothstep(0.04, 0.04 + fwidth(fq) * 1.5 + 0.06, abs(fract(fq) - 0.5));
+    streak *= 1.0 - smoothstep(0.2, 0.55, fwidth(fq));
+    vec3 oil = hue3(fract(fl * 1.7 + uTime * 0.025 + uPsy.z));
+    float dB = length(xz - uPsyO.xz), ring = exp(-pow((dB - uPsy.y) / 4.5, 2.0)) * uPsy.w;
+    float rip = pow(0.5 + 0.5 * sin(dB * 0.8 - uTime * 2.6), 14.0) * exp(-dB * 0.035);
+    float near = 1.0 - smoothstep(60.0, 420.0, dB);
+    glow += oil * ((0.05 + 0.2 * streak * near) * (0.5 + F) + ring * 1.1 + rip * 0.4) * uPsy.x * (1.0 - 0.6 * uFx2.x);
+  }
   c += glow;
 #ifdef ULTRA
   hdrAdd = glow * uUltra.x * (1.0 - fogFactor(vW, cameraPosition));
@@ -867,6 +900,7 @@ export function waterMaterial(U, reflTex, ultra = false) {
   for (const k of ['uUltra', 'uCaus', 'uHFog']) u[k] = U[k];
   for (const k of ['uWaveT', 'uTime', 'uSunCol', 'uBoat', 'uBoatVel', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight',
     'uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDir', 'uSunDisc', 'uSun', 'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars', 'uSkyTime']) u[k] = U[k];
+  u.uPsy = U.uPsy || VOY_OFF.uPsy; u.uPsyO = U.uPsyO || VOY_OFF.uPsyO;
   if (U.stylized) for (const k of ['uWShallow', 'uWMid', 'uWDeep', 'uStylW', 'uFogNear', 'uFogMid', 'uFogFar', 'uFogHor', 'uFogRange']) u[k] = U[k];
   const defines = ultra || U.stylized ? { ULTRA: '' } : {}; if (U.stylized) defines.STYLIZED = '';
   return new THREE.ShaderMaterial({ name: 'fantasy.water', uniforms: u, defines, vertexShader: WATER_VS, fragmentShader: WATER_FS, transparent: true, depthWrite: true });

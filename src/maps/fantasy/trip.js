@@ -12,14 +12,28 @@ varying vec2 vUv;
 vec3 hue3(float h){ return clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 vec3 hueRot(vec3 c, float a){ const vec3 k = vec3(0.57735); float ca = cos(a); return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca); }
 void main(){
-  vec2 c = vUv - 0.5; float r = length(c);
-  // lens dispersion: restrained, strongest at the corners (0.0015 always, up to 0.003 on a crossing)
-  float ca = (0.0015 + 0.0015 * uTrip) * smoothstep(0.18, 0.72, r) * 2.0;
-  vec3 col = vec3(texture2D(tDiffuse, vUv + c * ca).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - c * ca).b);
-  float a = uTrip * 0.0035 * sin(uTime * 0.21); mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));
-  vec3 echo = hueRot(texture2D(tPrev, R * (c * 0.993) + 0.5).rgb, 0.35 * uTrip);
-  col = mix(col, max(col, echo * 0.96), clamp(uTrip * 0.2, 0.0, 0.2));
-  col += hue3(fract(uTime * 0.04 + r * 0.7 + atan(c.y, c.x) / 6.2831)) * smoothstep(0.38, 0.78, r) * uTrip * 0.035 * (0.6 + 0.4 * dot(col, vec3(0.33)));
+  vec2 c0 = vUv - 0.5; float r0 = length(c0);
+  // breathing lens: slow concentric ripples, kept off the centre of view (comfort)
+  vec2 uv = vUv + c0 * sin(r0 * 14.0 - uTime * 1.3) * (0.0025 + 0.006 * uTrip) * smoothstep(0.12, 0.5, r0);
+  vec2 c = uv - 0.5; float r = length(c);
+  // lens dispersion, strongest at the corners and on a crossing
+  float ca = (0.002 + 0.004 * uTrip) * smoothstep(0.15, 0.72, r) * 2.0;
+  vec3 col = vec3(texture2D(tDiffuse, uv + c * ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv - c * ca).b);
+  // kaleidoscope: through the crossing the edges of the view fold into six turning mirrors
+  float kz = smoothstep(0.35, 0.95, uTrip);
+  if (kz > 0.001) {
+    float an = atan(c.y, c.x) + uTime * 0.12, seg = 6.2831 / 6.0;
+    an = abs(mod(an, seg) - seg * 0.5);
+    vec2 kp = vec2(cos(an), sin(an)) * r * (1.0 + 0.08 * sin(uTime * 0.5));
+    vec3 kc = hueRot(texture2D(tDiffuse, clamp(kp * vec2(uRes.y / uRes.x, 1.0) * 1.2 + 0.5, 0.001, 0.999)).rgb, uTime * 0.4);
+    col = mix(col, max(col, kc), kz * 0.55 * smoothstep(0.1, 0.45, r));
+  }
+  // tracers: the last frames linger, zoomed, turned and hue-shifted, where brighter than the new frame
+  float a = (0.002 + uTrip * 0.006) * sin(uTime * 0.21); mat2 R = mat2(cos(a), -sin(a), sin(a), cos(a));
+  vec3 echo = hueRot(texture2D(tPrev, R * (c * (0.99 - 0.006 * uTrip)) + 0.5).rgb, 0.25 + 0.5 * uTrip);
+  col = mix(col, max(col, echo * 0.97), clamp(0.12 + uTrip * 0.3, 0.0, 0.42));
+  col += hue3(fract(uTime * 0.05 + r * 0.9 + atan(c.y, c.x) / 6.2831)) * smoothstep(0.32, 0.78, r) * (0.02 + uTrip * 0.07) * (0.6 + 0.4 * dot(col, vec3(0.33)));
+  { float l0 = dot(col, vec3(0.2126, 0.7152, 0.0722)); col = max(mix(vec3(l0), col, 1.18 + 0.2 * uTrip), 0.0); }   // saturation lift
   // split-tone grade: shadows lean to the biome's sky, highlights to its sun (tints are luminance-normalised)
   float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
   vec3 tone = mix(uShadowTint, uHighTint, smoothstep(0.04, 0.7, lum));

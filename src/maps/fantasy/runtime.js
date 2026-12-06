@@ -158,7 +158,7 @@ export function createFantasyHost(o) {
   }
 
   function teardownMap() {
-    if (voy) { disposeWorlds(); loadingVeil(null); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; }
+    if (voy) { disposeWorlds(); loadingVeil(null); chrome(false); if (voy.gorge) { root.remove(voy.gorge.group); voy.gorge.dispose(); } boat.group.visible = true; voy = null; if (tripPass) tripPass.enabled = false; if (veil) veil.style.opacity = '0'; U.uBreath.value = 0; U.uPsy.value.set(0, 0, 0, 0); }
     if (built && typeof built.dispose === 'function') try { built.dispose(); } catch (e) { console.warn('[fantasy] map dispose', e); }
     built = null;
     if (tile) { root.remove(tile); tile = null; }
@@ -664,6 +664,7 @@ export function createFantasyHost(o) {
     W.iridescence = (W.iridescence || 0) + 0.1 * c.trip * c.trip;   // the water shimmers on the seam (kept faint: it carries far)
     def.waterUniforms = W;
     applyAtmosphere(U, def.atmosphere); applyWater(waterMat, W);
+    voy.aurBase = U.uAur.value.x;
     if (X) { applyUltra(U, X); applyWaterUltra(waterMat, X, W); }
     if (SX) { applyStylized(U, SX); waterMat.uniforms.uUltraW.value.z = SX.water.foamWidth; if (sty) sty.setPalette(def, SX); }
     const A = def.atmosphere;
@@ -724,7 +725,20 @@ export function createFantasyHost(o) {
     const dom = voy.slots.get(c.t < 0.5 ? c.a : c.b);   // ring ripples: the dominant reach's ring, on its tile copy nearest the boat
     const Wd = def.waterUniforms;
     if (dom && Wd.ring) { const Tt = dom.T, cx = Wd.ring.x ?? 0, cz = (Wd.ring.z ?? 0) + dom.zo; waterMat.uniforms.uRing.value.x = cx + Tt * Math.round((bx - cx) / Tt); waterMat.uniforms.uRing.value.y = cz + Tt * Math.round((bz - cz) / Tt); }
+    psyFrame(S, c, dt);
     tripFrame(ctx);
+  }
+
+  // psychedelia for every tier: living contour light on all surfaces, marbled water, a light pulse from the raft every
+  // 6.5 s (faster on a seam), and an aurora whose hues keep turning (switched on where a biome's sky has none)
+  function psyFrame(S, c, dt) {
+    const P = U.uPsy.value, per = 6.5 - 2.5 * c.trip, ph = (voy.psyPh = ((voy.psyPh || 0) + Math.min(0.1, dt || 0) * 6.5 / per)) % 6.5 / 6.5;
+    P.set(0.55 + 0.45 * c.trip, ph * 330, (c.k * 0.1 + time * 0.01) % 1, (1 - ph) * (1 - ph));
+    U.uPsyO.value.set(S.position.x, S.position.y, S.position.z);
+    const A = U.uAur.value, h = (time * 0.015 + c.k * 0.1) % 1;
+    if (voy.aurBase == null) voy.aurBase = A.x;
+    if (voy.aurBase < 0.4) { A.set(0.4 + 0.5 * c.trip, 0.6, 0.15, 0.45); U.uAurA.value.setHSL(h, 0.9, 0.55); U.uAurB.value.setHSL((h + 0.33) % 1, 0.9, 0.5); }
+    else A.x = voy.aurBase * (1 + 0.5 * c.trip);
   }
 
   // the trip pass (desktop composer) or a soft colour veil (mobile / no composer): strength = voy.trip
