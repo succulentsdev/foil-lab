@@ -305,7 +305,7 @@
         "type": "foiling_monohull",
         "loa": 18.28,
         "beam": 5.7,
-        "hullDepth": 2.24,
+        "hullDepth": 2.68,
         "mastHeight": 27.3,
         "draft": 4.5,
         "waterlineOffsetY": 0.0,
@@ -321,28 +321,28 @@
       "pivots": {
         "Pivot_Mast": [
           -0.75,
-          1.4702,
+          1.9929,
           0.0
         ],
         "Pivot_Boom": [
-          -0.809,
-          2.318,
+          -0.806,
+          2.791,
           0.0
         ],
         "Pivot_Keel": [
           -1.6,
-          0.0521,
+          -0.0479,
           0.0
         ],
         "Pivot_Foil_Port": [
           -0.1,
-          0.6338,
-          -2.797
+          0.7128,
+          -2.774
         ],
         "Pivot_Foil_Stbd": [
           -0.1,
-          0.6338,
-          2.797
+          0.7128,
+          2.774
         ],
         "Pivot_Rudder_Port": [
           -9.3,
@@ -355,9 +355,9 @@
           1.55
         ]
       },
-      "bytes": 1093392,
-      "tris": 46128,
-      "updated": "2026-12-06T21:25:00Z"
+      "bytes": 1086460,
+      "tris": 43088,
+      "updated": "2026-12-06T23:59:00Z"
     }
   }
 }
