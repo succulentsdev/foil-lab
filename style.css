@@ -256,6 +256,7 @@ body{overscroll-behavior:none}
   .fl-t-k{font-size:9px;letter-spacing:.05em}
   .fl-t-lift{min-width:0}
   .fl-t-spark{display:none}
+  .fl-t-helm{display:none}
   .fl-tchip{display:none!important}
   #fl-t-pitch,#fl-t-roll{min-width:0}
   .fl-t-sep{margin:0 2px}

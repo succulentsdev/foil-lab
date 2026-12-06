@@ -171,7 +171,8 @@ export const BOAT_CLASSES = {
       sailPolar: { clMax: 1.65, alphaPeak: 0.28, cd0: 0.028, kInduced: 0.048, luffAlpha: 0.03 } },
     crew: { lever: { tramp: 1.45, hike: 1.45, trapeze: 1.45 }, xRange: [-3.0, 1.0], cgBoatX: -0.6, cgBoatY: 1.2 },
     rudder: { x: -10.0, z: 0, tipY: -2.8, elevatorSpan: 2.1, elevatorChord: 0.28, elevatorRake: 0 },
-    hydro: { waveHump: 0.02, waveHumpFr: 0.55, waveHumpW: 0.20, waveBase: 0.0, hullWetAreaPt: 6.7, refDraft: 0.35, buoyZeta: 0.5,
+    hydro: { hullLatK: 1.0,   // dynamic yaw: the big monohull keeps its full lateral hull grip (it carries her hull-down)
+      waveHump: 0.02, waveHumpFr: 0.55, waveHumpW: 0.20, waveBase: 0.0, hullWetAreaPt: 6.7, refDraft: 0.35, buoyZeta: 0.5,
       platformCdA: 4.2, cd0: 0.0045, kInduced: 0.045, wingCL0: 0.25, autoEaseStartDeg: 3.5, autoEaseDispDeg: 16, twistCE: 0.6, yawRateMax: 0.18, turnHeelGain: 0.3 },
     foil: { cant: { mode: 'arms', upKt: 12, downKt: 8, travel: 2.0, bothDownT: 2.5, armMass: 1350 }, x: 1.0,
       rideCtl: { target: 1.45, kp: 0.10, kd: 0.08, ki: 0.04, kh: 0, max: 0.14, rake0: 2, heelT: 0, pitchT: 0.8 },

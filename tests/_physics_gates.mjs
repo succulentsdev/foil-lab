@@ -164,8 +164,9 @@ export async function runGates(base, opts = {}) {
       return { tR, over: Math.abs(peak - to), lee, cap: sim.out.capsized };
     };
     const tH = [turn('hobie', 100, 60, 3), turn('hobie', 60, 100, 3)], tA = [turn('ac75', 100, 60, 12), turn('ac75', 60, 100, 12)];
-    gate('Turns: 40° in 1.5–4 s (H14) / 2.5–6 s (AC75), overshoot < 5°, peak leeway < 15°, no capsize',
-      tH.every((r) => r.tR !== null && inR(r.tR, 1.5, 4) && r.over < 5 && r.lee < 15 && !r.cap) && tA.every((r) => r.tR !== null && inR(r.tR, 2.5, 6) && r.over < 5 && r.lee < 15 && !r.cap),
+    // peak leeway = the skid at turn entry of a full-rate 40° head-up (under a second); the hulls' light lateral grip lets her slide
+    gate('Turns: 40° in 1.5–4 s (H14) / 2.5–6 s (AC75), overshoot < 5°, peak (entry-skid) leeway < 18°, no capsize',
+      tH.every((r) => r.tR !== null && inR(r.tR, 1.5, 4) && r.over < 5 && r.lee < 18 && !r.cap) && tA.every((r) => r.tR !== null && inR(r.tR, 2.5, 6) && r.over < 5 && r.lee < 18 && !r.cap),
       JSON.stringify([...tH, ...tA].map((r) => ({ t: r.tR && r2(r.tR), over: r2(r.over), lee: r2(r.lee) }))));
     // helm balance: a controllable rudder angle hull-down, flying, and right through the takeoff
     const bal = [];
@@ -188,8 +189,8 @@ export async function runGates(base, opts = {}) {
       const side0 = sim.st.tackSide; sim.setControls({ helm: 'rudder', rudder: -20 }); let ok = true, t = 0, flipT = null;
       for (; t < 20; t += H) { const o = sim.step(H); if (!Number.isFinite(o.u + o.heading + o.roll)) ok = false; if (flipT === null && sim.st.tackSide !== side0) flipT = t;
         sim.setControls({ rudder: sim.st.tackSide !== side0 && o.twaTrue > 40 ? 0 : (o.u < 0 ? 20 : -20) }); if (o.capsized) break; }
-      gate('Manual tack on the tiller (12 kt TWS): crosses the wind, crew across in < 10 s, no capsize / NaN',
-        ok && flipT !== null && flipT < 10 && !sim.out.capsized, `flip ${flipT && r2(flipT)} s, end twa ${r2(sim.out.twaTrue)}, kt ${r2(sim.out.speedKt)}`);
+      gate('Manual tack on the tiller (12 kt TWS): crew across in < 5 s, sailing the new tack at > 6 kt after 20 s, no capsize / NaN',
+        ok && flipT !== null && flipT < 5 && sim.out.speedKt > 6 && !sim.out.capsized, `flip ${flipT && r2(flipT)} s, end twa ${r2(sim.out.twaTrue)}, kt ${r2(sim.out.speedKt)}`);
     }
     // irons: dead into the wind she slows, drifts astern, and a reversed tiller plus the backed jib get her out
     {
@@ -198,9 +199,37 @@ export async function runGates(base, opts = {}) {
       let minU = 9, ok = true, out = null;
       for (let t = 0; t < 30; t += H) { const o = sim.step(H); minU = Math.min(minU, o.u); if (!Number.isFinite(o.u + o.heading + o.roll + o.w)) ok = false;
         if (t > 4) sim.setControls({ rudder: o.u < 0 ? 25 : -25 }); if (out === null && o.twaTrue > 35) out = t; }
-      gate('Irons: drifts astern (u < 0), out of irons (TWA > 35°) within 25 s, no capsize / NaN',
-        ok && minU < 0 && out !== null && out < 25 && !sim.out.capsized, `min u ${r2(minU)} m/s, out at ${out && r2(out)} s`);
+      gate('Irons: drifts astern (u < 0), out of irons (TWA > 35°) within 12 s, no capsize / NaN',
+        ok && minU < 0 && out !== null && out < 12 && !sim.out.capsized, `min u ${r2(minU)} m/s, out at ${out && r2(out)} s`);
     }
+  }
+
+  // ---------------- wind texture and the Sim assist level ----------------
+  {
+    const gusty = (seed, extra = {}) => {
+      P.setBoatClass('hobie'); const c = { ...H14, foil: 'J', gust: 0.25, shift: 10, windSeed: seed, ...extra };
+      const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); let lo = 99, hi = 0, twaErr = 0, trace = 0;
+      for (let i = 0; i < 120 / H; i++) { const o = sim.step(H); lo = Math.min(lo, o.windKt); hi = Math.max(hi, o.windKt);
+        if (i * H > 30) twaErr = Math.max(twaErr, Math.abs(o.twaTrue - 100)); if (i % 120 === 0) trace = (trace * 31 + Math.round(o.px * 1000) + Math.round(o.pz * 1000)) % 1e9; }
+      return { lo: r2(lo), hi: r2(hi), twaErr: r2(twaErr), trace, cap: sim.out.capsized, kt: r2(sim.out.speedKt) };
+    };
+    const a1 = gusty(7), a2 = gusty(7), b1 = gusty(8);
+    gate('Wind field: same seed → identical 120 s run, another seed differs, puffs 0.8–1.3 × TWS',
+      a1.trace === a2.trace && a1.trace !== b1.trace && a1.lo >= 12 && a1.hi <= 19.5 && a1.hi > 16.5, JSON.stringify({ a1, b1 }));
+    gate('Gusty + shifty 120 s (Full assists): helmsman holds TWA within 4° through the shifts, no capsize',
+      !a1.cap && !b1.cap && a1.twaErr < 4 && b1.twaErr < 4, `twaErr ${a1.twaErr} / ${b1.twaErr}, kt ${a1.kt} / ${b1.kt}`);
+    // Sim: only a last-resort easer. She flies on the edge, survives a 15 → 21 kt gust, and a timely ease lowers the heel peak
+    const simRun = (ease) => {
+      P.setBoatClass('hobie'); const c = { ...H14, foil: 'J', mainSheet: 65, jibSheet: 65, autoEase: 'late' };
+      const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); for (let i = 0; i < 30 / H; i++) sim.step(H);
+      const fly0 = sim.out.flight; sim.setControls({ tws: 21 }); let mx = 0, done = false;
+      for (let i = 0; i < 10 / H; i++) { const o = sim.step(H); const heel = -o.roll * o.crew.side * R2D; mx = Math.max(mx, heel);
+        if (ease && !done && heel > 17) { sim.setControls({ mainSheet: 35, jibSheet: 45 }); done = true; } }
+      return { fly0: r2(fly0), peak: r2(mx), cap: sim.out.capsized };
+    };
+    const sNo = simRun(false), sYes = simRun(true);
+    gate('Sim assists: flies at 15 kt on the edge, survives a 21 kt gust, a timely ease cuts the heel peak by ≥ 2°',
+      sNo.fly0 > 0.99 && !sNo.cap && !sYes.cap && sNo.peak - sYes.peak >= 2, JSON.stringify({ sNo, sYes }));
   }
 
   // wave-coupled Hobie / ILCA

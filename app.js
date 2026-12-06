@@ -97,7 +97,9 @@ export function start(opts = {}) {
   const onLocalhost = !!(win.location && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(win.location.host));
   const FAST_DEV = (onLocalhost && !/[?&#]full=1\b/.test(_qs)) || /[?&#]fast=1\b/.test(_qs);
   // ?lab=1 water lab: no town / autopilot / assets, boat moored on the shelf drop-off, orbit camera, reload on save
-  const YAW_CLASSIC = /[?&#]yaw=classic\b/.test(_qs);   // the old kinematic heading (A/D move the TWA target)
+  const YAW_CLASSIC = /[?&#]yaw=classic\b/.test(_qs);
+  const Q_ASSIST = (_qs.match(/[?&#]assist=(full|sport|sim)\b/) || [])[1];   // ?assist=sim
+  const Q_WIND = (_qs.match(/[?&#]wind=(steady|gusty|shifty)\b/) || [])[1];   // ?wind=gusty   // the old kinematic heading (A/D move the TWA target)
   const LAB = /[?&#]lab=1\b/.test(_qs) ? (AREA.lab || { x: 0, z: 0 }) : null;
   // perf audit: A/B switches for measuring on a phone (?debug shows the result): ?planar=0 ?refr=0 ?bloom=0
   // ?shadows=0 (no shadow maps at all) ?pr=1.0 (fixed pixel ratio, no adaptive steps); ?godrays=0 is look.js's
@@ -587,9 +589,39 @@ export function start(opts = {}) {
     for (let i = 1; i < T.length; i++) if (a <= T[i][0]) { const p = T[i - 1], q = T[i], t = (a - p[0]) / (q[0] - p[0]); return [p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; }
     return [T[T.length - 1][1], T[T.length - 1][2]];
   }
-  const MAN = { keys: { a: false, d: false, w: false, s: false, q: false, e: false }, power: 0.8, autoTrim: true, autoCrew: true, crewAt: 0, autoRake: true, twa: null, uiAt: 0, hintAt: -Infinity, shown: '',
+  const MAN = { keys: { a: false, d: false, w: false, s: false, q: false, e: false, r: false, v: false, z: false, x: false }, assist: Q_ASSIST || 'full', power: 0.8, autoTrim: true, autoCrew: true, crewAt: 0, autoRake: true, twa: null, uiAt: 0, hintAt: -Infinity, shown: '',
     tiller: 0, trim: 0, hold: false };   // dynamic yaw: tiller angle (deg, + bow to port), helm trim it eases back to, TWA-slider heading hold
   const TWA_MIN = 40, TWA_MAX = 175, STEER_RATE = 32, POWER_RATE = 0.55;   // deg/s, fraction/s
+  // assist levels (Manual only; the autopilot and the demo always keep their helpers):
+  //   Full  — the crew trims (W/S = power), moves the weight, sets the rake, dumps the main in a gust
+  //   Sport — you trim (W/S = sheets in / out); the crew still moves the weight, sets the rake and dumps the main
+  //   Sim   — W/S sheets, R/V crew out / in, Z/X rake down / up; the crew dumps the main only as a last resort
+  const ASSISTS = {
+    full: { autoTrim: true, autoCrew: true, autoRake: true, autoEase: true, rightMs: 2600 },
+    sport: { autoTrim: false, autoCrew: true, autoRake: true, autoEase: true, rightMs: 2600 },
+    sim: { autoTrim: false, autoCrew: false, autoRake: false, autoEase: 'late', rightMs: 6000 },   // 'late': last-resort dump only
+  };
+  const WINDS = { steady: { gust: 0, shift: 0 }, gusty: { gust: 0.25, shift: 0 }, shifty: { gust: 0.25, shift: 10 } };
+  const SHEET_RATE = 35, RAKE_RATE = 1.5;   // %/s, deg/s
+  const assistNow = () => ASSISTS[MAN.assist] || ASSISTS.sport;
+  function setAssist(level, { quiet = false } = {}) {
+    if (!ASSISTS[level]) return;
+    MAN.assist = level;
+    const A = ASSISTS[level];
+    MAN.autoTrim = A.autoTrim; MAN.autoCrew = A.autoCrew; MAN.autoRake = A.autoRake;
+    if (isFn(ui, 'setAutoRake')) ui.setAutoRake(A.autoRake);
+    if (isFn(ui, 'setAssist')) ui.setAssist(level);
+    if (!quiet) ui.toast(level === 'full' ? 'Full assists: the crew trims, hikes, sets the rake and dumps the main in a gust. W/S = power.'
+      : level === 'sport' ? 'Sport: you trim the sheets (W/S). The crew still hikes, sets the rake and dumps the main in a gust.'
+      : 'Sim: W/S sheets, R/V crew out / in, Z/X rake. The crew only dumps the main as a last resort.');
+    manualStatus();
+  }
+  function setWind(kind, { quiet = false } = {}) {
+    const W = WINDS[kind]; if (!W) return;
+    sim.setControls({ gust: W.gust, shift: W.shift });
+    if (isFn(ui, 'setWind')) ui.setWind(kind);
+    if (!quiet) ui.toast(kind === 'steady' ? 'Steady wind.' : kind === 'gusty' ? 'Gusty: puffs about a quarter over the mean wind roll down the lake.' : 'Shifty: puffs plus slow shifts of up to about 10°.');
+  }
   // tiller (dynamic yaw): travel shrinks with speed (30° at rest, ~10° at 20 kt) and the hand moves slower at speed,
   // so a tap at full speed carves instead of stalling the blades; let go and it eases back to the helm trim (Q / E)
   const TILLER = !YAW_CLASSIC, TILLER_MAX = 30, TILLER_RATE = 50, TILLER_RETURN = 12, TRIM_RATE = 3;
@@ -611,11 +643,16 @@ export function start(opts = {}) {
   }
   function manualStatus() {
     const steerTxt = sim.ctl.helm === 'rudder' ? `tiller ${Math.round(sim.out.rudderDeg || 0)}°${Math.abs(MAN.trim) > 0.4 ? ` (trim ${MAN.trim.toFixed(1)}°)` : ''} · A/D steer · Q/E trim` : MAN.hold ? 'holding TWA · A/D to steer' : 'A/D steer';
-    const t = `Power ${Math.round(MAN.power * 100)} %${MAN.autoTrim ? ' · auto-trim' : ''}${MAN.autoCrew ? ' · auto-weight' : ''} · ${steerTxt} · W/S power`;
+    const lvl = MAN.assist === 'full' ? 'Full' : MAN.assist === 'sim' ? 'Sim' : 'Sport';
+    const pwTxt = MAN.autoTrim ? `Power ${Math.round(MAN.power * 100)} % · W/S power` : `Main ${Math.round(sim.ctl.mainSheet)} % · W/S sheets`;
+    const t = `${lvl} · ${pwTxt}${MAN.autoCrew ? ' · auto-weight' : MAN.assist === 'sim' ? ' · R/V crew · Z/X rake' : ''} · ${steerTxt}`;
     if (t !== MAN.shown) { MAN.shown = t; ui.setHelm('manual', t); }
   }
   function manualStep(dt) {
     syncSimHelm();
+    // the main-dumping crew: off only for a Sim sailor in Manual (the autopilot and the demo always have it)
+    const easeWant = helm === 'manual' && !demoActive ? assistNow().autoEase : true;
+    if (sim.ctl.autoEase !== easeWant) sim.setControls({ autoEase: easeWant });
     if (helm !== 'manual' || demoActive) return;
     // fix list step 2: in Manual the flight-rake schedule runs only behind the "Auto rake" toggle (default on)
     if (!!sim.ctl.autoRake !== MAN.autoRake) sim.setControls({ autoRake: MAN.autoRake });
@@ -641,8 +678,26 @@ export function start(opts = {}) {
       if (steer) { MAN.twa = Math.min(Math.max(MAN.twa + steer * side * STEER_RATE * dt, TWA_MIN), TWA_MAX); changed = true; }
     }
     const pw = (k.w ? 1 : 0) - (k.s ? 1 : 0);
-    if (pw) { MAN.power = Math.min(Math.max(MAN.power + pw * POWER_RATE * dt, 0), 1); MAN.autoTrim = true; MAN.autoCrew = true; changed = true; }
+    const A = assistNow();
     const c = {};
+    if (pw && A.autoTrim) { MAN.power = Math.min(Math.max(MAN.power + pw * POWER_RATE * dt, 0), 1); MAN.autoTrim = true; MAN.autoCrew = A.autoCrew; changed = true; }
+    else if (pw) {   // Sport / Sim: W/S pull the sheets in / ease them (main and jib together)
+      MAN.autoTrim = false;
+      const d = pw * SHEET_RATE * dt;
+      c.mainSheet = Math.min(Math.max(sim.ctl.mainSheet + d, 0), 100);
+      c.jibSheet = Math.min(Math.max(sim.ctl.jibSheet + d, 0), 100);
+    }
+    if (!A.autoCrew) {   // Sim: R / V step the crew out / in (tramp ↔ hike ↔ trapeze), one step per 0.35 s held
+      const cw = (k.r ? 1 : 0) - (k.v ? 1 : 0), order = ['tramp', 'hike', 'trapeze'];
+      if (cw && sim.st.t - MAN.crewAt > 0.35) {
+        const i = Math.max(0, order.indexOf(sim.ctl.crewMode)), ni = Math.min(Math.max(i + cw, 0), 2);
+        if (ni !== i) { c.crewMode = order[ni]; MAN.crewAt = sim.st.t; MAN.autoCrew = false; }
+      }
+    }
+    if (!MAN.autoRake) {   // Z / X: rake down / up while the flight schedule is off
+      const rk = (k.x ? 1 : 0) - (k.z ? 1 : 0);
+      if (rk) c.rake = Math.min(Math.max((sim.ctl.rake ?? 0) + rk * RAKE_RATE * dt, -2), 6);   // the Rake slider's range
+    }
     if (steer && !onTiller) c.twa = MAN.twa;
     if (MAN.autoTrim) {
       const [om, oj] = manualTrim(MAN.twa), p = MAN.power;
@@ -689,9 +744,9 @@ export function start(opts = {}) {
       autoOnLoad = false;
       if (demoActive) stopDemo(true);
       cancelCourseManoeuvre();
-      if (name === 'mainSheet' || name === 'jibSheet') { if (MAN.autoTrim) ui.toast('Auto-trim off: you are trimming. Press W or S to hand the sheets back.'); MAN.autoTrim = false; }
+      if (name === 'mainSheet' || name === 'jibSheet') { if (MAN.autoTrim) ui.toast(assistNow().autoTrim ? 'Auto-trim off: you are trimming. Press W or S to hand the sheets back.' : 'You are trimming the sheets.'); MAN.autoTrim = false; }
       if (name === 'twa') { MAN.twa = value; if (TILLER && helm === 'manual') { MAN.hold = true; syncSimHelm(); } }   // the slider hands the heading to the helmsman
-      if (name === 'crewMode' && MAN.autoCrew && helm === 'manual') { MAN.autoCrew = false; ui.toast('Auto weight off: you placed the crew. Press W or S to hand the weight back.'); }
+      if (name === 'crewMode' && MAN.autoCrew && helm === 'manual') { MAN.autoCrew = false; ui.toast(assistNow().autoTrim ? 'Auto weight off: you placed the crew. Press W or S to hand the weight back.' : 'Auto weight off: you placed the crew. Pick an assist level to hand it back.'); }
       sim.setControls({ [name]: value });
     },
     onAutoRake(on) {
@@ -801,6 +856,8 @@ export function start(opts = {}) {
       if (isFn(ui, 'setWater')) ui.setWater(fw && fw.water ? fw.water : m);
       ui.toast(m === 'classic' ? 'Classic water: the green see-through body, lit by the firewatch sun.' : 'Firewatch water: palette body colours, sky horizon at grazing angles.');
     },
+    onAssist(m) { setAssist(m); },
+    onWind(m) { setWind(m); },
     onHelm(m) {
       if (m !== 'auto' || courseSettled) autoOnLoad = false;   // a pending Auto press keeps the on-load start
       setHelm(m === 'auto' ? 'auto' : 'manual', { tookOver: m !== 'auto' });
@@ -887,6 +944,8 @@ export function start(opts = {}) {
       }
     },
   });
+  setAssist(MAN.assist, { quiet: true });   // Full (the old behaviour) unless ?assist= says otherwise
+  setWind(Q_WIND || 'steady', { quiet: true });
   // water toggle: start the UI on the mode the firewatch pass actually installed (?water=classic starts classic; ?fw=0 is classic)
   if (fw && fw.water && isFn(ui, 'setWater')) ui.setWater(fw.water);
   // keep a URL ?quality= / #quality= in step with the choice (it outranks storage), reloading if asked
@@ -1032,7 +1091,7 @@ export function start(opts = {}) {
     }
     if (capsizeAt !== null && !o.capsized) capsizeAt = null;   // already righted (the autopilot does that itself)
     // the autopilot rights the boat on its corridor after ~3 s; only step in if it has not after 8 s
-    if (capsizeAt !== null && t - capsizeAt > (autoSailing() ? 8000 : 2600)) {
+    if (capsizeAt !== null && t - capsizeAt > (autoSailing() ? 8000 : assistNow().rightMs)) {
       capsizeAt = null;
       if (autoSailing() && isFn(course, 'start') && safe('course.start', () => { course.start(); return true; })) {
         rig.setPreset('follow', { instant: true });
@@ -1335,6 +1394,7 @@ export function start(opts = {}) {
         flight: o.flight,
         rakeDeg: o.rake,
         autoRake: o.autoRake && Math.abs(o.rake - sim.ctl.rake) > 0.05,
+        rudderDeg: o.rudderDeg, windKt: o.windKt, puff: o.puff, shiftDeg: o.windShiftDeg,
       });
       if (auto || (course && (course.gybeStage || course.keeping))) ui.setControls(pickControls(sim.ctl)); // autopilot/gybe/keeper moves sheets, heading, crew
       const kp = course && course.keeper;
