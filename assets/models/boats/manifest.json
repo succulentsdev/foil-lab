@@ -396,9 +396,9 @@
           0.0
         ]
       },
-      "bytes": 875752,
-      "tris": 37222,
-      "updated": "2026-12-07T03:45:00Z",
+      "bytes": 855420,
+      "tris": 36542,
+      "updated": "2026-12-07T04:20:00Z",
       "buildScript": "scripts/boat-pipeline/build_18ft-skiff.py"
     },
     "nacra-17": {
