@@ -305,7 +305,7 @@
         "type": "foiling_monohull",
         "loa": 18.28,
         "beam": 5.7,
-        "hullDepth": 2.68,
+        "hullDepth": 2.63,
         "mastHeight": 27.3,
         "draft": 4.5,
         "waterlineOffsetY": 0.0,
@@ -355,9 +355,9 @@
           1.55
         ]
       },
-      "bytes": 1086460,
-      "tris": 43088,
-      "updated": "2026-12-06T23:59:00Z"
+      "bytes": 1152480,
+      "tris": 43639,
+      "updated": "2026-12-07T00:10:00Z"
     }
   }
 }
