@@ -6,14 +6,14 @@ Writes build/ac40.blend, build/ac40_sheet.blend (clay colours for render sheets)
 assets/ac40.glb (+Y up), copied to assets/models/boats/ac40/ for the sim.
 
 Sources: AC40 class figures (Wikipedia, McConaghy Boats): hull 11.80 m, beam 3.38 m, draft 3.50 m
-foil down, mast 17.92 m, ~2000 kg, crew of four. Canting straight wide-chord foil arms
-pivoting on the midships hull sides (about 35 deg from vertical when down) with high-aspect T-wings
-and tapered bulbs, centreline T rudder at the transom, boomless D-section mast with one set of swept
-spreaders, cap and lower shrouds and a headstay to the stem, flush self-tacking jib track and
-mainsheet traveller. Lines follow Grant's notes against the Te Rehutai-style AC40: tall, sharp,
-nearly plumb V-bow, high hard chine with deeply undercut flanks sweeping into a centreline bustle
-that runs forward into a knife forefoot, crowned foredeck, raised aero deck spine, two deep crew trenches (trimmer fwd, helm aft) with coamings and tinted windscreens,
-wide sharp vertical transom.
+foil down, mast 18 m, ~2000 kg, crew of four. Lines follow Grant's notes against the launch-livery
+AC40: tall, sharp, nearly plumb V-bow, sheer curving down to a low aft deck, high hard chine with
+undercut flanks sweeping into a centreline bustle that runs from the knife forefoot aft, hull tapering
+in beam and depth into a thin overhanging ducktail shelf. Curved canting arms (gloss white, carbon
+lower leg) with slender bulbs and thin swept high-aspect T-wings; slim raked T rudder through the
+shelf with a deck fairing; twin rounded crew pods either side of a smooth spine; 18 m D-section wing
+mast, slim bowsprit, flush fittings, low traveller arch. Livery: white hull and bustle, triangle
+halftone fade into gloss black aft topsides, outlined AC40 graphic with cyan slashes.
 """
 import math, os
 import bpy
@@ -122,9 +122,21 @@ def smooth_path(ctrl, per_seg=8):
     return out
 
 
-def sweep(path, chords, thick, chord_dir=(1, 0, 0), le_frac=0.3, n=14, cap=True):
-    """Sweep a NACA section along path; chord stays as close to chord_dir as the path allows."""
-    sec = naca(n, thick)
+def dsec(n=20, t=0.30, te=0.16, nose=0.30):
+    """Wing-mast section, unit chord: elliptical rounded leading edge, straight taper to a narrow
+    squared trailing edge (TE upper -> LE -> TE lower)."""
+    xs = [(1 - math.cos(math.pi * k / n)) / 2 for k in range(n + 1)]
+    hh = lambda x: 0.5 * t * (math.sqrt(max(1 - (1 - x / nose) ** 2, 0.0)) if x < nose
+                              else 1 - (1 - te) * ((x - nose) / (1 - nose)) ** 1.15)
+    upper = [(x, hh(x)) for x in xs][::-1]
+    lower = [(x, -hh(x)) for x in xs][1:]
+    return upper + lower
+
+
+def sweep(path, chords, thick, chord_dir=(1, 0, 0), le_frac=0.3, n=14, cap=True, sec=None):
+    """Sweep a section (NACA unless sec is given) along path; chord stays as close to chord_dir as
+    the path allows."""
+    sec = sec or naca(n, thick)
     D = np.array(chord_dir, float)
     rings = []
     for i, p in enumerate(path):
@@ -160,63 +172,75 @@ def merge(parts):
 
 
 # ---------------------------------------------------------------- principal dimensions
-LOA = 11.80
+LOA = 11.80                      # hull length (Grant, Dec 7: keep 11.8 m)
+SX = LOA / 11.80                 # lines below are drawn on an 11.80 m grid
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
 R_FORE = 0.12                    # profile radius where the stem turns into the knife forefoot
-RF = 0.03                        # fillet round the transom edge
-SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
+RF = 0.02                        # fillet round the thin ducktail transom edge
+
+
+def _sx(tbl):
+    return [(x * SX, v) for x, v in tbl]
+
 
 # Half-breadth at the high hard chine (the widest point): fine ogive entry over the forward 35 %
-# closing to a sharp pointed bow, widest just aft of midships, wide clean transom
-HB = [(-5.90, 1.34), (-4.50, 1.52), (-2.50, 1.66), (-0.50, 1.69), (1.00, 1.67), (2.00, 1.58),
-      (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35), (5.72, 0.18), (5.90, 0.004)]
-# tall forward freeboard falling away to a low stern
-SHEER = [(-5.90, 0.72), (-4.00, 0.78), (-2.00, 0.85), (0.00, 0.92), (2.50, 0.99), (4.50, 1.05), (5.90, 1.10)]
-# depth of the high chine (aero shoulder) below the sheer
-CHINE_DROP = [(-5.90, 0.29), (-2.00, 0.30), (1.50, 0.31), (4.00, 0.33), (5.90, 0.36)]
-# centreline keel line: bustle deepest under the cockpits, running forward into a deep V forefoot,
-# rising cleanly to the low stern
-KEEL = [(-5.90, 0.16), (-4.50, 0.02), (-3.00, -0.14), (-1.00, -0.26), (1.50, -0.27), (3.00, -0.23),
-        (4.30, -0.15), (5.20, -0.07), (5.90, 0.00)]
+# closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
+HB = _sx([(-5.90, 1.02), (-5.30, 1.24), (-4.50, 1.44), (-3.50, 1.57), (-2.50, 1.65), (-0.50, 1.69),
+          (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
+          (5.72, 0.18), (5.90, 0.004)])
+# tall forward freeboard curving smoothly down to the low aft deck
+SHEER = _sx([(-5.90, 0.60), (-4.80, 0.66), (-3.00, 0.77), (-1.00, 0.87), (1.50, 0.97), (3.50, 1.04),
+             (5.90, 1.10)])
+# depth of the high chine (aero shoulder) below the sheer; it closes up into the thin ducktail
+CHINE_DROP = _sx([(-5.90, 0.055), (-5.30, 0.13), (-4.50, 0.23), (-3.50, 0.28), (-2.00, 0.30),
+                  (1.50, 0.31), (4.00, 0.33), (5.90, 0.36)])
+# centreline keel line: bustle deepest under the cockpits, running forward into a deep V forefoot and
+# sweeping up aft into the overhanging ducktail shelf
+KEEL = _sx([(-5.90, 0.50), (-5.40, 0.40), (-4.90, 0.22), (-4.40, 0.04), (-3.50, -0.10), (-2.00, -0.22),
+            (-0.50, -0.27), (1.50, -0.27), (3.00, -0.23), (4.30, -0.15), (5.20, -0.07), (5.90, 0.00)])
 # bell (bustle) depth below the flank's base, and its half-width; it fades into the V near the bow
-BUSTLE = [(-5.90, 0.00), (-4.50, 0.05), (-3.00, 0.15), (-1.00, 0.24), (1.50, 0.24), (3.00, 0.17),
-          (4.30, 0.08), (5.20, 0.02), (5.90, 0.00)]
-BUSTLE_W = [(-5.90, 0.26), (-3.00, 0.40), (0.00, 0.46), (3.00, 0.40), (4.50, 0.30), (5.90, 0.10)]
-# flank shape exponent: steep undercut just below the chine aft, a plain deep V at the bow
-FLANK_P = [(-5.90, 2.00), (0.00, 2.40), (3.00, 1.80), (4.80, 1.20), (5.90, 1.00)]
-SPINE_H = [(-5.90, 0.08), (-4.50, 0.19), (-1.00, 0.24), (1.50, 0.22), (3.00, 0.10), (4.20, 0.0), (5.90, 0.0)]
+BUSTLE = _sx([(-5.90, 0.00), (-5.00, 0.02), (-4.20, 0.09), (-3.00, 0.17), (-1.00, 0.25), (1.50, 0.25),
+              (3.00, 0.18), (4.30, 0.08), (5.20, 0.02), (5.90, 0.00)])
+BUSTLE_W = _sx([(-5.90, 0.20), (-4.50, 0.30), (-2.00, 0.38), (0.00, 0.40), (3.00, 0.36), (4.50, 0.28),
+                (5.90, 0.10)])
+# flank shape exponent: steep undercut just below the chine, a plain deep V at the bow, flat aft
+FLANK_P = _sx([(-5.90, 1.40), (-4.50, 2.00), (0.00, 2.40), (3.00, 1.80), (4.80, 1.20), (5.90, 1.00)])
+SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
+SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.05), (-4.40, 0.16), (-3.50, 0.22), (-1.00, 0.24), (1.50, 0.22),
+               (3.00, 0.10), (4.20, 0.0), (5.90, 0.0)])
 # deck crown: gentle aft, a full convex crown on the foredeck running into the bow tip
-CROWN = [(-5.90, 0.04), (0.00, 0.05), (1.50, 0.08), (3.00, 0.15), (4.50, 0.15), (5.90, 0.10)]
-LIV_BELOW = 0.18                 # livery side band runs this far onto the flank below the chine
+CROWN = _sx([(-5.90, 0.03), (0.00, 0.05), (1.50, 0.08), (3.00, 0.15), (4.50, 0.15), (5.90, 0.10)])
+LIV_BELOW = 0.08                 # side band UVs run this far onto the flank below the chine
 
-# Crew trenches either side of the spine, each split by a seat back into trimmer (fwd) and helm (aft)
-X_T0, X_T1 = -4.35, -0.40
-X_DIV = -2.30
-TRENCH_D = 0.55
-DIV_D = 0.25                     # trench depth over the seat back between the two seats
-POD_WALL = 0.06
-POD_CORNER = 0.22
-COAM = 0.06                      # raised aero coaming along the trench's outer edge
-# Deck columns at a nominal 1.55 m half-deck: spine (0-5), trench floor (6-11), coaming (12-13),
+# Twin crew pods either side of the spine, each split by a low seat back into trimmer (fwd) and helm
+X_T0, X_T1 = -4.35 * SX, -0.40 * SX
+X_DIV = -2.30 * SX
+TRENCH_D = 0.36
+DIV_D = 0.22                     # pod depth over the seat back between the two seats
+POD_WALL = 0.32                  # length of the eased end walls
+POD_CORNER = 0.27                # plan radius of the pod ends
+COAM = 0.035                     # low rolled aero coaming along the pod's outer edge
+# Deck columns at a nominal 1.55 m half-deck: spine (0-5), dished pod floor (6-11), coaming (12-13),
 # side deck (14-17)
-DECK_N = [0.0, 0.10, 0.20, 0.30, 0.38, 0.45, 0.50, 0.62, 0.74, 0.86, 0.98, 1.08,
-          1.13, 1.17, 1.23, 1.32, 1.42, 1.55]
+DECK_N = [0.0, 0.10, 0.18, 0.25, 0.31, 0.37, 0.50, 0.62, 0.74, 0.86, 0.96, 1.04,
+          1.13, 1.20, 1.28, 1.37, 1.46, 1.55]
+POD_DISH = [0.22, 0.62, 0.92, 1.0, 0.70, 0.22]   # floor depth factor per pod column: rounded pod
 ND = len(DECK_N)
 POD_COLS = range(6, 12)
 NU = 24
 
 # Appendage / rig stations
-X_FOIL = -0.05                   # cant axis just aft of the mast
+X_FOIL = -0.05 * SX              # cant axis just aft of the mast
 ARM_ANG = math.radians(35)       # deployed arm angle from vertical (pivot to wing junction)
 FOIL_TIP_Z = -3.34               # wing junction: 3.50 m draft to the wing tips
-X_MAST = 0.40
-MAST_LEN = 17.92
+X_MAST = 0.40 * SX
+MAST_LEN = 18.00
 MAST_RAKE = math.radians(3.0)
-SPREADER_H = 9.30
+SPREADER_H = 9.35
 SPREADER_L = 1.00
 SPREADER_SWEEP = math.radians(25)
-X_RUD = X_STERN - 0.08           # rudder stock axis in the cassette hung on the transom
+X_RUD = X_STERN + 0.30           # rudder stock axis, through the ducktail shelf
 # recessed pocket round each foil arm's exit just under the chine (ellipse half-axes, depth)
 PK_X, PK_Z, PK_D = 0.80, 0.22, 0.05
 RUD_TIP_Z = -2.45
@@ -229,7 +253,8 @@ def edge_hb(x):
 
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
-    return 0.045 * s, 0.025 * s, 0.07 * s        # deck-edge radius, chine radius, shoulder flare
+    dr = min(1.0, interp(CHINE_DROP, x) / 0.22)          # the shoulder closes up into the ducktail
+    return 0.045 * s * max(dr, 0.35), 0.025 * s * max(dr, 0.4), 0.07 * s * dr   # deck-edge r, chine r, flare
 
 
 def deck_hb(x):
@@ -259,8 +284,10 @@ def ramp(v, a, b):
 def pod_depth(x):
     if not X_T0 <= x <= X_T1:
         return 0.0
-    d = TRENCH_D * min((x - X_T0) / POD_WALL, (X_T1 - x) / POD_WALL, 1.0)
-    g = 1 - ramp(abs(x - X_DIV), 0.06, 0.10)          # seat back between trimmer and helm
+    e = min((x - X_T0) / POD_WALL, (X_T1 - x) / POD_WALL, 1.0)
+    d = TRENCH_D * e * e * (3 - 2 * e)                   # eased, sloping end walls
+    g = 1 - ramp(abs(x - X_DIV), 0.08, 0.30)             # low rounded seat back between the seats
+    g = g * g * (3 - 2 * g)
     return d * (1 - (1 - DIV_D / TRENCH_D) * g)
 
 
@@ -356,7 +383,7 @@ def raw_half(x, pocket=True):
     for c, y in enumerate(deck_cols(x, k)):              # spine, trench floor, coaming, side deck
         z = deck_z(x, y)
         if c in POD_COLS:
-            z = max(z - dep, under_z(x, y) + 0.12) if dep > 0 else z
+            z = max(z - dep * POD_DISH[c - 6], under_z(x, y) + 0.12) if dep > 0 else z
         elif c in (12, 13):
             z += cm
         pts.append((x, y, z))
@@ -421,10 +448,9 @@ def stations():
     xs = list(np.linspace(X_STERN + RF, X_BOW - 1.0, 160))
     xs += [X_BOW - 1.0 + 1.0 * math.sin(0.5 * math.pi * t) for t in np.linspace(0, 1, 31)[1:]]
     xs += list(np.linspace(X_FOIL - PK_X, X_FOIL + PK_X, 33))
-    walls = [X_T0, X_T0 + POD_WALL, X_T1 - POD_WALL, X_T1,
-             X_DIV - 0.10, X_DIV - 0.06, X_DIV + 0.06, X_DIV + 0.10]
-    for t in (0.25, 0.5, 0.75, 1.0):
-        walls += [X_T0 + POD_WALL + (POD_CORNER - POD_WALL) * t, X_T1 - POD_WALL - (POD_CORNER - POD_WALL) * t]
+    xs += list(np.linspace(X_T0, X_T1, 90))              # eased pod walls and seat back
+    xs += list(np.linspace(X_STERN + RF, X_STERN + 1.6, 30))  # ducktail sweep-up
+    walls = [X_T0, X_T1]
     xs = sorted(set(round(x, 5) for x in xs))
     xs = [x for x in xs if min(abs(x - w) for w in walls) > 0.025] + walls
     xs = sorted(xs)
@@ -523,7 +549,7 @@ def build_hull(mats, parent):
     uvl = me.uv_layers.new(name="UVMap")
     for poly in me.polygons:
         if poly.index >= n_loft or fv[poly.index] < 0:   # transom and stem cap: one solid texel
-            uv = (0.0015, 0.25) if poly.index >= n_loft else (0.9985, 0.25)
+            uv = (0.0015, 0.40) if poly.index >= n_loft else (0.9985, 0.25)   # white underside texel
             for li in poly.loop_indices:
                 uvl.data[li].uv = uv
             continue
@@ -549,7 +575,7 @@ def build_windscreens(mats, parent):
     """Low tinted aero windscreens molded onto the deck at the front of each trench: the base follows
     the deck surface and the screen's height runs out to nothing at both ends, so it sits flush."""
     k = (deck_hb(X_T1) - radii(X_T1)[0]) / DECK_N[-1]
-    yi, yo = 0.50 * k, 1.13 * k
+    yi, yo = 0.56 * k, 1.10 * k
     yc, hw = (yi + yo) / 2, (yo - yi) / 2
     H, R, C = 0.11, 10, 25
     verts, faces = [], []
@@ -612,84 +638,91 @@ def pivot_empty(name, loc, parent, rot=(0, 0, 0)):
     return e
 
 
+def bulb(x_nose, y, z, L, R, nr=40, nc=20):
+    """Slender torpedo bulb along x: short round nose, long fine taper aft."""
+    rings = []
+    for kk in range(1, nr):
+        s_ = kk / nr
+        r = R * math.sqrt(1 - (1 - s_ / 0.25) ** 2) if s_ < 0.25 else R * (1 - ((s_ - 0.25) / 0.75) ** 2) ** 1.4
+        r = max(r, 0.003)
+        rings.append([(x_nose - L * s_, y + r * math.cos(2 * math.pi * j / nc), z + r * math.sin(2 * math.pi * j / nc))
+                      for j in range(nc)])
+    return loft(rings)
+
+
+def merge_mi(parts):
+    """merge() with a material index per face: each part is (geometry, int or callable(face_no))."""
+    v, f, uv, mi = [], [], [], []
+    for (pv, pf, puv, _), m in parts:
+        off = len(v); v += pv; uv += puv
+        f += [tuple(i + off for i in face) for face in pf]
+        mi += [m(k) if callable(m) else m for k in range(len(pf))]
+    return v, f, uv, mi
+
+
 def build_foil(side, mats, parent):
-    """Tapered NACA carbon canting arm: it leaves the hull pocket with a gentle outward arch and
-    straightens down to the wing junction (35 deg from vertical, pivot to junction). Ultra-slim
-    high-aspect T wing with slight sweep and anhedral, compact teardrop fairing at the junction.
-    Pivot_Foil_* sits on the longitudinal cant axis; FoilArm_* is its mesh."""
+    """Curved AC40 canting arm: it leaves the hull pocket heading well outboard, then curves down
+    into a near-vertical lower leg (wing junction 35 deg from vertical, pivot to junction). Gloss white
+    over the upper arm, matte carbon on the lower leg, bulb and wings. Slender torpedo bulb, thin
+    high-aspect T wing with gentle sweep and anhedral. Pivot_Foil_* sits on the longitudinal cant axis;
+    FoilArm_* is its mesh."""
     name = "Port" if side > 0 else "Stbd"
     piv = pivot_empty(f"Pivot_Foil_{name}", foil_pivot(side), parent)
     L = (foil_pivot(side)[2] - FOIL_TIP_Z) / math.cos(ARM_ANG)
     dvec = lambda ang: np.array([0.0, side * math.sin(math.radians(ang)), -math.cos(math.radians(ang))])
     tip = dvec(35) * L
-    c1, c2 = dvec(50) * 0.8, tip - dvec(32) * 2.4
-    path = [dvec(50) * t for t in (-0.38, -0.25, -0.12)]
-    for t in np.linspace(0, 1, 30):
+    c1, c2 = dvec(56) * 1.2, tip - dvec(24) * 1.8
+    path = [dvec(56) * t for t in (-0.38, -0.25, -0.12)]
+    for t in np.linspace(0, 1, 40):
         path.append((1 - t) ** 3 * np.zeros(3) + 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t * t * c2 + t ** 3 * tip)
     frac = np.linspace(0, 1, len(path))
-    arm = sweep(path, list(0.70 - 0.28 * frac), 0.12, le_frac=0.40, n=18)
-    W, span = 36, 3.60                                   # high-aspect T wing, slight sweep and anhedral
+    n_sec = 36
+    arm = sweep(path, list(0.56 - 0.20 * frac), 0.12, le_frac=0.40, n=n_sec // 2)
+    k_white = int(0.70 * (len(path) - 1))                # white above, carbon below this ring
+    arm_mi = lambda k: (2 if k // n_sec < k_white else 0) if k < (len(path) - 1) * n_sec else (2 if k < (len(path) - 1) * n_sec + n_sec else 0)
+    W, span = 44, 3.90                                   # thin high-aspect T wing, gentle sweep, anhedral
     wp, wc = [], []
     for i in range(W + 1):
         q = 2 * i / W - 1; a = abs(q)
-        wp.append((tip[0] - 0.10 * a, tip[1] + q * span / 2, tip[2] - 0.07 * a ** 1.5))
-        c = 0.40 - 0.28 * a
-        if a > 0.85:
-            c *= math.sqrt(max(1 - ((a - 0.85) / 0.15) ** 2, 0.04))
+        wp.append((tip[0] + 0.05 - 0.22 * a ** 1.3, tip[1] + q * span / 2, tip[2] - 0.06 * a ** 1.6))
+        c = 0.36 - 0.25 * a
+        if a > 0.88:
+            c *= math.sqrt(max(1 - ((a - 0.88) / 0.12) ** 2, 0.03))
         wc.append(c)
-    wing = sweep(wp, wc, 0.09, le_frac=0.35, n=16)
-    Lb, Rb = 0.80, 0.070                                 # compact teardrop fairing at the junction
-    rings = []
-    for kk in range(1, 36):
-        s_ = kk / 36
-        r = Rb * math.sqrt(1 - (1 - s_ / 0.3) ** 2) if s_ < 0.3 else Rb * (1 - ((s_ - 0.3) / 0.7) ** 2) ** 1.2
-        r = max(r, 0.004)
-        rings.append([(0.30 - Lb * s_, tip[1] + r * math.cos(2 * math.pi * j / 20), tip[2] + r * math.sin(2 * math.pi * j / 20))
-                      for j in range(20)])
-    v, f, uv, mi = merge([(arm, 0), (wing, 0), (loft(rings), 1)])
-    new_obj(f"FoilArm_{name}", v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=piv, sharp_deg=60)
+    wing = sweep(wp, wc, 0.075, le_frac=0.30, n=16)
+    v, f, uv, mi = merge_mi([(arm, arm_mi), (wing, 0), (bulb(0.42, tip[1], tip[2], 1.00, 0.050), 0)])
+    new_obj(f"FoilArm_{name}", v, f, uv, [mats["foil"], mats["hardware"], mats["foil_white"]], mi,
+            parent=piv, sharp_deg=60)
     return piv
 
 
 def build_rudder(mats, parent):
-    """Transom-hung T rudder. RudderCassette is the fixed carbon housing on the transom centreline;
-    Pivot_Rudder sits on the vertical stock axis inside it, and Rudder_Pivot (stock, slim NACA blade,
-    T elevator, and the rudder head standing a little proud of the stern deck, raked aft) turns on it."""
-    zd = deck_z(X_STERN)
-    z_bot = interp(KEEL, X_STERN) - 0.04
-    z_top = zd + 0.10
-    path = [(X_RUD, 0, z) for z in np.linspace(z_bot, z_top, 10)]
-    tt = np.linspace(0, 1, len(path))
-    cas = sweep(path, [0.36 - 0.12 * max(t - 0.75, 0) / 0.25 for t in tt], 0.26, le_frac=0.30, n=16)
-    new_obj("RudderCassette", *cas[:3], [mats["hardware"]], parent=parent, sharp_deg=60)
+    """Centreline T rudder through the ducktail shelf. Pivot_Rudder sits on the vertical stock axis
+    (left unrotated: the sim turns its children about it); Rudder_Pivot holds the slim raked carbon
+    blade, the slim aero fairing standing on the aft deck, and the thin swept T elevator."""
+    zd = deck_z(X_RUD)
     piv = pivot_empty("Pivot_Rudder", (X_RUD, 0, zd), parent)
-    zr = z_bot - zd - 0.01                                # blade root, local
-    stock = tube((0, 0, zr + 0.02), (0, 0, z_top - zd + 0.03), 0.045)
-    rake = math.radians(14)
-    hl = 0.30
-    head_path = [(-hl * math.sin(rake) * t, 0, z_top - zd + 0.01 + hl * math.cos(rake) * t) for t in np.linspace(0, 1, 6)]
-    head = sweep(head_path, list(np.linspace(0.20, 0.12, 6)), 0.30, le_frac=0.35, n=12)
-    path = smooth_path([(0, 0, zr), (0, 0, zr - 1.0), (-0.02, 0, RUD_TIP_Z - zd)], 8)
-    t = np.linspace(0, 1, len(path))
-    blade = sweep(path, list(0.28 - 0.07 * t), 0.10, le_frac=0.33, n=16)
+    zr = under_z(X_RUD, 0.0) - zd + 0.02                 # blade root, just inside the shelf (local)
     zt = RUD_TIP_Z - zd + 0.05
-    W, span = 26, 1.60
+    rk = math.tan(math.radians(3.0))                     # tip raked slightly aft
+    path = [(-rk * (zr - z), 0, z) for z in np.linspace(zr + 0.10, RUD_TIP_Z - zd, 24)]
+    t = np.linspace(0, 1, len(path))
+    blade = sweep(path, list(0.27 - 0.06 * t), 0.10, le_frac=0.33, n=16)
+    xt = path[-1][0]
+    # slim aero fairing on the deck round the stock head, tapering up and aft
+    fp = [(-0.04 * u, 0, -0.01 + 0.13 * u) for u in np.linspace(0, 1, 8)]
+    fair = sweep(fp, [0.34 - 0.16 * u ** 1.5 for u in np.linspace(0, 1, 8)], 0.24, le_frac=0.40, n=14)
+    W, span = 32, 1.70
     wp, wc = [], []
     for i in range(W + 1):
         q = 2 * i / W - 1; a = abs(q)
-        wp.append((-0.02 - 0.06 * a, q * span / 2, zt - 0.03 * a ** 1.5))
-        c = 0.26 - 0.17 * a
-        if a > 0.85:
-            c *= math.sqrt(max(1 - ((a - 0.85) / 0.15) ** 2, 0.04))
+        wp.append((xt + 0.06 - 0.12 * a ** 1.3, q * span / 2, zt - 0.03 * a ** 1.6))
+        c = 0.25 - 0.17 * a
+        if a > 0.88:
+            c *= math.sqrt(max(1 - ((a - 0.88) / 0.12) ** 2, 0.03))
         wc.append(c)
-    elev = sweep(wp, wc, 0.09, le_frac=0.35, n=14)
-    rings = []
-    for kk in range(1, 30):
-        s_ = kk / 30
-        r = 0.035 * (math.sqrt(1 - (1 - s_ / 0.3) ** 2) if s_ < 0.3 else (1 - ((s_ - 0.3) / 0.7) ** 2) ** 1.2)
-        rings.append([(0.18 - 0.45 * s_, max(r, 0.006) * math.cos(2 * math.pi * j / 16), zt + max(r, 0.006) * math.sin(2 * math.pi * j / 16))
-                      for j in range(16)])
-    v, f, uv, mi = merge([(stock, 1), (head, 1), (blade, 0), (elev, 0), (loft(rings), 1)])
+    elev = sweep(wp, wc, 0.08, le_frac=0.30, n=14)
+    v, f, uv, mi = merge([(blade, 0), (fair, 1), (elev, 0), (bulb(xt + 0.22, 0.0, zt, 0.55, 0.032, 30, 16), 0)])
     new_obj("Rudder_Pivot", v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=piv, sharp_deg=60)
     return piv
 
@@ -705,10 +738,10 @@ def build_mast(mats, parent):
     cap and lower shrouds to deck-edge chainplates, headstay to the stem head."""
     from mathutils import Vector
     piv = pivot_empty("Pivot_Mast", (X_MAST, 0, deck_z(X_MAST)), parent, (0, -MAST_RAKE, 0))
-    path = [(0, 0, z) for z in np.linspace(-0.25, MAST_LEN, 36)]
+    path = [(0, 0, z) for z in np.linspace(-0.25, MAST_LEN, 48)]
     t = np.linspace(0, 1, len(path))
-    ch = [0.50 if tt < 0.6 else 0.50 - 0.26 * ((tt - 0.6) / 0.4) ** 1.3 for tt in t]
-    v, f, uv, _ = sweep(path, ch, 0.42, le_frac=0.25)
+    ch = [0.60 if tt < 0.55 else 0.60 - 0.30 * ((tt - 0.55) / 0.45) ** 1.4 for tt in t]
+    v, f, uv, _ = sweep(path, ch, 0.0, le_frac=0.18, sec=dsec(22, 0.30))   # 18 m D-section wing mast
     new_obj("Mast_Pivot", v, f, uv, [mats["hardware"]], parent=piv)
     bpy.context.view_layer.update()
     inv = piv.matrix_world.inverted()
@@ -732,9 +765,19 @@ def build_mast(mats, parent):
     return piv
 
 
-def deck_track(xc, bow, half, w=0.07, h=0.007):
+def deck_pad(xc, yc, r, h):
+    """Low flush round fitting moulded to the deck surface."""
+    rings = []
+    for rr, hh in ((r, -0.004), (r, 0.0), (0.8 * r, 0.8 * h), (0.4 * r, h), (0.02 * r, h)):
+        rings.append([(xc + rr * math.cos(a), yc + rr * math.sin(a),
+                       surface_z(xc + rr * math.cos(a), yc + rr * math.sin(a)) + hh)
+                      for a in np.linspace(0, 2 * math.pi, 16, endpoint=False)])
+    return loft(rings)
+
+
+def deck_track(xc, bow, half, w=0.07, h=0.007, arch=0.0):
     """Low curved track moulded to the deck: every point sits on the lofted deck surface, so it
-    runs flush over the spine instead of arching above it."""
+    runs flush over the spine (arch lifts its middle a little, for the traveller)."""
     rings = []
     for y in np.linspace(-half, half, 49):
         x = xc - bow * (1 - (y / half) ** 2)
@@ -743,17 +786,22 @@ def deck_track(xc, bow, half, w=0.07, h=0.007):
         prof = []
         for o, hh in ((-0.5, -0.004), (-0.5, 0.0), (-0.3, 0.8), (0.0, 1.0), (0.3, 0.8), (0.5, 0.0), (0.5, -0.004)):
             px, py = x + N[0] * o * w, y + N[1] * o * w
-            prof.append((px, py, surface_z(px, py) + (hh * h if hh > 0 else hh)))
+            lift = arch * (1 - (y / half) ** 2) ** 2 if hh > 0 else 0.0
+            prof.append((px, py, surface_z(px, py) + (hh * h + lift if hh > 0 else hh)))
         rings.append(prof)
     return loft(rings)
 
 
 def build_deck_gear(mats, parent):
     parts = []
-    parts.append((deck_track(1.40, -0.22, 0.85), 0))     # self-tacking jib track, curved aft
-    parts.append((deck_track(-4.72, 0.18, 0.95), 0))     # mainsheet traveller across the aft deck
+    parts.append((deck_track(1.40 * SX, -0.22, 0.85), 0))   # self-tacking jib track, curved aft
+    xt = X_RUD + 0.45                                    # low mainsheet traveller arch, fwd of the rudder
+    half = deck_hb(xt) - 0.22
+    parts.append((deck_track(xt, 0.10, half, w=0.09, h=0.020, arch=0.030), 0))
+    for side in (1, -1):                                 # flush end fittings
+        parts.append((deck_pad(xt - 0.10, side * (half + 0.06), 0.06, 0.008), 0))
     sx, sy, sz = stem_head()
-    parts.append((tube((sx - 0.05, 0, sz - 0.03), (sx - 0.05, 0, sz + 0.06), 0.03), 0))   # headstay tack
+    parts.append((deck_pad(sx - 0.10, 0.0, 0.05, 0.010), 0))   # flush forestay tack at the stem
     # helm wheels at the front of each helm seat, shaft into the seat back
     k = (deck_hb(X_DIV) - radii(X_DIV)[0]) / DECK_N[-1]
     x0 = X_DIV - 0.30
@@ -777,67 +825,101 @@ def build_deck_gear(mats, parent):
 
 
 
+def build_bowsprit(mats, parent):
+    """Slim straight carbon bowsprit running out level from the stem head."""
+    sx, sy, sz = stem_head()
+    v, f, uv, _ = tube((sx - 0.45, 0, sz - 0.035), (sx + 0.80, 0, sz - 0.02), 0.030, 0.018, n=14)
+    return new_obj("Bowsprit", v, f, uv, [mats["hardware"]], parent=parent)
+
+
 # ---------------------------------------------------------------- launch livery
 CYAN = (0, 210, 211)          # #00D2D3
 
 
-def make_livery(path, size=2048):
-    """Bake the AC40 launch livery onto the hull's UV layout (see build_hull): gloss white forward,
-    a diagonal halftone fade through midships into jet black aft, cyan stripes, chevrons and AC40
-    lettering along the aft topsides. V: port 0-0.5, starboard 0.5-1, each deck centre -> keel."""
-    from PIL import Image, ImageDraw, ImageFont
-    W = H = size
+def make_livery(path, W=4096, H=2048):
+    """Bake the AC40 launch livery onto the hull's UV layout (see build_hull): gloss white hull and
+    bustle bow to stern, a geometric triangle halftone fade (black, cyan, white) round the foil-arm
+    pockets into deep gloss black aft topsides and deck, and the big outlined AC40 graphic with cyan
+    slashes and accent line on the black aft topsides. V: port 0-0.5, starboard 0.5-1, each deck
+    centre -> keel. The underside (below the chine) stays white everywhere."""
+    from PIL import Image, ImageDraw, ImageFont, ImageFilter
     u = (np.arange(W) + 0.5) / W
     v = 1.0 - (np.arange(H) + 0.5) / H
     U, V = np.meshgrid(u, v)
     port = V < 0.5
     S = np.where(port, 2 * V, 2 * V - 1)
     X = X_STERN + U * LOA
-    T = np.clip((S - 0.30) / 0.25, 0, 1)                         # 0 sheer .. 1 chine on the topsides
-    top = (S > 0.30) & (S < 0.55)
-    Yg = np.where(S <= 0.30, S / 0.30 * 1.55, np.where(S <= 0.55, 1.55 + 0.62 * T, 2.17 + (S - 0.55) / 0.45 * 1.8))
-    xb = -0.35 + 0.75 * (Yg - 1.86)                              # diagonal fade line
-    d = np.clip(0.5 + (xb - X) / 2.2, 0, 1)                      # 0 white .. 1 black
-    cell = 0.075
-    a = (X + Yg) / math.sqrt(2) / cell; b = (X - Yg) / math.sqrt(2) / cell
-    dist = np.hypot(a - np.round(a), b - np.round(b)) * cell
-    r = 0.72 * cell * np.sqrt(d)
-    alpha = np.clip((r - dist) / 0.005 + 0.5, 0, 1) * (d > 0.01)    # anti-aliased dots
-    alpha = np.maximum(alpha, np.clip((d - 0.93) / 0.06, 0, 1))[..., None]   # dots close up smoothly into solid
-    img = (np.array([244, 245, 243]) * (1 - alpha) + np.array([10, 10, 12]) * alpha).astype(np.uint8)
-    # cyan accents on the black aft topsides
+    T = np.clip((S - 0.30) / 0.25, 0, 1)
+    deck = S <= 0.30
+    side = (S > 0.30) & (S <= 0.55)
     xs_ = np.linspace(X_STERN, X_BOW, 256)
     bh = [band_heights(q) for q in xs_]
-    ht = np.interp(X, xs_, [h[0] for h in bh])                   # side band height
-    hc = np.interp(X, xs_, [h[1] for h in bh])                   # chine depth below the deck edge
-    zt = T * ht                                                  # metres down from the deck edge
-    xend = -0.35 + 0.75 * (1.55 + T * 0.62 - 1.86) - 1.25        # where the solid black ends
-    cy = np.zeros_like(top)
-    cy |= top & (zt > 0.020) & (zt < 0.050) & (X < xend - np.abs(zt - 0.035) * 3.0)
-    cy |= top & (zt > 0.062) & (zt < 0.072) & (X < xend - 0.40 - np.abs(zt - 0.067) * 3.0)
-    for i in range(3):                                           # >>> chevrons pointing forward
-        xc = -0.35 + 0.75 * (1.55 + 0.38 - 1.86) - 1.55 - 0.20 * i
-        dz = zt - 0.165
-        xl = xc - 1.1 * np.abs(dz)
-        cy |= top & (np.abs(dz) < 0.075) & (X <= xl) & (X > xl - 0.050)
-    cy |= top & (zt > hc + 0.045) & (zt < hc + 0.056) & (X < xend - 0.9)   # pinstripe under the chine
+    ht = np.interp(X, xs_, [h[0] for h in bh])           # side band height
+    hc = np.interp(X, xs_, [h[1] for h in bh])           # chine depth below the deck edge
+    zt = T * ht                                          # metres down from the deck edge
+    Ym = np.where(deck, (0.30 - S) / 0.30 * 1.45, -zt)   # ~metres: inboard on deck, down the side
+    paint = np.where(deck, 1.0, np.where(side, np.clip((hc - zt) / 0.004 + 0.5, 0, 1), 0.0))
+    xb = X_FOIL - 0.30 + 0.45 * (Ym + 0.15)              # diagonal fade line through the pockets
+    d = np.clip(0.5 + (xb - X) / 2.6, 0, 1)              # 0 white .. 1 black
+    cell = 0.085                                         # triangle lattice
+    hgt = cell * math.sqrt(3) / 2
+    bb = Ym / hgt; aa = X / cell - 0.5 * bb
+    i0, j0 = np.floor(aa), np.floor(bb)
+    fa, fb = aa - i0, bb - j0
+    up = fa + fb >= 1
+    l1 = np.where(up, fa + fb - 1, 1 - fa - fb)
+    l2 = np.where(up, 1 - fa, fa)
+    l3 = np.where(up, 1 - fb, fb)
+    mb = np.minimum(np.minimum(l1, l2), l3)              # 0 on the edges .. 1/3 at the centroid
+    sc = np.sqrt(d)                                      # triangle scale for the coverage d
+    tri = np.clip((mb - (1 - sc) / 3) / (0.006 / hgt) + 0.5, 0, 1) * (d > 0.02)
+    hsh = np.modf(np.abs(np.sin(i0 * 12.9898 + j0 * 78.233 + up * 37.719) * 43758.5453))[0]
+    cyan_tri = (hsh < 0.24) & (d > 0.10) & (d < 0.76)
+    solid = np.clip((d - 0.84) / 0.08, 0, 1)            # triangles close up into solid black
+    WHITE, BLACK = np.array([246, 247, 245], float), np.array([6, 6, 8], float)
+    col = np.where((cyan_tri & (solid < 0.5))[..., None], np.array(CYAN, float), BLACK)
+    alpha = (np.maximum(tri, solid) * paint)[..., None]
+    img = WHITE * (1 - alpha) + col * alpha
+    # ---- big AC40 graphic on the black aft topsides: stretched italic letters with concentric
+    # white outline stripes, cyan calligraphic slashes and a horizontal cyan accent line
     font = ImageFont.truetype("/usr/share/fonts/opentype/inter/Inter-Black.otf", 400)
-    tm = Image.new("L", (2000, 600), 0)
+    tm = Image.new("L", (2600, 700), 0)
     ImageDraw.Draw(tm).text((50, 50), "AC40", font=font, fill=255)
     tm = tm.crop(tm.getbbox())
-    th = 0.15                                                    # letter height, m
-    tw = th * tm.width / tm.height
-    tm = np.asarray(tm.resize((int(tw * 1000), int(th * 1000)), Image.LANCZOS)) > 127
-    x0, ztop = -5.15, 0.09
-    xl = np.where(port, (x0 + tw) - X, X - x0)                   # reads bow-first on both sides
-    yl = zt - ztop
-    inside = top & (xl >= 0) & (xl < tw) & (yl >= 0) & (yl < th)
-    ci = np.clip((xl * 1000).astype(int), 0, tm.shape[1] - 1)
-    ri = np.clip((yl * 1000).astype(int), 0, tm.shape[0] - 1)
-    cy |= inside & tm[ri, ci]
+    th, stretch, shear, mg = 0.165, 1.9, 0.30, 0.04      # letter height m, width stretch, italic, margin
+    tw = th * tm.width / tm.height * stretch
+    PX = 1000                                            # canvas px per metre
+    tm = tm.resize((int(tw * PX), int(th * PX)), Image.LANCZOS)
+    cw, chh = int((tw + th * shear + 2 * mg) * PX), int((th + 2 * mg) * PX)
+    cv = Image.new("L", (cw, chh), 0)
+    cv.paste(tm, (int(mg * PX), int(mg * PX)))
+    cv = cv.transform(cv.size, Image.AFFINE, (1, shear, -shear * (th + mg) * PX, 0, 1, 0), Image.BICUBIC)
+    rings = [np.asarray(cv.filter(ImageFilter.MaxFilter(k))) > 127 if k > 1 else np.asarray(cv) > 127
+             for k in (41, 33, 21, 11, 1)]               # outer white, black, white, black, letter
+    gl = np.zeros(rings[0].shape, np.uint8)              # 0 none, 1 white, 2 black
+    for r_, c_ in zip(rings, (1, 2, 1, 2, 1)):
+        gl[r_] = c_
+    Wc, Hc = cw / PX, chh / PX
+    x0, ztop = -3.95 * SX, 0.035 - mg                    # canvas left edge (reading stern->bow), top
+    lx = np.where(port, (x0 + Wc) - X, X - x0)           # reads bow-first on both sides
+    ly = zt - ztop
+    inside = side & (lx >= 0) & (lx < Wc) & (ly >= 0) & (ly < Hc) & (paint > 0.5)
+    ci = np.clip((lx * PX).astype(int), 0, cw - 1)
+    ri = np.clip((ly * PX).astype(int), 0, chh - 1)
+    g = np.where(inside, gl[ri, ci], 0)
+    img[g == 1] = WHITE
+    img[g == 2] = BLACK
+    cy = np.zeros(X.shape, bool)
+    ylet = ly - mg                                       # 0 at the letter tops
+    for k, fx in enumerate((0.10, 0.36, 0.60, 0.86)):    # calligraphic slashes, thick at the foot
+        cx = mg + fx * (tw + th * shear)
+        q = (lx - cx) + (ylet - th / 2) * 0.62
+        w = 0.005 + 0.016 * np.clip(ylet / th, 0, 1) * (1.0 if k % 2 == 0 else 0.6)
+        cy |= side & (np.abs(q) < w / 2) & (ylet > -0.025 - 0.01 * k) & (ylet < th + 0.02) & (paint > 0.5)
+    za = ztop + mg + 0.58 * th                           # horizontal accent line through the word
+    cy |= side & (np.abs(zt - za) < 0.0045) & (X > -4.95 * SX) & (X < -1.55 * SX) & (paint > 0.5)
     img[cy] = CYAN
-    img[:, : max(int(0.004 * W), 2)] = (10, 10, 12)              # transom texel column stays black
-    Image.fromarray(img).save(path)
+    Image.fromarray(img.astype(np.uint8)).save(path)
     return path
 
 
@@ -854,6 +936,14 @@ def tex_material(name, img, rough, coat=0.0):
     return m
 
 
+def coat_material(name, rgb, rough, coat):
+    m = material(name, rgb, rough)
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    bsdf.inputs["Coat Weight"].default_value = coat
+    bsdf.inputs["Coat Roughness"].default_value = 0.03
+    return m
+
+
 # ---------------------------------------------------------------- main
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -863,12 +953,13 @@ def main():
     os.makedirs(sim_dir, exist_ok=True)
     img = bpy.data.images.load(make_livery(os.path.join(sim_dir, "livery_launch.png")))
     mats = {
-        "livery": tex_material("Livery_Hull", img, 0.12, coat=0.9),      # gloss marine paint
+        "livery": tex_material("Livery_Hull", img, 0.10, coat=1.0),      # gloss marine paint + clearcoat
         "deck": tex_material("Deck_Livery", img, 0.45),
         "trim": material("Trim_DeckEdge", (0.02, 0.02, 0.022), 0.32),
-        "cockpit": material("Cockpit_Carbon", (0.022, 0.022, 0.025), 0.85),   # matte dark carbon
-        "hardware": material("Satin_Carbon", (0.03, 0.03, 0.033), 0.32),
-        "foil": material("Foil_Carbon", (0.03, 0.03, 0.033), 0.30),
+        "cockpit": material("Cockpit_Carbon", (0.022, 0.022, 0.025), 0.75),   # matte dark carbon
+        "hardware": material("Satin_Carbon", (0.03, 0.03, 0.033), 0.40),       # satin carbon
+        "foil": material("Foil_Carbon", (0.028, 0.028, 0.031), 0.48),        # matte carbon
+        "foil_white": coat_material("Foil_White", (0.90, 0.905, 0.90), 0.12, 0.9),
         "window": material("Window_Tint", (0.02, 0.025, 0.03), 0.06, 0.3),
     }
     root = bpy.data.objects.new("AC40", None)
@@ -881,6 +972,7 @@ def main():
     build_foil(1, mats, root)
     build_foil(-1, mats, root)
     build_mast(mats, root)
+    build_bowsprit(mats, root)
 
     import bmesh, shutil
     for ob in scn.objects:
