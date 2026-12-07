@@ -1758,7 +1758,7 @@ export function createBoat(opts = {}) {
   const updateShown = (S) => (classModel ? classModel.update(S) : update(S));
   // first person: the helm's eye in the boat frame (+ gaze), and the helm's own head / figure hidden while looking out of it
   let classId = null, fpOn = false;
-  const headParts = [head, neck, cap, brim, shades];
+  const headParts = [head, neck, cap, brim, shades, torso, vest, pelvis];   // arms and legs stay: the hands on the sheet and tiller
   function helmEye(S, out) {
     if (classModel) return classHelmEye(classId, classModel, S, out);
     out.eye.copy(crewOut.eye); out.dip = 7; out.lee = 10;
