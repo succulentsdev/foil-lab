@@ -139,6 +139,8 @@ Global Volume        Bloom (threshold 0.9 display-referred), tonemapping None (s
 
 ---
 
+> Phase 3a delivered as a conversion pipeline (unity/tools) instead of hand-ported shaders: see README.
+
 ## 5. Decisions needed before Phase 2
 
 1. **Unity version:** recommend Unity 6 LTS (6000.0).

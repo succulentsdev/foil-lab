@@ -11,7 +11,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 |---|---|
 | 1 Audit and blueprint | done |
 | 2 Core simulation | **done, awaiting first compile in Unity** (written without a C# compiler; see "First open") |
-| 3 Rendering, water, terrain, shaders | next |
+| 3a Water and sky (shader pipeline) | **done, awaiting first compile in Unity** |
+| 3b Atmosphere, terrain, lakebed, wakes / spray, boat materials (ACES), refraction + planar reflection | next |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
 
@@ -38,6 +39,51 @@ Tests/EditMode/
   PhysicsGatesTests.cs  tests/_physics_gates.mjs, gate for gate (39 run; the shoreline autopilot gate waits for course.js)
   Golden/*.txt          written by `node tests/_unity_golden.mjs` from the repo root
 ```
+
+### Phase 3a contents: water and sky
+
+The web water is ~1,600 lines of GLSL built at load time from look tables. Instead of a hand port, a pipeline converts
+the exact GLSL the browser compiles, so the Unity shaders compute the same thing and can be regenerated after any web
+change:
+
+```
+unity/tools/
+  build_shaders.sh       one command: extract -> convert -> generate (node >= 20, python3)
+  extract_env.mjs        runs env.js in Node against stub/three-stub.mjs: final GLSL + the uniforms createEnvironment()
+                         builds (night, and after setTimeOfDay('day'))
+  glsl2hlsl.py           GLSL -> HLSL, maths text unchanged (types, splats, column-major matrices, M*v -> mul,
+                         textures, atan2, mod, reserved names); test_glsl2hlsl.py pins every rewrite (18 cases)
+  gen_varyings.py        the vertex -> fragment struct for each converted pair
+  gen_envdata.py         the captured uniforms as C# (EnvLookData.cs)
+Assets/FoilLab/Shaders/
+  Water.shader, Sky.shader              URP wrappers (blend / cull / queue as three's materials)
+  Include/FoilLabGlslCompat.hlsl        three.js built-ins for URP: cameraPosition, viewMatrix (with the z mirror),
+                                        projectionMatrix, the sun shadow (URP main light), the PMREM (reflection probe)
+  Generated/*.hlsl                      converted env.js WATER_VS / WATER_FS / WATER_FS_LITE / SKY_VS / SKY_FS
+Assets/FoilLab/Runtime/Presentation/
+  Generated/EnvLookData.cs   260 web uniform values (night / day water and sky), linear colours, web frame
+  WaterUniformDriver.cs      env.update's water inputs per frame: clock, wind and ripple clock, Gerstner + micro
+                             tables, glint roughness, noise, whitecaps, under-water, grid snap, boat clear zone,
+                             foam contacts (piercings, hull contacts, ventilation flashes)
+  EnvironmentView.cs         builds the 383² water grid and the sky dome, applies the look, feeds the materials,
+                             aims the main light along env's moon / sun
+Tests/EditMode/EnvironmentParityTests.cs   micro-wave table vs the web's (matches to 2e-15 in a Python cross-check),
+                             water grid, look tables, generated sources free of GLSL
+```
+
+Wired now: Gerstner waves shared with the physics, micro waves, wind ripples and slicks, glitter, foam at contacts and
+whitecaps, the depth-tinted body (shore field off: open water everywhere), fog, the procedural sky with moon / sun disc,
+URP sun shadows on the water. Off until their producers are ported (the shader already has each switch): refraction
+(USE_REFR), planar reflection (USE_PLANAR), the GPU wake field (USE_WAKE), the atmosphere's sky and fog by day
+(uAtmOn; day uses env's own look until then), shore distance fields and lights (terrain).
+
+First-compile risks in this phase (nothing here has been through a shader compiler):
+- each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
+  as separate programs; if your Unity version objects, the fallback is merging the two halves' uniforms
+- the generated HLSL is mechanically converted; a compiler error will name a line in `Generated/*.hlsl`, which maps
+  back to one GLSL construct to add to `glsl2hlsl.py` (and a test)
+- these shaders are display-referred, like the web's: keep URP tonemapping off. Boat and terrain materials will look
+  untonemapped until 3b adds the web's per-material ACES
 
 ## First open (one time)
 
@@ -76,6 +122,15 @@ To regenerate the golden traces after a physics change on the web side: `node te
 5. **GameObject → 3D Object → Plane** → name `Water` → position (0, 0, 0), scale (200, 1, 200), a flat blue URP Lit material (stand-in until the phase 3 water shader).
 6. Select `Main Camera` → position (−12, 6, −14), rotation (15, 40, 0) or simply watch from the Scene view (the boat sails off along +X, wind blowing toward +Z).
 7. Press Play. The `Sim` Inspector shows live telemetry: at 15 kt / 100° the Hobie lifts onto her foils and settles in the gate band (15–18.5 kt, 0.35–0.5 m ride) within about 30 s. Edit the settings' controls during Play to drive her (Live Controls on).
+
+### Phase 3a scene additions (water and sky)
+
+1. Delete the stand-in `Water` plane.
+2. **GameObject → Create Empty** → name `Environment` → **Add Component → Environment View**: Runner = `Sim`, View Camera = `Main Camera`, Main Light = `Directional Light`, Day on, Quality High.
+3. Select `Global Volume` → its profile → **Tonemapping** override: Mode **None** (or remove the override).
+4. `Directional Light`: Shadow Type **Soft Shadows** (the water shows the boat's shadow by day). Its rotation is set every frame.
+5. `Main Camera`: Rendering → Post Processing on, HDR on; Environment → Background Type **Solid Color** (the sky dome draws the sky).
+6. Play: the lake and sky are the web build's; switch Day off on `Environment` for the moonlit look.
 
 Expected frames: the bow points roughly toward +X, the wind comes from −Z (it blows toward +Z, the web's −z mirrored), so on starboard tack the crew sits on the boat's starboard side, which is local −Z in Unity (+z in the sim frame).
 

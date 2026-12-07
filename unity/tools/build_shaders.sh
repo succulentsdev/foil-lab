@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# build_shaders.sh — regenerate the Unity water / sky HLSL and look data from the web build's env.js.
+# Run from anywhere; needs node (>= 20) and python3. Re-run whenever env.js / look.js / waterOptics.js change.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; repo="$(cd "$here/../.." && pwd)"
+out="$(mktemp -d)"; gen="$repo/unity/FoilLab/Assets/FoilLab/Shaders/Generated"; data="$repo/unity/FoilLab/Assets/FoilLab/Runtime/Presentation/Generated"
+mkdir -p "$gen" "$data"
+( cd "$repo" && node --import ./unity/tools/stub/register.mjs unity/tools/extract_env.mjs "$out" )
+drop=sunShadowR,wideShadowR,wUnpackDepth,sunShadow,wideShadow
+conv() { python3 "$here/glsl2hlsl.py" "$out/glsl/$1.glsl" "$gen/$2.hlsl" --prefix "$3" --stage "$4" --drop "$drop" --cube uEnvMap --varyings "$out/$2.json" --source-note "env.js $1"; }
+conv WATER_VS WaterVS water_vs vertex
+conv WATER_FS WaterFS water_fs fragment
+conv WATER_FS_LITE WaterFSLite water_fs fragment
+conv SKY_VS SkyVS sky_vs vertex
+conv SKY_FS SkyFS sky_fs fragment
+python3 "$here/gen_varyings.py" "$out/WaterVS.json" "$out/WaterFS.json" "$gen/WaterVaryings.hlsl" FL_WATER
+python3 "$here/gen_varyings.py" "$out/SkyVS.json" "$out/SkyFS.json" "$gen/SkyVaryings.hlsl" FL_SKY
+python3 "$here/gen_envdata.py" "$out/uniforms.json" "$data/EnvLookData.cs"
+echo "build_shaders: wrote $gen and $data/EnvLookData.cs"

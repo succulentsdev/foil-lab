@@ -3,6 +3,7 @@
     "rootNamespace": "FoilLab.Tests",
     "references": [
         "FoilLab.Sim",
+        "FoilLab.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
