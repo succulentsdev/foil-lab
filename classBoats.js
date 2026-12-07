@@ -199,14 +199,14 @@ function buildIlca(M) {
   const ap = appendages(p, M, group);
   group.add(rod(V(-2.05, deck + 0.05, 0), V(-1.1, deck + 0.12, 0), 0.016, M.carbon));   // tiller
   const crew = new THREE.Group(); group.add(crew);
-  const s = sailor(M); s.position.set(-0.9, deck - 0.05, 0.62); s.rotation.x = -1.05; crew.add(s);   // hiking out
+  const s = sailor(M); s.position.set(-0.9, deck - 0.05, 0.62); s.rotation.x = 1.05; crew.add(s);   // hiking out
   const st = { side: 1, init: false };
   function update(S) {
     rig.rotation.y = S.sail.mainAngle;
     sail.scale.z = Math.sign(S.sail.mainAngle) || 1;
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
-    s.rotation.x = -(S.crew.mode === 'tramp' ? 0.3 : 1.05);
+    s.rotation.x = (S.crew.mode === 'tramp' ? 0.3 : 1.05);
   }
   return { group, update, ap, helmFigures: [s] };
 }
@@ -339,7 +339,7 @@ function buildHobie16(M) {
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     const mode = S.crew.mode;
-    s.rotation.x = -(mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05);
+    s.rotation.x = (mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05);
     s.position.z = mode === 'trapeze' ? 1.25 : 1.0;
     if (!st.glb && st.look++ % 30 === 0) {
       const m = group.getObjectByName('Pivot_Mast');
@@ -393,7 +393,7 @@ function buildNacra17(M) {
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     const mode = S.crew.mode;
-    for (const s of sailors) { s.rotation.x = -(mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05); s.position.z = mode === 'trapeze' ? H.centreZ + 0.9 : H.centreZ; }
+    for (const s of sailors) { s.rotation.x = (mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05); s.position.z = mode === 'trapeze' ? H.centreZ + 0.9 : H.centreZ; }
     glbFoils(group, ap);                                    // glb boards / rudders replace the drawn ones once loaded
     const rud = clamp(+S.rudder || 0, -0.6, 0.6);
     for (const r of ap.rudders) r.rotation.y = rud;
@@ -456,7 +456,7 @@ function buildSoftMono(M, id, o) {
     const mode = S.crew.mode, lv = Number.isFinite(S.crew.lever) ? S.crew.lever : 1;
     for (const s of sailors) {
       s.position.z = Math.max(0.3, Math.min(lv, (o.rack ? o.rack.out : H.beamOverall / 2) + (mode === 'trapeze' ? 1.0 : 0.2)));
-      s.rotation.x = -(mode === 'trapeze' && lv > (o.rack ? o.rack.out : H.beamOverall / 2) ? 1.45 : lv < 0.6 ? 0.2 : mode === 'tramp' ? 0.3 : 1.05);
+      s.rotation.x = (mode === 'trapeze' && lv > (o.rack ? o.rack.out : H.beamOverall / 2) ? 1.45 : lv < 0.6 ? 0.2 : mode === 'tramp' ? 0.3 : 1.05);
     }
     if (!st.glb && st.look++ % 30 === 0) {
       const pm = group.getObjectByName('Pivot_Mast'), pb = group.getObjectByName('Pivot_Boom');
@@ -515,8 +515,8 @@ const buildImoca = (M) => buildSoftMono(M, 'imoca', {
 //  pose:     'sit'  dinghies and cats: sit / hike / wire from the physics crew mode and hike fraction
 //            'stand' / 'seat': fixed stations (wheel, pod, cockpit side)
 //  eyeH:     standing eye height above the sole;  dip / lee: gaze, degrees below the horizon and toward the leeward bow
-// Stations: J-class helm cockpit aft of the wheel (build_j-class.py COCKPITS.helm, wheel x −14.6), IMOCA aft cockpit
-// side outboard of the coaming (build_imoca.py X_COCKPIT −5.1 … transom, COCKPIT_HALF 1.58), AC75 aft crew pods, AC50
+// Stations: J-class helm cockpit aft of the wheel (build_j-class.py COCKPITS.helm, wheel x −14.6), IMOCA aft cockpit sole
+// inside the coaming (build_imoca.py X_COCKPIT −5.1 … transom, COCKPIT_HALF 1.58), AC75 aft crew pods, AC50
 // windward hull trench aft, skiffs and dinghies at the aft end of the rack / side deck, cats on the windward hull aft.
 // The deck height under the station is ray-cast from the model actually drawn (glb or procedural), so the eye sits on it.
 const HELM = {
@@ -525,7 +525,7 @@ const HELM = {
   ilca: { x: -0.85, rail: 0.64, pose: 'sit', wire: false, dip: 7, lee: 10 },
   '49er': { x: -1.10, rail: 1.42, pose: 'sit', wire: true, dip: 7, lee: 10 },
   skiff18: { x: -1.35, rail: 2.05, pose: 'sit', wire: true, dip: 7, lee: 10 },
-  imoca: { x: -7.8, rail: 1.75, pose: 'seat', dip: 5, lee: 6 },
+  imoca: { x: -7.8, rail: 1.30, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },   // standing in the aft cockpit, eye over the coachroof
   jclass: { x: -15.5, rail: 0.95, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },
   ac75: { x: -8.3, rail: 1.31, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },
   ac50: { x: -4.7, rail: 3.835, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },
