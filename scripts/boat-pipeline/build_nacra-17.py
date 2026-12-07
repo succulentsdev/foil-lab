@@ -157,7 +157,7 @@ def beam_along(p0, p1, section, stations=4, taper=None):
 
 
 def foil_section(chord, thick, n=28):
-    """NACA 00tt, leading edge at x = chord (+X), trailing edge at 0."""
+    """NACA 00tt, rounded leading edge at x = 0, sharp trailing edge at x = chord. Callers negate x (and y) so the nose faces +X."""
     pts = []
     for k in range(n):
         a = 2 * math.pi * k / n
@@ -439,7 +439,7 @@ def build_daggerboard(name, side, mats, parent):
             q = (k - (len(path) - n_tip) + 1) / n_tip
             chord *= math.sqrt(max(1 - q ** 2, 0.04))
         ny, nz = tv[1], -tv[0]
-        rings.append([(a - chord * 0.5, p[0] + b * ny, p[1] + b * nz) for a, b in foil_section(chord, 0.12)])
+        rings.append([(chord * 0.5 - a, p[0] - b * ny, p[1] - b * nz) for a, b in foil_section(chord, 0.12)])   # nose +X
     bv, bf, buv, _ = loft(rings)
     hv, hf, huv, _ = beam_along((0, 0, 0.04), (0, 0, 0.08), rounded_rect(0.17, 0.035), 2)
     v, f, uv = merge([(bv, bf, buv), (hv, hf, huv)])
@@ -467,7 +467,7 @@ def build_rudder(name, side, mats, parent):
         t = k / 25
         c = 0.25 - 0.06 * t ** 1.3
         xr = -0.04 + 0.02 * t
-        rings.append([(xr - c + a, b, -span * t) for a, b in foil_section(c, 0.12)])
+        rings.append([(xr - a, -b, -span * t) for a, b in foil_section(c, 0.12)])   # nose +X
     bv, bf, buv, _ = loft(rings)
     # T elevator: level, NACA 0010, 0.62 span, elliptical tips, centred under the blade
     ez = -span + 0.015
@@ -475,7 +475,7 @@ def build_rudder(name, side, mats, parent):
     for k in range(31):
         t = -1 + 2 * k / 30
         c = 0.13 * math.sqrt(max(1 - t ** 4, 0.05))
-        erings.append([(-0.03 - c * 0.85 + a, 0.31 * t, ez + b) for a, b in foil_section(c, 0.10)])
+        erings.append([(-0.03 + c * 0.15 - a, 0.31 * t, ez - b) for a, b in foil_section(c, 0.10)])   # nose +X
     ev, ef, euv, _ = loft(erings)
     v2, f2, uv2 = merge([(bv, bf, buv), (ev, ef, euv)])
     off = len(v); v += v2; uv += uv2; f += [tuple(i + off for i in face) for face in f2]; mi += [1] * len(f2)
