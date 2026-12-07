@@ -291,6 +291,73 @@
         "frame_hobie16",
         "tramp_hobie16"
       ]
+    },
+    "corsair-f27": {
+      "slug": "corsair-f27",
+      "name": "Corsair F27",
+      "classId": null,
+      "modelPath": "models/boats/corsair-f27/model.glb",
+      "blendPath": "models/boats/corsair-f27/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "Corsair F27",
+        "classId": null,
+        "type": "trimaran",
+        "loa": 8.25,
+        "beam": 5.82,
+        "hullDepth": 1.38,
+        "mastHeight": 10.55,
+        "draft": 1.5,
+        "waterlineOffsetY": 0.36,
+        "hasFoils": false,
+        "foilType": "daggerboard",
+        "rudderCount": 1,
+        "sailType": "soft_main",
+        "hasJib": true,
+        "hullCenterOffset": 2.535,
+        "slug": "corsair-f27"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          1.62,
+          1.448,
+          0.0
+        ],
+        "Pivot_Boom": [
+          1.508,
+          1.906,
+          0.0
+        ],
+        "Pivot_Centerboard": [
+          1.12,
+          1.498,
+          0.0
+        ],
+        "Pivot_Rudder": [
+          -4.15,
+          0.75,
+          0.0
+        ],
+        "Pivot_Rudder_Kickup": [
+          -4.17,
+          0.17,
+          0.0
+        ],
+        "Pivot_Fold_Port": [
+          2.0,
+          0.99,
+          -1.99
+        ],
+        "Pivot_Fold_Stbd": [
+          2.0,
+          0.99,
+          1.99
+        ]
+      },
+      "bytes": 2053392,
+      "tris": 89888,
+      "updated": "2026-12-07T00:00:05Z",
+      "buildScript": "scripts/boat-pipeline/build_corsair-f27.py"
     }
   }
 }
