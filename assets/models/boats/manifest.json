@@ -307,10 +307,10 @@
         "hullLength": 5.49,
         "beam": 4.25,
         "hullBeam": 1.86,
-        "hullDepth": 0.75,
+        "hullDepth": 0.58,
         "mastHeight": 10.2,
-        "draft": 1.54,
-        "waterlineOffsetY": 0.14,
+        "draft": 1.53,
+        "waterlineOffsetY": 0.13,
         "hasFoils": false,
         "foilType": "none",
         "rudderCount": 1,
@@ -322,12 +322,12 @@
       "pivots": {
         "Pivot_Mast": [
           0.3,
-          0.494,
+          0.469,
           0.0
         ],
         "Pivot_Boom": [
           0.271,
-          1.043,
+          1.018,
           0.0
         ],
         "Pivot_Rudder": [
@@ -337,13 +337,13 @@
         ],
         "Pivot_Centerboard": [
           -0.25,
-          -0.139,
+          -0.129,
           0.0
         ]
       },
-      "bytes": 744316,
-      "tris": 32438,
-      "updated": "2026-12-06T23:45:01Z",
+      "bytes": 801412,
+      "tris": 34102,
+      "updated": "2026-12-07T00:10:00Z",
       "buildScript": "scripts/boat-pipeline/build_18ft-skiff.py"
     }
   }

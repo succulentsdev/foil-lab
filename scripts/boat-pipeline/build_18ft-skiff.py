@@ -20,22 +20,62 @@ SLUG = "18ft-skiff"
 LOA_HULL = 5.49                          # 18 ft hull
 X_STERN, X_BOW = -LOA_HULL / 2, LOA_HULL / 2
 WING_HALF = 2.125                       # 4.25 m tip to tip across the racks
-N_STATIONS = 64
+N_STATIONS = 80
 N_SIDE = 18                             # points down each side, gunwale -> keel
 N_DECK = 8                              # points across each half deck
 
-# Keel (rocker) z(x): flat run aft, transom just immersed, V forefoot rising to the plumb stem.
-KEEL = [(-2.745, -0.06), (-2.2, -0.10), (-1.4, -0.13), (-0.6, -0.14), (0.2, -0.135),
-        (1.0, -0.12), (1.7, -0.09), (2.2, -0.055), (2.55, -0.02), (2.745, 0.02)]
-# Sheer z(x): low freeboard, rising toward the bow.
-SHEER = [(-2.745, 0.360), (-1.8, 0.372), (-0.8, 0.392), (0.2, 0.420), (1.2, 0.468),
-         (2.0, 0.530), (2.5, 0.580), (2.745, 0.610)]   # deeper topsides, high bow (Grant's photos, Dec 6)
-# Half-breadth at the gunwale: 1.86 m max beam, wide flat stern, fine plumb-stemmed entry.
+# Hull lines are written over t = (x - X_STERN) / LOA_HULL (0 transom, 1 bow tip), sampled densely for interp().
+KEEL_Z, KEEL_AFT_RISE, T_MID = -0.13, 0.04, 0.55
+SHEER_AFT, SHEER_RISE = 0.36, 0.07      # straight sheer, 7 cm rise transom -> bow
+STEM_RAKE = math.radians(32.0)          # straight stem, raked aft from the deck tip (ASKO side photo)
+STEM_FOOT_Z, FOREFOOT_P = 0.10, 1.5     # where the forefoot curve hands over to the straight stem
+
+
+def _t(x):
+    return min(max((x - X_STERN) / LOA_HULL, 0.0), 1.0)
+
+
+def sheer_line(x):
+    return SHEER_AFT + SHEER_RISE * _t(x)
+
+
+def _forefoot():
+    """Superellipse forefoot from midships (level) up to the stem foot, ending at the stem's slope."""
+    m = 1 / math.tan(STEM_RAKE)
+    x0, xf = X_STERN + T_MID * LOA_HULL, X_BOW - (sheer_line(X_BOW) - STEM_FOOT_Z) / m
+    dx, dz, p = xf - x0, STEM_FOOT_Z - KEEL_Z, FOREFOOT_P
+    g = lambda u: 1 - (1 - u ** p) ** (1 / p)
+    gp = lambda u: u ** (p - 1) * (1 - u ** p) ** (1 / p - 1)
+    lo, hi = 0.01, 0.999999
+    for _ in range(80):                                    # end slope of the curve = stem slope
+        c = (lo + hi) / 2
+        lo, hi = (c, hi) if c * gp(c) / g(c) < m * dx / dz else (lo, c)
+    return x0, xf, dx, dz, m, g, c
+
+
+def keel_line(x):
+    """Flat planing run (a hair of rocker toward the transom) to midships, then a monotonic rising
+    forefoot that runs tangent into a straight raked stem meeting the deck at the bow tip."""
+    t = _t(x)
+    if t <= T_MID:
+        return KEEL_Z + KEEL_AFT_RISE * ((T_MID - t) / T_MID) ** 2
+    x0, xf, dx, dz, m, g, c = _FF
+    if x < xf:
+        return KEEL_Z + dz * g(c * (x - x0) / dx) / g(c)
+    return STEM_FOOT_Z + m * (min(x, X_BOW) - xf)
+
+
+_FF = _forefoot()
+_XS = [X_STERN + LOA_HULL * (1 - (1 - k / 240) ** 1.6) for k in range(241)]   # denser toward the stem
+KEEL = [(x, keel_line(x)) for x in _XS]
+SHEER = [(x, sheer_line(x)) for x in _XS]
+# Half-breadth at the gunwale: 1.86 m max beam, wide flat stern, fine sharp entry.
 HALF_W = [(-2.745, 0.800), (-2.2, 0.870), (-1.4, 0.920), (-0.6, 0.930), (0.2, 0.900),
-          (0.9, 0.795), (1.5, 0.620), (2.0, 0.420), (2.4, 0.220), (2.65, 0.080), (2.745, 0.010)]
-# Bottom deadrise (deg): sharp V in the forward third, flat planing run aft.
-DEADRISE = [(-2.745, 2.0), (-1.5, 3.0), (-0.4, 6.0), (0.6, 14.0), (1.2, 24.0), (1.8, 34.0),
-            (2.3, 42.0), (2.745, 48.0)]
+          (0.9, 0.795), (1.5, 0.620), (2.0, 0.420), (2.4, 0.220), (2.65, 0.080), (2.745, 0.004)]
+# Bottom deadrise (deg): flat hard-chined run through the aft 65 %, fine V in the forward 35 %.
+DEADRISE = [(X_STERN + LOA_HULL * t,
+             3.0 + 47.0 * (lambda u: u * u * (3 - 2 * u))(min(max((t - T_MID) / (1 - T_MID), 0.0), 1.0)) ** 1.3)
+            for t in np.linspace(0, 1, 41)]
 FLARE_T = [(-2.745, 0.08), (0.0, 0.10), (1.5, 0.16), (2.745, 0.20)]   # topside flare, more in the flared bow
 FLARE = 0.10                            # nominal (strut feet)
 CROWN = 0.05
@@ -50,6 +90,7 @@ BOOM_LEN = 3.95
 GOOSENECK_Z = 0.55                      # above the step: boom ~0.6 m above the sheer
 CB_X = -0.25                            # centreboard axis, in the cockpit aft of the mast
 PROD_X0, PROD_LEN = 1.45, 4.40          # spinnaker pole from the foredeck, ~3.1 m beyond the stem (side photo)
+PROD_TIP_Z = 0.36 + 0.07 + 0.12         # pole nearly level, exiting just over the stem tip
 GANTRY_X = X_STERN - 0.65               # rudder axis 0.65 m aft of the transom
 COCKPIT_FWD, COCKPIT_AFT = MAST_X - 0.25, X_STERN + 0.06
 COCKPIT_D, SIDE_DECK = 0.17, 0.22
@@ -179,6 +220,11 @@ def smooth01(t):
     return t * t * (3 - 2 * t)
 
 
+def crown(x):
+    """Deck camber, faded out over the last 0.5 m so the deck meets the raked stem in a clean point."""
+    return CROWN * smooth01((X_BOW - x) / 0.5)
+
+
 def cockpit_depth(x):
     """Recess of the open cockpit below the deck, ramped into the forward and aft bulkheads."""
     return COCKPIT_D * smooth01((COCKPIT_FWD - x) / 0.12)   # floor runs straight out the open transom
@@ -195,9 +241,9 @@ def half_section(x):
     # deck: crowned foredeck; aft of the mast the inner part drops into the open cockpit, leaving side decks
     cw = max(w - SIDE_DECK, 0.3 * w)
     d = cockpit_depth(x)
-    ys = [cw * k / 5 for k in range(6)] + [cw + 0.012, cw + 0.5 * (w - cw)]
+    ys = [cw * k / 5 for k in range(6)] + [cw + min(0.012, 0.25 * (w - cw)), cw + 0.5 * (w - cw)]
     for k, y in enumerate(ys[:N_DECK]):
-        pts.append((y, zs + CROWN * (1 - (y / w) ** 2) - (d if k <= 5 else 0.0))); deck.append(True)
+        pts.append((y, zs + crown(x) * (1 - min(y / w, 1.0) ** 2) - (d if k <= 5 else 0.0))); deck.append(True)
     # straight flared topside -> crisp chine (a chine flat from midships aft) -> straight V bottom
     kf = smooth01((0.9 - x) / 0.9)                         # 1 aft of midships, 0 at x >= 0.9
     fw, fh = KNUCKLE[0] * kf, KNUCKLE[1] * kf
@@ -239,12 +285,14 @@ def build_hull(mats, parent):
     from mathutils.geometry import tessellate_polygon
     for tri in tessellate_polygon([[Vector(p) for p in rings[0]]]):
         f.append(tuple(tri)); mi.append(0)
-    return new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent)
+    ob = new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent)
+    ob.data.set_sharp_from_angle(angle=math.radians(28))   # crisp chines, stem and deck edge
+    return ob
 
 
 def deck_z(x, y=0.0):
     w = max(interp(HALF_W, x), 0.004)
-    return interp(SHEER, x) + CROWN * (1 - min(abs(y) / w, 1) ** 2)
+    return interp(SHEER, x) + crown(x) * (1 - min(abs(y) / w, 1) ** 2)
 
 
 # ---------------------------------------------------------------- wings (racks) and trampolines
@@ -343,15 +391,23 @@ def build_wing_tramps(mats, parent):
 # ---------------------------------------------------------------- bowsprit, gantry
 def prod_point(x):
     """Point on top of the spinnaker pole at station x."""
-    z0, tip_x, tip_z = deck_z(PROD_X0) + 0.04, PROD_X0 + PROD_LEN, interp(SHEER, X_BOW) + 0.16
+    z0, tip_x, tip_z = deck_z(PROD_X0) + 0.04, PROD_X0 + PROD_LEN, PROD_TIP_Z
     return (x, 0.0, z0 + (tip_z - z0) * (x - PROD_X0) / (tip_x - PROD_X0) + 0.035)
+
+
+def bobstay_anchor():
+    """On the raked stem, 0.13 m below the deck tip, just under where the pole exits."""
+    zt = deck_z(X_BOW) - 0.13
+    xs = np.linspace(X_BOW - 0.6, X_BOW, 600)
+    x = float(xs[np.argmin([abs(keel_line(float(v)) - zt) for v in xs])])
+    return (x + 0.004, 0.0, zt)
 
 
 def build_bowsprit(mats, parent):
     z0 = deck_z(PROD_X0) + 0.04
-    tip = (PROD_X0 + PROD_LEN, 0, interp(SHEER, X_BOW) + 0.16)
+    tip = (PROD_X0 + PROD_LEN, 0, PROD_TIP_Z)
     parts = [tube((PROD_X0, 0, z0), tip, circle(0.035, 14), 6)]
-    parts.append(tube(tip, (X_BOW - 0.01, 0, interp(KEEL, X_BOW) + 0.08), circle(0.005, 6)))   # bobstay
+    parts.append(tube(tip, bobstay_anchor(), circle(0.005, 6)))   # bobstay
     fx = X_BOW + 0.55                                       # forestay tang on the pole
     fp = prod_point(fx)
     parts.append(tube((fx - 0.03, 0, fp[2] - 0.02), (fx + 0.03, 0, fp[2] - 0.02), rounded_rect(0.02, 0.05)))
