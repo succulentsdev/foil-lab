@@ -199,8 +199,9 @@ export async function runGates(base, opts = {}) {
       let minU = 9, ok = true, out = null;
       for (let t = 0; t < 30; t += H) { const o = sim.step(H); minU = Math.min(minU, o.u); if (!Number.isFinite(o.u + o.heading + o.roll + o.w)) ok = false;
         if (t > 4) sim.setControls({ rudder: o.u < 0 ? 25 : -25 }); if (out === null && o.twaTrue > 35) out = t; }
-      gate('Irons: drifts astern (u < 0), out of irons (TWA > 35°) within 12 s, no capsize / NaN',
-        ok && minU < 0 && out !== null && out < 12 && !sim.out.capsized, `min u ${r2(minU)} m/s, out at ${out && r2(out)} s`);
+      // (≈ 13 s since an over-eased main luffs instead of wrongly "backing" and shoving her out)
+      gate('Irons: drifts astern (u < 0), out of irons (TWA > 35°) within 15 s, no capsize / NaN',
+        ok && minU < 0 && out !== null && out < 15 && !sim.out.capsized, `min u ${r2(minU)} m/s, out at ${out && r2(out)} s`);
     }
   }
 
@@ -236,7 +237,8 @@ export async function runGates(base, opts = {}) {
   {
     const TT = [[40, 92, 92], [60, 86, 86], [75, 84, 84], [90, 80, 80], [105, 74, 74], [120, 64, 62], [140, 50, 46], [160, 38, 34], [180, 28, 24]];
     const trimFor = (twa) => { const a = Math.min(Math.max(twa, 40), 180); for (let i = 1; i < TT.length; i++) if (a <= TT[i][0]) { const p = TT[i - 1], q = TT[i], t = (a - p[0]) / (q[0] - p[0]); return [p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; } return [28, 24]; };
-    const autoTrim = (sim, power = 1) => { const [om, oj] = trimFor(sim.out.twaTrue ?? sim.ctl.twa), r = 60 * H;
+    // mirrors app.js auto-trim: trim to the real TWA, and let the main go when the bow is near the wind
+    const autoTrim = (sim, power = 1) => { const tw = sim.out.twaTrue ?? sim.ctl.twa; let [om, oj] = trimFor(tw); if (tw < 35) om = 20 + (om - 20) * Math.max(0, (tw - 20) / 15); const r = 60 * H;
       sim.setControls({ mainSheet: sim.ctl.mainSheet + clampN(6 + (om - 6) * power - sim.ctl.mainSheet, -r, r), jibSheet: sim.ctl.jibSheet + clampN(6 + (oj - 6) * power - sim.ctl.jibSheet, -r, r) }); };
     function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
     const WL = { '49er': 0.14, skiff18: 0.13, jclass: 1.30 };
@@ -267,6 +269,17 @@ export async function runGates(base, opts = {}) {
       return { flip, twa: r2(sim.out.twaTrue), kt: r2(sim.out.speedKt), cap };
     };
     const tk = { '49er': tack('49er', 30, 20), skiff18: tack('skiff18', 30, 20), jclass: tack('jclass', 90, 120) };
+    // IMOCA 60: canting keel as the crew lever, retracting C/J foils carrying a third to a half of her on a reach
+    {
+      const WLi = 0.40, rI = rest('imoca');
+      const st = (twa, tws) => { P.setBoatClass('imoca'); const c = { tws, twa, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', foil: 'J', autoRake: true, rake: 4 };
+        const sim = P.createSim(c); sim.reset({ ...c, u0: 4 }); for (let i = 0; i < 90 / H; i++) { sim.step(H); autoTrim(sim); }
+        return { kt: r2(sim.out.speedKt), lift: r2(sim.out.liftPct), rud: r2(sim.out.rudderDeg), cap: sim.out.capsized }; };
+      const im = [st(45, 15), st(100, 15), st(110, 20)], it = tack('imoca', 60, 90);
+      gate('IMOCA 60: floats within 10 cm, upwind 8.5–12 kt, reach 15 kt 19–25 kt, 20 kt 25–32 kt with the foil carrying 35–60 %, light helm, tacks',
+        Math.abs(rI - WLi) < 0.10 && inR(im[0].kt, 8.5, 12) && inR(im[1].kt, 19, 25) && inR(im[2].kt, 25, 32) && inR(im[2].lift, 35, 60)
+          && im.every((r) => Math.abs(r.rud) < 6 && !r.cap) && it.flip !== null && it.flip < 15 && inR(it.twa, 40, 50) && !it.cap, JSON.stringify({ rest: rI, im, tack: it }));
+    }
     gate('Autopilot tacks: skiffs across in < 4 s, J-Class in < 35 s; all back to 40–50° TWA and moving (skiffs > 7 kt, J > 6 kt)',
       tk['49er'].flip < 4 && tk.skiff18.flip < 4 && tk.jclass.flip < 35 && Object.values(tk).every((r) => r.flip !== null && inR(r.twa, 40, 50) && !r.cap)
         && tk['49er'].kt > 7 && tk.skiff18.kt > 7 && tk.jclass.kt > 6, JSON.stringify(tk));

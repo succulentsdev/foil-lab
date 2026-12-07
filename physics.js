@@ -384,6 +384,8 @@ export function createSim(initial = {}) {
         // the blade (r·x/u); a heavy boat's yaw-rate loop would otherwise slam it to the stop and drag her to a halt
         const dHelm = Math.min(dMax, HYDRO.stallDeg * D2R * 1.1 + Math.abs(st.r) * st.rudX / uh);
         dCmd = clamp(raw, -dHelm, dHelm);
+        // going astern (stalled in a tack, blown back in irons) the rudder works reversed, so he reverses the helm
+        if (st.u < -0.2) { dCmd = -dCmd; st.helmI = 0; }
       }
       const rate = HYDRO.rudderRateDeg * D2R / (1 + Math.abs(st.u) / KT / HYDRO.rudderRateKt);
       st.delta += clamp(dCmd - st.delta, -rate * dt, rate * dt);
@@ -691,7 +693,9 @@ export function createSim(initial = {}) {
       const awsC = Math.hypot(fx, fzc) || 1e-6, awaS = Math.atan2(fzc, fx);
       const aoa = -ls * awaS - sheetAng;             // = |awa| − sheet angle when the sail is to leeward
       let CL, CD;
-      if (aoa > -0.1) { const C = sailCoeffs(aoa, SP); CL = C.CL; CD = C.CD; }
+      // backed = the sail is held on the windward side (ls ≠ lee) with the wind on its wrong face: flat plate. A sail simply
+      // eased past the wind on its normal side luffs and flags (sailCoeffs' luffing branch), it does not back.
+      if (aoa > -0.1 || ls === lee) { const C = sailCoeffs(aoa, SP); CL = C.CL; CD = C.CD; }
       else { const a = Math.min(-aoa, Math.PI / 2); CL = -1.2 * Math.sin(a) * Math.cos(a); CD = SP.cd0 + 1.2 * Math.sin(a) ** 2; }   // backed
       const qc = 0.5 * RHO_AIR * awsC * awsC;
       const L = qc * area * CL * heelCos, D = qc * area * CD * heelCos * (RIG.cdK ?? 1);   // cdK: boat class

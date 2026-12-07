@@ -467,13 +467,13 @@
     "imoca": {
       "slug": "imoca",
       "name": "IMOCA 60 (foiling)",
-      "classId": null,
+      "classId": "imoca",
       "modelPath": "models/boats/imoca/model.glb",
       "blendPath": "models/boats/imoca/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "IMOCA 60 (foiling)",
-        "classId": null,
+        "classId": "imoca",
         "type": "foiling_monohull",
         "loa": 18.28,
         "beam": 5.7,

@@ -49,7 +49,8 @@ Shifty (puffs plus slow shifts up to about 10°). URL: `?assist=sim`,
 mast (puff / lull / shift); it is hidden on phones.
 
 Boat classes (Dec 2026): the Nacra 17 (foiling Olympic cat), the 49er (twin-trapeze
-skiff), the 18ft skiff (three on the wire) and the J-Class (Rainbow, 40 m, 170 t keelboat) now sail with
+skiff), the 18ft skiff (three on the wire), the IMOCA 60 (foiling ocean racer: the
+canting keel is the crew lever, the windward C/J foil retracts) and the J-Class (Rainbow, 40 m, 170 t keelboat) now sail with
 physics profiles in `constants.js` (BOAT_CLASSES) built from their real specs,
 and are wired to the pipeline's glb models through the manifest's `classId`.
 The J's physics origin is the canoe-body bottom (`hull.glbWaterlineY`), so the
@@ -143,8 +144,8 @@ repo. `_terr_test.mjs` and `_sky_test.mjs` need the
 `node tests/_fantasy_maps.mjs` builds each fantasy map, sails the physics
 through its wind, and checks that switching maps frees everything.
 
-`node tests/_physics_gates.mjs` runs headless (no three.js) and holds 39
+`node tests/_physics_gates.mjs` runs headless (no three.js) and holds 40
 physics gates: the steady states, takeoffs, autopilot gybes and AC boards
 of every class, plus the dynamic-yaw gates (classic mode unchanged, turn
 response, helm balance through the takeoff, hard rudder cost, a tiller
-tack, getting out of irons) the wind-field / Sim-assist gates, and float / speed / helm / tack gates for the Nacra 17, 49er, 18ft skiff and J-Class.
+tack, getting out of irons) the wind-field / Sim-assist gates, and float / speed / helm / tack gates for the Nacra 17, 49er, 18ft skiff, IMOCA 60 and J-Class.

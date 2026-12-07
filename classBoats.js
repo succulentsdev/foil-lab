@@ -1,4 +1,4 @@
-// classBoats.js — procedural Hobie 16, Nacra 17, ILCA (Laser), 49er, 18ft skiff, J-class, AC75 and AC50 models for the boat-class selector (boat.js mounts them beside
+// classBoats.js — procedural Hobie 16, Nacra 17, ILCA (Laser), 49er, 18ft skiff, IMOCA 60, J-class, AC75 and AC50 models for the boat-class selector (boat.js mounts them beside
 // the Hobie under one root; physics.setBoatClass swaps the force model). Same frame as boat.js: +x bow, +y up,
 // +z starboard, origin at the keel line midships. Appendages come from the class profile (constants.BOAT_CLASSES),
 // so what you see is what the physics sails on.
@@ -457,9 +457,12 @@ function buildSoftMono(M, id, o) {
       s.rotation.x = -(mode === 'trapeze' && lv > (o.rack ? o.rack.out : H.beamOverall / 2) ? 1.45 : lv < 0.6 ? 0.2 : mode === 'tramp' ? 0.3 : 1.05);
     }
     if (!st.glb && st.look++ % 30 === 0) {
-      const pm = group.getObjectByName('Pivot_Mast'), pb = group.getObjectByName('Pivot_Boom'), pr = group.getObjectByName('Pivot_Rudder');
+      const pm = group.getObjectByName('Pivot_Mast'), pb = group.getObjectByName('Pivot_Boom');
+      const prs = ['Pivot_Rudder', 'Pivot_Rudder_Port', 'Pivot_Rudder_Stbd'].map((n) => group.getObjectByName(n)).filter(Boolean), pr = prs[0];
+      const pk = o.keelCant ? group.getObjectByName('Pivot_Keel') : null;
       if (pm || pb || pr) {
-        st.glb = { boom: pb, q: pb ? pb.quaternion.clone() : null, qa: new THREE.Quaternion(), rudder: pr, rq: pr ? pr.quaternion.clone() : null, rqa: new THREE.Quaternion() };
+        st.glb = { boom: pb, q: pb ? pb.quaternion.clone() : null, qa: new THREE.Quaternion(),
+          rudders: prs.map((r) => ({ r, q: r.quaternion.clone() })), rqa: new THREE.Quaternion(), keel: pk, kq: pk ? pk.quaternion.clone() : null, kqa: new THREE.Quaternion() };
         if (pm) mast.visible = false;
         if (pb) boom.visible = false;
         if (pr) for (const r of ap.rudders) r.visible = false;
@@ -468,7 +471,12 @@ function buildSoftMono(M, id, o) {
     }
     if (st.glb) {
       if (st.glb.boom) st.glb.boom.quaternion.copy(st.glb.q).multiply(st.glb.qa.setFromAxisAngle(UP, a));
-      if (st.glb.rudder) st.glb.rudder.quaternion.copy(st.glb.rq).multiply(st.glb.rqa.setFromAxisAngle(UP, clamp(+S.rudder || 0, -0.6, 0.6)));
+      st.glb.rqa.setFromAxisAngle(UP, clamp(+S.rudder || 0, -0.6, 0.6));
+      for (const g of st.glb.rudders) g.r.quaternion.copy(g.q).multiply(st.glb.rqa);
+      if (st.glb.keel) {   // canting keel: the physics' crew lever is the cant (o.keelCant.lever at o.keelCant.deg), bulb to windward
+        const cant = clamp((Number.isFinite(S.crew.lever) ? S.crew.lever : 0) / o.keelCant.lever, 0, 1) * o.keelCant.deg * PI / 180;
+        st.glb.keel.quaternion.copy(st.glb.kq).multiply(st.glb.kqa.setFromAxisAngle(V(1, 0, 0), -st.side * cant));
+      }
     }
     for (const r of ap.rudders) r.rotation.y = clamp(+S.rudder || 0, -0.6, 0.6);
   }
@@ -491,10 +499,17 @@ const buildJclass = (M) => buildSoftMono(M, 'jclass', {
   jib: { tack: [18.3, 3.6, 0], head: [3.3, 44.0, 0], clew: [0.6, 4.6, 0] }, crewN: 6, crewScale: 1, crewX0: 4, crewDX: 2.6, glbHasKeel: true,
 });
 
+const buildImoca = (M) => buildSoftMono(M, 'imoca', {
+  loa: 18.28, hullMat: 'hullDark', shape: { rockerBow: 1.4, rockerStern: 0.3, transom: 0.95, sheerBow: 0.25, sheerStern: 0.05, bowP: 1.2, flat: 0.8 },
+  mastR: 0.22, boomY: 3.2, boomLen: 7.6, headDrop: 0.4, topChord: 1.6, roach: 1.2, sailMat: 'sailDark',
+  jib: { tack: [9.1, 2.3, 0], head: [-0.4, 26.0, 0], clew: [-0.6, 3.0, 0] }, crewN: 1, crewX0: -5.5, crewDX: 0, glbHasKeel: true,
+  keelCant: { lever: 2.65, deg: 38 },
+});
+
 // Build them all (cheap) up front so app-level traversals (underwater tint, shadow excludes) see them.
 export function createClassBoats(root) {
   const M = materials(), refractive = [];
-  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M), '49er': build49er(M), skiff18: buildSkiff18(M), jclass: buildJclass(M), nacra17: buildNacra17(M) };
+  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M), '49er': build49er(M), skiff18: buildSkiff18(M), jclass: buildJclass(M), nacra17: buildNacra17(M), imoca: buildImoca(M) };
   for (const m of Object.values(models)) {
     m.group.visible = false;
     m.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.material !== M.net; o.receiveShadow = true; if (/^hull/.test(o.name) || o.userData.isFoil) refractive.push(o); } });

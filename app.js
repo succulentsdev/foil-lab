@@ -701,7 +701,9 @@ export function start(opts = {}) {
     if (steer && !onTiller) c.twa = MAN.twa;
     if (MAN.autoTrim) {
       // the trimmers trim to the wind she actually has (through a tack or a big turn that is not the target TWA)
-      const [om, oj] = manualTrim(Number.isFinite(sim.out.twaTrue) ? sim.out.twaTrue : MAN.twa), p = MAN.power;
+      const twNow = Number.isFinite(sim.out.twaTrue) ? sim.out.twaTrue : MAN.twa;
+      let [om, oj] = manualTrim(twNow); const p = MAN.power;
+      if (twNow < 35) om = 20 + (om - 20) * Math.max(0, (twNow - 20) / 15);   // bow near the wind (tacking, in irons): let the main go
       const tm = 6 + (om - 6) * p, tj = 6 + (oj - 6) * p;
       const r = 60 * dt;   // the crew pulls/eases up to 60 %/s toward the target
       const m = sim.ctl.mainSheet + Math.min(Math.max(tm - sim.ctl.mainSheet, -r), r);
@@ -776,6 +778,7 @@ export function start(opts = {}) {
         : cls === 'nacra17' ? 'Nacra 17: curved boards and T-foil rudders. Bear off to a reach and she lifts out past ~15 kt.'
         : cls === '49er' ? '49er: twin-trapeze skiff. Keep her flat and she planes past 15 kt on a reach.'
         : cls === 'skiff18' ? '18ft skiff: three on the wire off the racks, a huge rig. Ease early in the puffs.'
+        : cls === 'imoca' ? 'IMOCA 60: one sailor, 8.5 t. The keel cants to windward and the leeward foil lifts her past 20 kt on a reach.'
         : cls === 'jclass' ? 'J-Class: 170 t and 40 m. She heels to 20° upwind, carries her way for a minute and tacks slowly.' : 'Hobie 14 Turbo.');
     },
     onFoil(id) {

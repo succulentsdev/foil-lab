@@ -218,6 +218,36 @@ export const BOAT_CLASSES = {
       chords: [[0.15, 0.21, 0.21, 0.21, 0.21, 0.21, 0.21]], kinds: [['strut', 'wing', 'wing', 'wing', 'wing', 'wing', 'wing']],
       rudder: { x: -2.685, z: 1.115, yTop: 0.32, tipY: -0.85, chord: 0.18, elevSpan: 0.80, elevChord: 0.10 } },
   },
+  // IMOCA 60 (foiling): single-handed ocean racer. ~8.5 t sailing, 300 m² upwind (≈170 main + 130 J2), 18.28 m LOA, 5.7 m
+  // beam, 4.5 m draft, 27.3 m mast (model imoca, scripts/boat-pipeline/build_imoca.py). Class rule: one-design canting
+  // keel, bulb 2.2–2.85 t, 38° cant max. The physics carries the bulb + fin (3 t) as the "crew" mass: its lever is the
+  // keel cant (tramp ≈ centred, hike ≈ half, trapeze = 38°: 4.3 m × sin 38° ≈ 2.65 m) at the bulb's depth (tramY), and the
+  // auto-hike works the canting ram toward ~15° of heel. The C/J side foils follow the build script's arc (exit z ±2.77,
+  // 6.2 m long, lowest ~1 m under water, tip rising clear); the windward one retracts (AC50 'retract' mode). The keel fin
+  // is a half-strut per side, the twin rudders hang off the transom. Planing scow hull. Physics origin = canoe-body bottom,
+  // 0.40 m under the waterline (hull.glbWaterlineY). Sources: IMOCA class rules (imoca.org), Yachting World (Charal:
+  // 7.4 t, 300 m² upwind), Mysailing (≈9 t sailing, ≈3 t bulb), Sailing Scuttlebutt (foils take ~half the weight at 22–25 kt).
+  imoca: {
+    id: 'imoca', name: 'IMOCA 60', short: 'IMOCA', sub: 'Foiling ocean racer', mode: 'foil',
+    mass: { total: 8500, crew: 3000, Ipitch: 2.4e5, Iroll: 1.4e5 },
+    hull: { count: 1, length: 17.6, halfLength: 8.8, centreZ: 0, beamOverall: 5.7, depth: 2.2, deckY: 2.2, tramY: -3.5, glbWaterlineY: 0.40,
+      rockerBow: 1.08, rockerStern: 0.26, waterplaneStiffness: 4.3e5, springPointsX: [5.5, 0.0, -6.5],
+      springPointsZ: [-2.0, 0, 2.0], springWeightsZ: [0.2, 0.6, 0.2] },
+    rig: { type: 'soft', mainArea: 170, jibArea: 130, mainCE: [-4.1, 12.0, 0], jibCE: [2.4, 10.5, 0], mastX: -0.75, mastBaseY: 2.4, mastTopY: 29.6, ceAftX: 0 },
+    crew: { lever: { tramp: 0.1, hike: 1.6, trapeze: 2.65 }, xRange: [-1.8, -1.4], cgBoatX: -1.0, cgBoatY: 2.0,
+      autoHike: { upwindDeg: 15, reachDeg: 12, rate: 0.15, min: 0 } },   // = the canting ram
+    rudder: { x: -9.3, z: 1.55, tipY: -1.6, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
+    hydro: { waveHump: 0.04, waveHumpFr: 0.42, waveHumpW: 0.12, waveBase: 0.010, hullWetAreaPt: 4.5, refDraft: 0.4, buoyZeta: 0.5,
+      // drag at 20–30 kt: friction + spray + appendage interference (lift/drag ≈ 4, not the 6–7 of bare friction), so two-sail
+      // reaching speeds land near the published polars; aero CdA covers hull, coachroof and rig at 35–40 kt apparent
+      platformCdA: 12, autoEaseStartDeg: 22, autoEaseDispDeg: 22, yawRateMax: 0.15, turnHeelGain: 0.3, hullCf: 0.0055, cd0: 0.013,
+      planing: { liftK: 1.4, frStart: 0.45, frFull: 0.85, xCP: -0.5, cl0: 0.05, clPitch: 0.6, pitchMax: 0.08, pitchBias: 0.5, trimEq: 0.04 } },
+    foil: { cant: { mode: 'retract', yOffset: 2.0, upKt: 6, downKt: 4, travel: 4.0, bothDownT: 3.0 }, x: -0.1,
+      main: [[[2.774, 1.113], [3.174, 0.272], [3.826, -0.381], [4.724, -0.559], [5.523, -0.144], [5.912, 0.487], [6.081, 1.211], [6.15, 1.829]],
+        [[0.02, 0.0], [0.02, -4.1]]],
+      chords: [[0.62, 0.62, 0.60, 0.55, 0.51, 0.45, 0.37], [0.40]], kinds: [['wing', 'wing', 'wing', 'wing', 'wing', 'wing', 'wing'], ['strut']],
+      rudder: { x: -9.3, z: 1.55, yTop: 0.95, tipY: -1.6, chord: 0.45, elevSpan: 0, elevChord: 0 } },
+  },
   // 49er: twin-trapeze Olympic skiff (Bethwaite 1996). 94 kg hull, ~125 kg rigged, 150–165 kg crew; 16.1 m² main + 5.1 m²
   // jib (no kite in the sim); 2.9 m over the wings, so the crew trapeze from ±1.45 m. Flat planing hull (ILCA planing model,
   // earlier and stronger), centreboard + one rudder. Model: assets/models/boats/49er (manifest geometry: mast x 0.60,
@@ -284,4 +314,4 @@ export const BOAT_CLASSES = {
       rudder: { x: -8.2, z: 0, yTop: 0.75, tipY: -3.3, chord: 1.6, elevSpan: 0, elevChord: 0 } },
   },
 };
-export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'nacra17', 'ilca', '49er', 'skiff18', 'ac75', 'ac50', 'jclass'];
+export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'nacra17', 'ilca', '49er', 'skiff18', 'imoca', 'ac75', 'ac50', 'jclass'];

@@ -5,5 +5,7 @@
 - **boatAssetLoader.js** — honours hull.glbWaterlineY · **manifest.json** — classId for 49er, 18ft-skiff, j-class
 - **app.js** — S.rudder drives the drawn rudders; auto-trim follows the actual TWA; class toasts · **ui.js / style.css** — boat picker 2 × 4
 - **Nacra 17** — class nacra17 (curved boards, T rudders, elevatorRake −3.5°), buildNacra17(); per-class auto-rake gains (foil.rakeFly) supported
-- **tests** — 39/39
+- **IMOCA 60** — class imoca (bulb + fin = crew mass 3 t, lever = keel cant to 2.65 m, auto-hike = canting ram; retracting C/J foils from build_imoca.py), buildImoca (glb keel cants, twin rudder pivots)
+- **Fixes** — an over-eased sail luffs instead of backing (only a windward-held jib backs); the helmsman reverses the rudder going astern; auto-trim lets the main go below 35° TWA
+- **tests** — 40/40 (irons gate 15 s)
 - **Next:** browser check of the three new models (glb alignment, sails, crew); spinnakers; capsize/righting
