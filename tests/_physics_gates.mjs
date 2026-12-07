@@ -239,7 +239,7 @@ export async function runGates(base, opts = {}) {
     const autoTrim = (sim, power = 1) => { const [om, oj] = trimFor(sim.out.twaTrue ?? sim.ctl.twa), r = 60 * H;
       sim.setControls({ mainSheet: sim.ctl.mainSheet + clampN(6 + (om - 6) * power - sim.ctl.mainSheet, -r, r), jibSheet: sim.ctl.jibSheet + clampN(6 + (oj - 6) * power - sim.ctl.jibSheet, -r, r) }); };
     function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
-    const WL = { '49er': 0.14, skiff18: 0.14, jclass: 1.30 };
+    const WL = { '49er': 0.14, skiff18: 0.13, jclass: 1.30 };
     const steady = (id, twa, T) => {
       P.setBoatClass(id); const c = { tws: 15, twa, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', foil: 'J' };
       const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); let hx = 0;

@@ -240,15 +240,15 @@ export const BOAT_CLASSES = {
   },
   // 18ft skiff: three-trapeze Sydney skiff. ~175 kg ready to sail, three ~85 kg crew trapezing off racks ~2.1 m out;
   // big No. 1 rig (~20 m² main + 9.3 m² jib upwind, no kite in the sim). The 5.49 m hull is what floats (the 9.25 m LOA is
-  // mostly bowsprit). Model: assets/models/boats/18ft-skiff (mast x 0.30, rudder x −3.40, board x −0.25, waterline 0.14 m
+  // mostly bowsprit). Model: assets/models/boats/18ft-skiff (mast x 0.30, rudder x −3.40, board x −0.25, waterline 0.13 m
   // above the keel line). Sources: Wikipedia 18ft Skiff, 18footer.org.
   skiff18: {
     id: 'skiff18', name: '18ft Skiff', short: '18ft', sub: 'Three-trapeze skiff', mode: 'displacement-planing',
     mass: { total: 430, crew: 255, Ipitch: 1000, Iroll: 600 },
-    hull: { count: 1, length: 5.49, halfLength: 2.745, centreZ: 0, beamOverall: 1.86, depth: 0.75, deckY: 0.60, tramY: 0.65,
+    hull: { count: 1, length: 5.49, halfLength: 2.745, centreZ: 0, beamOverall: 1.86, depth: 0.58, deckY: 0.58, tramY: 0.62,   // Dec 7 reloft
       rockerBow: 0.20, rockerStern: 0.02, waterplaneStiffness: 40000, springPointsX: [1.7, 0.0, -1.9],
       springPointsZ: [-0.65, 0, 0.65], springWeightsZ: [0.16, 0.68, 0.16] },
-    rig: { type: 'soft', mainArea: 20.0, jibArea: 9.3, mainCE: [-0.9, 4.4, 0], jibCE: [1.6, 3.2, 0], mastX: 0.30, mastBaseY: 0.63, mastTopY: 10.3, ceAftX: 0 },
+    rig: { type: 'soft', mainArea: 20.0, jibArea: 9.3, mainCE: [-0.9, 4.4, 0], jibCE: [1.6, 3.2, 0], mastX: 0.30, mastBaseY: 0.60, mastTopY: 10.3, ceAftX: 0 },
     crew: { lever: { tramp: 1.3, hike: 2.0, trapeze: 2.9 }, xRange: [-2.0, 0.5], cgBoatX: -0.4, cgBoatY: 0.55,
       autoHike: { upwindDeg: 6, reachDeg: 3, rate: 0.25, min: 0 } },
     rudder: { x: -3.4, z: 0, tipY: -1.0, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
