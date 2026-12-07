@@ -463,6 +463,73 @@
       "tris": 41136,
       "updated": "2026-12-06T21:17:20Z",
       "buildScript": "scripts/boat-pipeline/build_nacra-17.py"
+    },
+    "imoca": {
+      "slug": "imoca",
+      "name": "IMOCA 60 (foiling)",
+      "classId": null,
+      "modelPath": "models/boats/imoca/model.glb",
+      "blendPath": "models/boats/imoca/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "IMOCA 60 (foiling)",
+        "classId": null,
+        "type": "foiling_monohull",
+        "loa": 18.28,
+        "beam": 5.7,
+        "hullDepth": 2.62,
+        "mastHeight": 27.3,
+        "draft": 4.5,
+        "waterlineOffsetY": 0.0,
+        "hasFoils": true,
+        "foilType": "curved_side_foils",
+        "rudderCount": 2,
+        "keel": "canting",
+        "sailType": "soft_main",
+        "hasJib": true,
+        "slug": "imoca"
+      },
+      "replace": [],
+      "pivots": {
+        "Pivot_Mast": [
+          -0.75,
+          1.9925,
+          0.0
+        ],
+        "Pivot_Boom": [
+          -0.806,
+          2.7906,
+          0.0
+        ],
+        "Pivot_Keel": [
+          -1.6,
+          -0.0479,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          -0.1,
+          0.7126,
+          -2.774
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.1,
+          0.7126,
+          2.774
+        ],
+        "Pivot_Rudder_Port": [
+          -9.3,
+          0.55,
+          -1.55
+        ],
+        "Pivot_Rudder_Stbd": [
+          -9.3,
+          0.55,
+          1.55
+        ]
+      },
+      "bytes": 1415100,
+      "tris": 47239,
+      "updated": "2026-12-07T04:05:00Z"
     }
   }
 }
