@@ -20,15 +20,17 @@ SLUG = "18ft-skiff"
 LOA_HULL = 5.49                          # 18 ft hull
 X_STERN, X_BOW = -LOA_HULL / 2, LOA_HULL / 2
 WING_HALF = 2.125                       # 4.25 m tip to tip across the racks
-N_STATIONS = 80
+N_STATIONS = 110
 N_SIDE = 18                             # points down each side, gunwale -> keel
 N_DECK = 8                              # points across each half deck
 
 # Hull lines are written over t = (x - X_STERN) / LOA_HULL (0 transom, 1 bow tip), sampled densely for interp().
 KEEL_Z, KEEL_AFT_RISE, T_MID = -0.13, 0.04, 0.55
 SHEER_AFT, SHEER_RISE = 0.36, 0.07      # straight sheer, 7 cm rise transom -> bow
-STEM_RAKE = math.radians(32.0)          # straight stem, raked aft from the deck tip (ASKO side photo)
-STEM_FOOT_Z, FOREFOOT_P = 0.10, 1.5     # where the forefoot curve hands over to the straight stem
+T_FWD = 0.50                            # forefoot starts rising just ahead of the centreboard
+FOREFOOT_A, STEM_N = 0.40, 28          # keel rise = (1-A) s^2 + A s^N: even forefoot sweep + a curved stem
+                                        # that ends ~22 deg off vertical at the deck tip (gently raked)
+CHINE_R_BOW = 0.50                      # forward chine height as a fraction of local depth at the stem
 
 
 def _t(x):
@@ -39,33 +41,19 @@ def sheer_line(x):
     return SHEER_AFT + SHEER_RISE * _t(x)
 
 
-def _forefoot():
-    """Superellipse forefoot from midships (level) up to the stem foot, ending at the stem's slope."""
-    m = 1 / math.tan(STEM_RAKE)
-    x0, xf = X_STERN + T_MID * LOA_HULL, X_BOW - (sheer_line(X_BOW) - STEM_FOOT_Z) / m
-    dx, dz, p = xf - x0, STEM_FOOT_Z - KEEL_Z, FOREFOOT_P
-    g = lambda u: 1 - (1 - u ** p) ** (1 / p)
-    gp = lambda u: u ** (p - 1) * (1 - u ** p) ** (1 / p - 1)
-    lo, hi = 0.01, 0.999999
-    for _ in range(80):                                    # end slope of the curve = stem slope
-        c = (lo + hi) / 2
-        lo, hi = (c, hi) if c * gp(c) / g(c) < m * dx / dz else (lo, c)
-    return x0, xf, dx, dz, m, g, c
+def _keel_aft(t):
+    return KEEL_Z + KEEL_AFT_RISE * (max(T_MID - t, 0.0) / T_MID) ** 2
 
 
 def keel_line(x):
-    """Flat planing run (a hair of rocker toward the transom) to midships, then a monotonic rising
-    forefoot that runs tangent into a straight raked stem meeting the deck at the bow tip."""
+    """Flat planing run (a hair of rocker toward the transom) to just ahead of the board, then a
+    smooth, strictly rising forefoot that sweeps up into a gently raked stem at the deck tip."""
     t = _t(x)
-    if t <= T_MID:
-        return KEEL_Z + KEEL_AFT_RISE * ((T_MID - t) / T_MID) ** 2
-    x0, xf, dx, dz, m, g, c = _FF
-    if x < xf:
-        return KEEL_Z + dz * g(c * (x - x0) / dx) / g(c)
-    return STEM_FOOT_Z + m * (min(x, X_BOW) - xf)
-
-
-_FF = _forefoot()
+    if t <= T_FWD:
+        return _keel_aft(t)                                # locked aft run
+    x0, z0 = X_STERN + T_FWD * LOA_HULL, _keel_aft(T_FWD)
+    s = (min(x, X_BOW) - x0) / (X_BOW - x0)
+    return z0 + (sheer_line(X_BOW) - z0) * ((1 - FOREFOOT_A) * s * s + FOREFOOT_A * s ** STEM_N)
 _XS = [X_STERN + LOA_HULL * (1 - (1 - k / 240) ** 1.6) for k in range(241)]   # denser toward the stem
 KEEL = [(x, keel_line(x)) for x in _XS]
 SHEER = [(x, sheer_line(x)) for x in _XS]
@@ -236,7 +224,11 @@ def half_section(x):
     dr = math.radians(interp(DEADRISE, x))
     h = zs - zk
     wc = w * (1 - interp(FLARE_T, x))                      # chine half-breadth
-    zc = min(zk + wc * math.tan(dr), zk + 0.75 * h)        # chine on the straight deadrise line
+    zc = min(zk + wc * math.tan(dr), zk + 0.75 * h)        # chine on the straight deadrise line (aft run)
+    t = _t(x)
+    if t > T_FWD:                                          # forward: chine at a rising fraction of the depth,
+        r0 = _CHINE_R0                                     # so it climbs monotonically into the V bow
+        zc = zk + h * (r0 + (CHINE_R_BOW - r0) * smooth01((t - T_FWD) / (1 - T_FWD)))
     pts, deck = [], []
     # deck: crowned foredeck; aft of the mast the inner part drops into the open cockpit, leaving side decks
     cw = max(w - SIDE_DECK, 0.3 * w)
@@ -260,9 +252,19 @@ def half_section(x):
     return pts, deck
 
 
+def _chine_r0():
+    x = X_STERN + T_FWD * LOA_HULL
+    zk, zs, w = keel_line(x), sheer_line(x), interp(HALF_W, x)
+    wc = w * (1 - interp(FLARE_T, x))
+    return wc * math.tan(math.radians(interp(DEADRISE, x))) / (zs - zk)
+
+
+_CHINE_R0 = _chine_r0()
+
+
 def station_xs():
     t = np.linspace(0, 1, N_STATIONS)
-    s = 1 - (1 - t) ** 1.25                                # denser toward the stem
+    s = 1 - (1 - t) ** 1.7                                 # much denser toward the stem
     return X_STERN + LOA_HULL * s
 
 
