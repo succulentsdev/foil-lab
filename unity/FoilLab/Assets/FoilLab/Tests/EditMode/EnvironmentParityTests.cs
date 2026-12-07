@@ -37,6 +37,31 @@ namespace FoilLab.Tests
         }
 
         [Test]
+        public void AtmosphereDayIsConsistent()
+        {
+            // atmosphere.js setSun(elevation, bearing): a unit vector toward the sun at that elevation
+            var sd = EnvLookData.AtmSunDir;
+            Assert.AreEqual(1.0, Math.Sqrt(sd[0] * sd[0] + sd[1] * sd[1] + sd[2] * sd[2]), 1e-6);
+            Assert.AreEqual(Math.Sin(EnvLookData.AtmElevationDeg * Math.PI / 180.0), sd[1], 1e-6, "sun elevation");
+            Assert.AreEqual(sd[1], Values(EnvLookData.AtmSky, "sunPosition")[1], 1e-7);
+            // env.setAtmosphere: the water lights with the atmosphere's sun, fog and exposure
+            Assert.AreEqual(1f, Values(EnvLookData.WaterDayAtm, "uAtmOn")[0]);
+            Assert.AreEqual(1f, Values(EnvLookData.WaterDayAtm, "uAtmEnvOn")[0]);
+            for (int i = 0; i < 3; i++)
+            {
+                Assert.AreEqual(sd[i], Values(EnvLookData.WaterDayAtm, "uMoonDir")[i], 1e-6);
+                Assert.AreEqual(EnvLookData.AtmFogColor[i], Values(EnvLookData.WaterDayAtm, "uFogLin")[i], 1e-7);
+            }
+            Assert.AreEqual(EnvLookData.AtmFogDensity, Values(EnvLookData.WaterDayAtm, "uFogDen")[0], 1e-9);
+            Assert.AreEqual(EnvLookData.AtmExposure, Values(EnvLookData.WaterDayAtm, "uAtmExposure")[0], 1e-7);
+            Assert.AreEqual(EnvLookData.AtmToneMapAgX ? 2f : 1f, Values(EnvLookData.WaterDayAtm, "uTM")[0]);
+            // the bake drops the sun disc and samples the clouds coarser than the visible dome
+            Assert.AreEqual(0f, Values(EnvLookData.AtmBake, "uSunDisc")[0]);
+            Assert.AreEqual(0.006f, Values(EnvLookData.AtmBake, "uCloudPx")[0], 1e-9);
+            Assert.AreEqual(0.0014f, Values(EnvLookData.AtmSky, "uCloudPx")[0], 1e-9);
+        }
+
+        [Test]
         public void WaterGridMatchesEnvJs()
         {
             // env.js: high grid 383 vertices per axis, 0.25 m cells out to index 48, then a quartic stretch to the extent
@@ -56,7 +81,8 @@ namespace FoilLab.Tests
         public void GeneratedShaderSourcesPresent()
         {
             var dir = Path.Combine(Directory.GetCurrentDirectory(), "Assets", "FoilLab", "Shaders", "Generated");
-            foreach (var f in new[] { "WaterVS.hlsl", "WaterFS.hlsl", "WaterFSLite.hlsl", "SkyVS.hlsl", "SkyFS.hlsl", "WaterVaryings.hlsl", "SkyVaryings.hlsl" })
+            foreach (var f in new[] { "WaterVS.hlsl", "WaterFS.hlsl", "WaterFSLite.hlsl", "SkyVS.hlsl", "SkyFS.hlsl", "WaterVaryings.hlsl", "SkyVaryings.hlsl",
+                "AtmSkyVS.hlsl", "AtmSkyFS.hlsl", "AtmBakeFS.hlsl", "AtmSkyVaryings.hlsl" })
             {
                 var p = Path.Combine(dir, f);
                 Assert.IsTrue(File.Exists(p), f + " missing: run unity/tools/build_shaders.sh");

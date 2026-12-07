@@ -28,7 +28,8 @@ for (const [k, v] of Object.entries(m.__GLSL)) writeFileSync(path.join(out, 'gls
 const chain = () => { const st = new Map(); return new Proxy(function () {}, { get: (t, k) => (st.has(k) ? st.get(k) : k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator || k === 'then' ? undefined : chain()), set: (t, k, v) => { st.set(k, v); return true; }, defineProperty: (t, k, d) => { st.set(k, d.value); return true; }, apply: () => chain(), construct: () => chain() }); };
 globalThis.window = { innerWidth: 1600, innerHeight: 900 };
 Object.defineProperty(globalThis, 'navigator', { value: { hardwareConcurrency: 8 }, configurable: true });
-const env = m.createEnvironment(chain(), chain(), { quality: 'high' });
+const renderer = chain();   // app.js: AgX by day (LOOK.toneMapping), exposure LOOK.exposureDay; set before the atmosphere
+const env = m.createEnvironment(renderer, chain(), { quality: 'high' });
 const ser = (v) => {
   if (v == null) return null;
   if (typeof v === 'number' || typeof v === 'boolean') return +v;
@@ -40,10 +41,10 @@ const ser = (v) => {
   if (v.isMatrix4 === true) return { m: v.elements };
   return { tex: true };
 };
-const snap = () => {
+const snap = (rx = /^env_(water|sky)$/) => {
   const o = {};
   for (const mat of THREE.__materials) {
-    if (!/^env_(water|sky)$/.test(mat.name)) continue;
+    if (!rx.test(mat.name)) continue;
     const u = {};
     for (const [k, x] of Object.entries(mat.uniforms)) u[k] = ser(x && typeof x === 'object' && 'value' in x ? x.value : x);
     o[mat.name] = { uniforms: u, defines: { ...mat.defines } };
@@ -53,5 +54,32 @@ const snap = () => {
 const night = snap();
 env.setTimeOfDay('day');
 const day = snap();
-writeFileSync(path.join(out, 'uniforms.json'), JSON.stringify({ night, day }, null, 1));
+
+// day with atmosphere.js (app.js: createAtmosphere(renderer, { scene, quality }) -> bakeEnvironment -> env.setAtmosphere)
+const { LOOK } = await import(pathToFileURL(path.join(repo, 'look.js')).href);
+renderer.toneMapping = LOOK.toneMapping === 'agx' ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = LOOK.exposureDay;
+const A = await import(pathToFileURL(path.join(repo, 'atmosphere.js')).href);
+const atm = A.createAtmosphere(renderer, { quality: 'high' });
+atm.bakeEnvironment();
+env.setAtmosphere(atm);
+const dayAtm = snap();
+const sm = atm.sky.material;
+writeFileSync(path.join(out, 'glsl', 'ATM_SKY_VS.glsl'), sm.vertexShader);
+writeFileSync(path.join(out, 'glsl', 'ATM_SKY_FS.glsl'), sm.fragmentShader);
+const bake = THREE.__materials.find((x) => x.name === 'atm_skyBake');
+writeFileSync(path.join(out, 'glsl', 'ATM_BAKE_FS.glsl'), bake.fragmentShader);
+const uni = (mat) => Object.fromEntries(Object.entries(mat.uniforms).map(([k, x]) => [k, ser(x && typeof x === 'object' && 'value' in x ? x.value : x)]));
+const col = (c) => [c.r, c.g, c.b];
+const atmState = {
+  defines: { ...sm.defines }, sky: uni(sm), bake: uni(bake), scale: atm.sky.scale.x,
+  sunDir: [atm.sunDir.x, atm.sunDir.y, atm.sunDir.z], elevation: atm.elevation, bearing: atm.bearing,
+  rig: { sunColor: col(atm.rig.sunColor), sunIntensity: atm.rig.sunIntensity, hemiSky: col(atm.rig.hemiSky),
+    hemiGround: col(atm.rig.hemiGround), hemiIntensity: atm.rig.hemiIntensity, exposure: atm.rig.exposure },
+  fogColor: col(atm.fogColor), fogDensity: atm.fogDensity, horizonColor: col(atm.horizonColor), zenithColor: col(atm.zenithColor),
+  cloudDrift: atm.clouds.drift, toneMapping: LOOK.toneMapping, toneMappingNight: LOOK.toneMappingNight ?? 'aces',
+  exposureNight: LOOK.exposureNight ?? null,
+};
+writeFileSync(path.join(out, 'atmosphere.json'), JSON.stringify(atmState, null, 1));
+writeFileSync(path.join(out, 'uniforms.json'), JSON.stringify({ night, day, dayAtm }, null, 1));
 console.log('extract_env: GLSL + uniforms written to', out);

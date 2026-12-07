@@ -13,7 +13,13 @@ conv WATER_FS WaterFS water_fs fragment
 conv WATER_FS_LITE WaterFSLite water_fs fragment
 conv SKY_VS SkyVS sky_vs vertex
 conv SKY_FS SkyFS sky_fs fragment
+# atmosphere.js day dome (three's Sky, patched) and its environment-bake variant (Unity's skybox material)
+conva() { python3 "$here/glsl2hlsl.py" "$out/glsl/$1.glsl" "$gen/$2.hlsl" --prefix "$3" --stage "$4" --varyings "$out/$2.json" --source-note "atmosphere.js + three r160 Sky.js $1"; }
+conva ATM_SKY_VS AtmSkyVS atm_vs vertex
+conva ATM_SKY_FS AtmSkyFS atm_fs fragment
+conva ATM_BAKE_FS AtmBakeFS atm_fs fragment
+python3 "$here/gen_varyings.py" "$out/AtmSkyVS.json" "$out/AtmSkyFS.json" "$gen/AtmSkyVaryings.hlsl" FL_ATM
 python3 "$here/gen_varyings.py" "$out/WaterVS.json" "$out/WaterFS.json" "$gen/WaterVaryings.hlsl" FL_WATER
 python3 "$here/gen_varyings.py" "$out/SkyVS.json" "$out/SkyFS.json" "$gen/SkyVaryings.hlsl" FL_SKY
-python3 "$here/gen_envdata.py" "$out/uniforms.json" "$data/EnvLookData.cs"
+python3 "$here/gen_envdata.py" "$out/uniforms.json" "$out/atmosphere.json" "$data/EnvLookData.cs"
 echo "build_shaders: wrote $gen and $data/EnvLookData.cs"

@@ -50,4 +50,6 @@ check('reserved names', 'void main() { float half = 0.5; float line = half * 2.0
 check('comma macro not splatted', '#define DZ 6.0, 24.0\nvoid main() { vec2 z = vec2(DZ); }', 'float2(DZ)', absent=('(float2)(DZ)',))
 check('dropped function', 'float sunShadowR(vec3 wp, float rad);\nfloat sunShadowR(vec3 wp, float rad) { return 1.0; }\nvoid main() { float s = sunShadowR(p, 1.5); }',
       'float s = sunShadowR(p, 1.5);', absent=('return 1.0',), drop=['sunShadowR'])
+check('three output chunks', 'void main() { gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+      '_glFragColor.rgb = toneMapping( _glFragColor.rgb );', absent=('#include', 'colorspace'))
 print('all glsl2hlsl tests passed')

@@ -12,7 +12,10 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 1 Audit and blueprint | done |
 | 2 Core simulation | **done, awaiting first compile in Unity** (written without a C# compiler; see "First open") |
 | 3a Water and sky (shader pipeline) | **done, awaiting first compile in Unity** |
-| 3b Atmosphere, terrain, lakebed, wakes / spray, boat materials (ACES), refraction + planar reflection | next |
+| 3b-1 Atmosphere (day sky, clouds, environment reflection, sun / fog rig) | **done, awaiting first compile in Unity** |
+| 3b-2 Wake field, foam trails, foil spray | next |
+| 3b-3 Terrain, lakebed, shore fields | |
+| 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
 
@@ -77,11 +80,39 @@ URP sun shadows on the water. Off until their producers are ported (the shader a
 (USE_REFR), planar reflection (USE_PLANAR), the GPU wake field (USE_WAKE), the atmosphere's sky and fog by day
 (uAtmOn; day uses env's own look until then), shore distance fields and lights (terrain).
 
+### Phase 3b-1 contents: atmosphere (day)
+
+atmosphere.js patches three r160's `Sky.js` by string match, so the pipeline now runs the real `createAtmosphere()` too
+(against `tools/stub/vendor/Sky.js`, the exact r160 file the import map loads) and `env.setAtmosphere()`, as app.js does:
+
+- `Shaders/Atmosphere.shader` + `Generated/AtmSky*.hlsl`, `AtmBakeFS.hlsl`: the patched Preetham sky with the lifted
+  optical depth, chroma re-expansion, stylised gradient, cumulus + cirrus and horizon haze. The visible dome keeps three's
+  `<tonemapping_fragment>` (AgX by day, in `FoilLabGlslCompat.hlsl`, the same code as env.js `atmTone`); the bake
+  variant (`_FL_ATM_BAKE`: no sun disc, lake-teal ground, coarser cloud LOD, raw radiance) is set as
+  `RenderSettings.skybox`, so Unity's environment reflection (`unity_SpecCube0`, what the water samples) holds the sky
+  the web build bakes into its PMREM. `_FL_ATM_LOW` = atmosphere.js 'low'.
+- `EnvLookData`: `WaterDayAtm` (the water by day with the atmosphere on: what the web build actually shows),
+  `AtmSky`, `AtmBake`, and the rig (sun direction / colour / intensity, hemisphere, exposure, fog colour / density,
+  cloud drift), all computed by atmosphere.js itself for the default sun (elevation 52°, bearing 215°).
+- `EnvironmentView`: by day, above water, shows the atmosphere dome (env's own sky stays for night and under water),
+  scrolls the clouds with the camera and the upper wind, sets the skybox, ambient and reflection source, ExponentialSquared
+  fog (the same law as three's FogExp2) and the sun's colour and intensity.
+
+Not yet: moving the sun or changing cloud cover at run time (the colours come from atmosphere.js's CPU sky model and
+tone-map inversion, captured for the default sun; port them when a time-of-day control is wanted), the hemisphere
+fill (3b-4, with the boat materials), the night environment probe.
+
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
   as separate programs; if your Unity version objects, the fallback is merging the two halves' uniforms
 - the generated HLSL is mechanically converted; a compiler error will name a line in `Generated/*.hlsl`, which maps
   back to one GLSL construct to add to `glsl2hlsl.py` (and a test)
+- the skybox draw: the atmosphere shader rebuilds the view direction from `UNITY_MATRIX_M` and the mesh position, which
+  holds for a camera-following mesh and for Unity's skybox cube. If the environment reflection looks wrong, check that
+  `DynamicGI.UpdateEnvironment()` re-renders a custom skybox shader on your Unity version (Lighting window → Environment
+  → Generate Lighting once is the manual fallback)
+- light units: three r160's lights are physically based (Lambert carries 1/π), URP's aren't, so the sun's intensity
+  is set to 3.8/π; its colour and the fog colour are converted to Unity's sRGB-authored colours
 - these shaders are display-referred, like the web's: keep URP tonemapping off. Boat and terrain materials will look
   untonemapped until 3b adds the web's per-material ACES
 
@@ -129,7 +160,7 @@ To regenerate the golden traces after a physics change on the web side: `node te
 2. **GameObject → Create Empty** → name `Environment` → **Add Component → Environment View**: Runner = `Sim`, View Camera = `Main Camera`, Main Light = `Directional Light`, Day on, Quality High.
 3. Select `Global Volume` → its profile → **Tonemapping** override: Mode **None** (or remove the override).
 4. `Directional Light`: Shadow Type **Soft Shadows** (the water shows the boat's shadow by day). Its rotation is set every frame.
-5. `Main Camera`: Rendering → Post Processing on, HDR on; Environment → Background Type **Solid Color** (the sky dome draws the sky).
+5. `Main Camera`: Rendering → Post Processing on, HDR on; Environment → Background Type **Solid Color** (the sky domes draw the sky; Environment View sets the skybox, ambient and fog itself).
 6. Play: the lake and sky are the web build's; switch Day off on `Environment` for the moonlit look.
 
 Expected frames: the bow points roughly toward +X, the wind comes from −Z (it blows toward +Z, the web's −z mirrored), so on starboard tack the crew sits on the boat's starboard side, which is local −Z in Unity (+z in the sim frame).

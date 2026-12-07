@@ -307,6 +307,8 @@ def drop_functions(s, names):
 def convert(src, prefix, stage, drop=(), cube=()):
     s = strip_comments(src)
     s = re.sub(r'^\s*precision\s+\w+\s+\w+\s*;\s*$', '', s, flags=re.M)
+    # three's output chunks: tone mapping is a function in FoilLabGlslCompat.hlsl; the sRGB encode is the GPU's
+    s = re.sub(r'#include\s*<tonemapping_fragment>', 'gl_FragColor.rgb = toneMapping( gl_FragColor.rgb );', s)
     s = re.sub(r'#include\s*<[^>]+>', '', s)
     s = re.sub(r'^\s*uniform\s+mat4\s+(projectionMatrix|viewMatrix|modelMatrix|modelViewMatrix)\s*;', '', s, flags=re.M)
     for rx, rep in TYPE_RX:

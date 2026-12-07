@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""gen_envdata.py uniforms.json out.cs — the web build's water / sky uniform values (night and day) as C# data.
+"""gen_envdata.py uniforms.json atmosphere.json out.cs — the web build's water / sky uniform values (night and day) as C# data.
 
 uniforms.json comes from extract_env.mjs: env.js createEnvironment() run in Node, so these are the values the browser
 starts from, with every look table already resolved. Colours are linear (three's ColorManagement), vectors are in the
@@ -8,8 +8,9 @@ web build's right-handed frame (the shaders run in that frame too). Textures are
 import json
 import sys
 
-src, out = sys.argv[1:3]
+src, atm_src, out = sys.argv[1:4]
 D = json.load(open(src))
+A = json.load(open(atm_src))
 
 
 def f(x):
@@ -38,8 +39,8 @@ def entry(name, v):
     raise ValueError('unhandled uniform %s: %r' % (name, v))
 
 
-def table(mode, mat):
-    u = D[mode][mat]['uniforms']
+def table(mode, mat=None):
+    u = D[mode][mat]['uniforms'] if mat else mode
     return ',\n            '.join(entry(k, u[k]) for k in sorted(u))
 
 
@@ -80,8 +81,48 @@ namespace FoilLab
         {
             %s,
         };
+
+        // ---- atmosphere.js by day (app.js: createAtmosphere -> bakeEnvironment -> env.setAtmosphere), default sun ----
+
+        /// <summary>The water by day once env.setAtmosphere ran (uAtmOn 1): what the web build shows by day.</summary>
+        public static readonly E[] WaterDayAtm =
+        {
+            %s,
+        };
+
+        /// <summary>The visible day dome (three's Sky, patched by atmosphere.js).</summary>
+        public static readonly E[] AtmSky =
+        {
+            %s,
+        };
+
+        /// <summary>The environment bake (no sun disc, lake-teal ground, coarser cloud LOD): Unity's skybox material.</summary>
+        public static readonly E[] AtmBake =
+        {
+            %s,
+        };
+
+        public const int AtmCloudOctaves = %d;
+        public const float AtmElevationDeg = %s, AtmBearingDeg = %s;
+        /// <summary>Toward the sun, web frame.</summary>
+        public static readonly float[] AtmSunDir = { %s };
+        public static readonly float[] AtmSunColor = { %s };   // linear
+        public const float AtmSunIntensity = %s;               // three (physically based) units
+        public static readonly float[] AtmHemiSky = { %s };
+        public static readonly float[] AtmHemiGround = { %s };
+        public const float AtmHemiIntensity = %s;
+        public const float AtmExposure = %s;                   // renderer.toneMappingExposure by day
+        public const bool AtmToneMapAgX = %s;                  // day tone mapper (LOOK.toneMapping); night is ACES
+        public static readonly float[] AtmFogColor = { %s };   // display-referred linear (FogExp2 runs after tone mapping)
+        public const float AtmFogDensity = %s;                 // FogExp2: T = exp(-(k d)^2)
+        public static readonly float[] AtmCloudDrift = { %s }; // m/s, web x and z
     }
 }
 ''' % (' '.join(sorted(D['day']['env_water']['defines'])), table('night', 'env_water'), table('day', 'env_water'),
-       table('night', 'env_sky'), table('day', 'env_sky'))
+       table('night', 'env_sky'), table('day', 'env_sky'), table('dayAtm', 'env_water'), table(A['sky']), table(A['bake']),
+       A['defines']['ATM_CLOUD_OCT'], f(A['elevation']), f(A['bearing']), ', '.join(map(f, A['sunDir'])),
+       ', '.join(map(f, A['rig']['sunColor'])), f(A['rig']['sunIntensity']), ', '.join(map(f, A['rig']['hemiSky'])),
+       ', '.join(map(f, A['rig']['hemiGround'])), f(A['rig']['hemiIntensity']), f(A['rig']['exposure']),
+       'true' if A['toneMapping'] == 'agx' else 'false', ', '.join(map(f, A['fogColor'])), f(A['fogDensity']),
+       ', '.join(map(f, A['cloudDrift'])))
 open(out, 'w').write(cs)

@@ -5,6 +5,9 @@
 //  - every frame feeds them from the simulation through WaterUniformDriver (waves, wind, contacts, camera, boat)
 //  - points the scene's main directional light along env's moon / sun direction, so URP lighting and the water's
 //    sun shadow agree with the shaders
+//  - by day shows atmosphere.js's sky (three's Preetham Sky patched with clouds and the stylised gradient) on its own dome,
+//    and its environment-bake variant as RenderSettings.skybox, so Unity's environment reflection (unity_SpecCube0, what
+//    the water samples) holds the sky the web build bakes into its PMREM; sets the sun / fog from atmosphere's rig
 // The shaders run in the web build's right-handed frame; positions cross over through SimToUnity / FL_ToWeb.
 using FoilLab.Sim;
 using UnityEngine;
@@ -25,10 +28,12 @@ namespace FoilLab
         [SerializeField] WaterQuality quality = WaterQuality.High;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
-        [SerializeField] Shader waterShader, skyShader;
+        [SerializeField] Shader waterShader, skyShader, atmosphereShader;
 
-        Material _water, _sky;
-        Transform _skyT;
+        Material _water, _sky, _atm, _atmBake;
+        Transform _skyT, _atmT;
+        Renderer _skyR, _atmR;
+        float _t0;
         WaterUniformDriver _driver;
         bool _appliedDay;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
@@ -49,6 +54,17 @@ namespace FoilLab
             if (quality == WaterQuality.Lite) _water.EnableKeyword("_FL_WATER_LITE");
             _sky = new Material(ss) { name = "FoilLab Sky (runtime)" };
             _driver = new WaterUniformDriver(quality != WaterQuality.High);
+            var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
+            _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
+            _atmBake = new Material(at) { name = "FoilLab Atmosphere Bake (runtime skybox)" };
+            _atmBake.EnableKeyword("_FL_ATM_BAKE");
+            if (quality != WaterQuality.High) { _atm.EnableKeyword("_FL_ATM_LOW"); _atmBake.EnableKeyword("_FL_ATM_LOW"); }   // atmosphere.js 'low'
+            Apply(_atm, EnvLookData.AtmSky);
+            Apply(_atmBake, EnvLookData.AtmBake);
+            _atm.SetFloat("FL_ToneMapKind", EnvLookData.AtmToneMapAgX ? 2 : 1);   // three tone-maps the visible dome ...
+            _atm.SetFloat("toneMappingExposure", EnvLookData.AtmExposure);
+            _atmBake.SetFloat("FL_ToneMapKind", 0);                                // ... and bakes raw radiance
+            _t0 = Time.time;
 
             var water = new GameObject("Water");
             water.transform.SetParent(transform, false);
@@ -67,7 +83,18 @@ namespace FoilLab
             sr.sharedMaterial = _sky;
             sr.shadowCastingMode = ShadowCastingMode.Off;
             sr.receiveShadows = false;
-            _skyT = sky.transform;
+            _skyT = sky.transform; _skyR = sr;
+
+            var atm = GameObject.CreatePrimitive(PrimitiveType.Sphere);   // atmosphere.js dome (any size: the shader works
+            atm.name = "AtmosphereDome";                                  // from the view direction, at the far plane)
+            Destroy(atm.GetComponent<Collider>());
+            atm.transform.SetParent(transform, false);
+            atm.transform.localScale = Vector3.one * 200f;
+            _atmR = atm.GetComponent<MeshRenderer>();
+            _atmR.sharedMaterial = _atm;
+            _atmR.shadowCastingMode = ShadowCastingMode.Off;
+            _atmR.receiveShadows = false;
+            _atmT = atm.transform;
 
             if (viewCamera != null && viewCamera.farClipPlane < 6000f) viewCamera.farClipPlane = 6000f;   // env uCamNF
             ApplyLook();
@@ -135,9 +162,33 @@ namespace FoilLab
         void ApplyLook()
         {
             if (_water == null) return;
-            Apply(_water, day ? EnvLookData.WaterDay : EnvLookData.WaterNight);
+            // by day the web build runs with atmosphere.js (env.setAtmosphere): WaterDayAtm, not env's own day look
+            Apply(_water, day ? EnvLookData.WaterDayAtm : EnvLookData.WaterNight);
             Apply(_sky, day ? EnvLookData.SkyDay : EnvLookData.SkyNight);
             _appliedDay = day;
+            if (day)
+            {
+                RenderSettings.skybox = _atmBake;                      // three: pmrem.fromScene(bakeScene) -> scene.environment
+                RenderSettings.ambientMode = AmbientMode.Skybox;
+                RenderSettings.defaultReflectionMode = DefaultReflectionMode.Skybox;
+                RenderSettings.fog = true;                             // FogExp2: same law as URP's ExponentialSquared
+                RenderSettings.fogMode = FogMode.ExponentialSquared;
+                var fc = EnvLookData.AtmFogColor;
+                RenderSettings.fogColor = new Color(fc[0], fc[1], fc[2]).gamma;   // Unity colours are sRGB-authored
+                RenderSettings.fogDensity = EnvLookData.AtmFogDensity;
+                if (mainLight != null)
+                {
+                    var sc = EnvLookData.AtmSunColor;
+                    mainLight.color = new Color(sc[0], sc[1], sc[2]).gamma;
+                    mainLight.intensity = EnvLookData.AtmSunIntensity / Mathf.PI;   // three's BRDF_Lambert has the 1/pi, URP's doesn't
+                }
+                DynamicGI.UpdateEnvironment();                          // re-render the skybox into the environment probe
+            }
+            else
+            {
+                RenderSettings.fog = false;
+                if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;
+            }
         }
 
         void LateUpdate()
@@ -183,6 +234,20 @@ namespace FoilLab
             _sky.SetFloat("uTime", (float)d.Time);
             _skyT.position = viewCamera.transform.position;
 
+            // env.applyAtmMode: atmosphere's dome by day above water, env's own sky otherwise
+            bool atmOn = day && !d.CamUnder;
+            _atmR.enabled = atmOn; _skyR.enabled = !atmOn;
+            if (atmOn)
+            {
+                // atmosphere.update: the cloud layer scrolls with the camera's xz and drifts with the upper wind (web frame)
+                float t = Time.time - _t0;
+                var dr = EnvLookData.AtmCloudDrift;
+                var off = new Vector4((float)camWeb.x + dr[0] * t, (float)camWeb.z + dr[1] * t, 0, 0);
+                _atm.SetVector("uCloudOffset", off);
+                _atmBake.SetVector("uCloudOffset", off);   // shared uniforms in the web build (the bake itself is not redone per frame)
+                _atmT.position = viewCamera.transform.position;
+            }
+
             // the light comes from env's moon / sun direction (web frame)
             if (mainLight != null)
             {
@@ -196,6 +261,9 @@ namespace FoilLab
         {
             if (_water != null) Destroy(_water);
             if (_sky != null) Destroy(_sky);
+            if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;
+            if (_atm != null) Destroy(_atm);
+            if (_atmBake != null) Destroy(_atmBake);
         }
     }
 }
