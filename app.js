@@ -17,7 +17,7 @@ import { createDemo, DEMO_START } from './demo.js';
 import { createBoat } from './boat.js';
 import { createEnvironment } from './env.js';
 import { createCameraRig, FOLLOW } from './cameras.js';
-import { createUI } from './ui.js?v=4';
+import { createUI } from './ui.js?v=5';
 import { resolveQuality, saveChoice } from './quality.js';
 import { createWaves } from './waves.js';
 import { KT, HULL } from './constants.js';
