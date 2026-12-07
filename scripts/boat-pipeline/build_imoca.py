@@ -22,17 +22,18 @@ SLUG = "imoca"
 LOA = 18.28
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 N_STATIONS = 120
-BOW_ROUND = 0.80                 # planform rounds off over the last BOW_ROUND m (full scow-style nose)
+BOW_ROUND = 0.55                 # planform rounds off over the last BOW_ROUND m (crisp scow nose)
+BOW_SQ = 2.6                     # superellipse exponent: >2 keeps the scow corners tight, not bulbous
 CROWN = 0.28                     # turtleback deck camber at the centreline
 
 # Bottom centreline z(x): flat run aft, banana rocker forward, rising to meet the deck at the stem
 KEEL = [(-9.14, -0.12), (-6.0, -0.30), (-2.5, -0.40), (0.5, -0.38), (3.0, -0.26), (5.0, -0.05),
         (6.5, 0.12), (7.7, 0.36), (8.5, 0.60), (8.8, 0.78), (9.0, 1.00), (9.14, 1.32)]   # forefoot curls up into the stem
 # Sheer (deck edge) z(x)
-SHEER = [(-9.14, 1.43), (-6.0, 1.55), (-2.0, 1.68), (2.0, 1.78), (5.0, 1.86), (7.5, 1.98), (9.14, 2.06)]
+SHEER = [(-9.14, 1.43), (-6.0, 1.55), (-2.0, 1.68), (2.0, 1.78), (5.0, 1.87), (7.5, 1.97), (9.14, 2.05)]   # taut, near-straight forward
 # Half-breadth at the chine = max beam (5.7 m); topsides tumble home above it
-HB = [(-9.14, 2.45), (-6.5, 2.78), (-3.0, 2.85), (0.0, 2.80), (2.5, 2.58), (4.5, 2.22), (6.5, 1.76),
-      (7.8, 1.38), (8.6, 1.08), (9.14, 0.88)]             # forward quarter tapered in
+HB = [(-9.14, 2.45), (-6.5, 2.78), (-3.0, 2.85), (0.0, 2.80), (2.5, 2.58), (4.5, 2.20), (6.5, 1.72),
+      (7.8, 1.30), (8.6, 0.98), (9.14, 0.80)]             # forward quarter tapered in
 TUMBLE = [(-9.14, 0.18), (-3.0, 0.30), (4.0, 0.30), (9.14, 0.15)]
 Z_CHINE = [(-9.14, 0.20), (-5.0, 0.24), (0.0, 0.32), (4.0, 0.48), (6.5, 0.70), (8.0, 0.98), (8.8, 1.24), (9.14, 1.52)]
 # Bottom shape exponent: high = flat floor turning hard into the chine, low = V
@@ -200,6 +201,83 @@ def merge(parts):
     return v, f, uv, mi
 
 
+# ---------------------------------------------------------------- livery (2048 PNG, packed into the glb)
+NAVY, CYAN, YELLOW, WHITE, ORANGE = (17, 28, 45), (0, 180, 229), (245, 183, 0), (246, 247, 248), (255, 69, 0)
+
+
+def livery_v(n):
+    """Per-column V: topsides (sheer -> chine) get most of the texture, the boot band a little, the rest a sliver."""
+    w = []
+    for j in range(n - 1):
+        if 9 <= j < 9 + NT or n - 9 - NT <= j < n - 9:
+            w.append(1.0)
+        elif 9 + NT <= j < 9 + NT + K1 or n - 9 - NT - K1 <= j < n - 9 - NT:
+            w.append(0.12)
+        else:
+            w.append(0.008)
+    V = np.concatenate([[0.0], np.cumsum(w)]); V /= V[-1]
+    return V
+
+
+def livery_rgb(X, Z, H):
+    """Bold diagonal racing blocks on one hull side. X along the hull (m), Z height (m), H 0 chine .. 1 sheer.
+    Block edges lean aft at the top (d = x + 1.3 z), so the colours read as speed."""
+    d = X + 1.3 * Z
+    img = np.empty(X.shape + (3,), np.uint8); img[:] = WHITE
+    def paint(mask, c):
+        img[mask] = c
+    paint(d < 4.2, NAVY)                                   # deep anthracite aft two-thirds
+    paint((d >= 4.2) & (d < 6.45), CYAN)                   # big electric-cyan block amidships
+    paint((d >= 6.70) & (d < 7.60), YELLOW)                # racing-yellow slash ahead of it
+    e = X - 2.2 * Z                                        # crossing family for the geometric shards
+    paint((d < 4.2) & (e > -3.6) & (H > 0.55) & (d > 1.4), WHITE)     # white shard cut into the navy
+    paint((d < 1.4) & (d >= 0.95) & (H > 0.30), CYAN)                 # cyan and yellow pinstripes aft
+    paint((d < 0.75) & (d >= 0.55) & (H > 0.30), YELLOW)
+    paint((d < -4.6) & (d >= -5.3) & (H > 0.20), CYAN)                # cyan slash by the transom
+    paint((H < 0.13) & (d < 9.6), NAVY)                    # navy boot-top band along the chine
+    paint(d > 10.25, ORANGE)                               # safety-orange bow tip
+    return img
+
+
+def make_livery(path, n, size=2048, ss=2):
+    """Paint the livery straight into the hull's UV space and save a PNG."""
+    N = size * ss
+    V = livery_v(n)
+    v = 1 - (np.arange(N) + 0.5) / N                       # PIL row 0 is the top of the image (v = 1)
+    xs = X_STERN + (np.arange(N) + 0.5) / N * LOA
+    j = np.clip(np.searchsorted(V, v, side="right") - 1, 0, n - 2)
+    jf = j + (v - V[j]) / np.maximum(V[j + 1] - V[j], 1e-9)
+    t = np.full(N, -1.0)
+    port = (jf >= 9) & (jf <= 9 + NT); stbd = (jf >= n - 9 - NT) & (jf <= n - 9)
+    t[port] = (jf[port] - 9) / NT; t[stbd] = (n - 9 - jf[stbd]) / NT
+    zs = np.array([interp(SHEER, x) for x in xs]); zc = np.array([interp(Z_CHINE, x) for x in xs])
+    T = np.clip(t, 0, 1)[:, None]
+    Z = zs[None, :] + (zc - zs)[None, :] * T
+    X = np.broadcast_to(xs[None, :], Z.shape)
+    img = livery_rgb(X, Z, 1 - T)
+    boot = (jf > 9 + NT) & (jf < n - 9 - NT)               # chine and bottom (forefoot above the boot line)
+    img[boot] = NAVY                                       # chine, boot band and scow forefoot in navy
+    other = (t < 0) & ~boot
+    img[other] = WHITE
+    from PIL import Image
+    Image.fromarray(img, "RGB").resize((size, size), Image.LANCZOS).save(path, optimize=True)
+    return path
+
+
+def livery_material(m, png):
+    """Glossy marine paint (roughness 0.15, clearcoat 0.8) driven by the packed livery texture."""
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    img = bpy.data.images.load(png)
+    img.pack()
+    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img; tex.interpolation = 'Linear'
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 0.15
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.8
+        bsdf.inputs["Coat Roughness"].default_value = 0.05
+
+
 # ---------------------------------------------------------------- hull
 NT, NB, K1 = 7, 18, 8                     # topside / bottom points per half-section (deck: 9); K1 above the boot line
 
@@ -209,7 +287,7 @@ def bow_factor(x):
     x0 = X_BOW - BOW_ROUND
     if x <= x0:
         return 1.0
-    return max(math.sqrt(max(1 - ((x - x0) / BOW_ROUND) ** 2, 0.0)), 0.025)
+    return max(max(1 - ((x - x0) / BOW_ROUND) ** BOW_SQ, 0.0) ** (1 / BOW_SQ), 0.025)
 
 
 def chine_hb(x):
@@ -280,7 +358,7 @@ def build_hull(mats, parent):
     # stations packed toward the bow, where the rocker and the round nose change fastest
     xb = X_BOW - 1.6
     xs = [X_STERN + (xb - X_STERN) * (0.6 * t + 0.4 * (1 - (1 - t) ** 1.8)) for t in np.linspace(0, 1, N_STATIONS)]
-    xs += [xb + 1.6 * math.sin(0.5 * math.pi * t) for t in np.linspace(0, 1, 34)[1:]]   # fine round nose
+    xs += [xb + 1.6 * math.sin(0.5 * math.pi * t) ** 0.7 for t in np.linspace(0, 1, 34)[1:]]   # fine nose
     rings, flags = [], None
     for x in xs:
         r, flags = full_section(x)
@@ -289,10 +367,12 @@ def build_hull(mats, parent):
     v, f, uv, fv = loft(rings, cap_start="ngon", cap_end="ngon", u_vals=u)
     n = len(rings[0])
     j_boot = 9 + NT + K1
+    V = livery_v(n)
+    uv = [(uu, V[k % n]) for k, (uu, _) in enumerate(uv)]
     mi = []
     for face, j in zip(f, fv):
-        if j < 0:
-            mi.append(0); continue
+        if j < 0:                                         # transom navy, bow nose cap orange
+            mi.append(5 if sum(v[k][0] for k in face) / len(face) > 0 else 4); continue
         jj = min(j, n - 1 - j)                            # port-side column of this strip
         cx = sum(v[k][0] for k in face) / len(face); cz = sum(v[k][2] for k in face) / len(face)
         if flags[j] or flags[(j + 1) % n]:
@@ -302,7 +382,8 @@ def build_hull(mats, parent):
             mi.append(2 if grip else 1)
         else:
             mi.append(3 if (jj >= j_boot and cz < Z_BOOT + 0.02) else 0)
-    ob = new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"], mats["grip"], mats["antifoul"]], mi,
+    ob = new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"], mats["grip"], mats["antifoul"],
+                                    mats["navy"], mats["hivis"]], mi,
                  parent=parent, sharp_deg=62)
     # crisp sheer and hard chine (and cockpit wall top) as explicit sharp edges; the rest smooth
     me = ob.data
@@ -326,18 +407,20 @@ def build_coachroof(mats, parent):
 
     def prof(x):
         s_ = (x - x0) / (x1 - x0)
-        if s_ < 0.50:
-            h, wb = 0.80, 1.95 - 0.20 * (s_ / 0.50)
+        if s_ < 0.50:                                      # aft edge 0.15 m lower, rising to the crown
+            q = min(s_ / 0.38, 1.0)
+            h = 0.65 + 0.12 * q * q * (3 - 2 * q)
+            wb = 1.88 - 0.22 * (s_ / 0.50)
         else:
             k = (s_ - 0.50) / 0.50
-            h = 0.80 * 0.5 * (1 + math.cos(math.pi * k))
-            wb = 0.60 + 1.15 * 0.5 * (1 + math.cos(math.pi * k))
+            h = 0.77 * 0.5 * (1 + math.cos(math.pi * k))
+            wb = 0.60 + 1.06 * 0.5 * (1 + math.cos(math.pi * k))
         return s_, h, min(wb, sheer_hb(x) - 0.45)
 
     def pt(x, a, h, wb, inner):
         ca, sa = math.cos(a), max(math.sin(a), 0.0)
         frac = sa ** e_top
-        w = wb - 0.32 * h * frac - (0.12 if inner else 0.0)
+        w = wb - 0.40 * h * frac - (0.12 if inner else 0.0)     # sides tapered in toward the roof
         hh = max(h - 0.10, 0.0) if inner else h
         y = w * math.copysign(abs(ca) ** e_side, ca)
         return (x, y, deck_z(x, y) + hh * frac)
@@ -468,41 +551,44 @@ def foil_exit(side):
     return (X_FOIL, side * (y + 0.01), zs + (zc - zs) * t)
 
 
-FOIL_SHAFT_ANG = math.radians(-45)   # straight diagonal shaft, 45 deg below horizontal
-FOIL_SHAFT_LEN = 2.70
-FOIL_R = 0.90                          # radiused elbow
-FOIL_TIP_ANG = math.radians(78)        # aggressive near-vertical wingtip
-FOIL_TIP_LEN = 0.90                    # straight tip run after the elbow
-FOIL_SWEEP = 0.35                      # tip sits this far aft of the exit
+FOIL_A0 = math.radians(-68)          # leaves the hull heading steeply down and outboard
+FOIL_A1 = math.radians(84)           # tip rises almost vertically toward sheer height
+FOIL_LEN = 6.20                      # arc length outside the hull
+FOIL_TC = 0.90                       # curvature spread over the first 90 %: one continuous wide sweep
+FOIL_SWEEP = 0.55                    # tip sits this far aft of the exit
 
 
 def foil_path(side):
-    """(x, y, z) offsets from the hull exit: inboard case, straight shaft, continuous arc. ~3.9 m outboard."""
-    c0, s0 = math.cos(FOIL_SHAFT_ANG), math.sin(FOIL_SHAFT_ANG)
-    pts = [(o * c0, o * s0) for o in np.linspace(-0.55, 0, 4)[:-1]]          # inside the foil case
-    pts += [(o * c0, o * s0) for o in np.linspace(0, FOIL_SHAFT_LEN, 9)]     # shaft
-    ox, oz = pts[-1]
-    for phi in np.linspace(FOIL_SHAFT_ANG, FOIL_TIP_ANG, 26)[1:]:
-        pts.append((ox + FOIL_R * (math.sin(phi) - s0), oz - FOIL_R * (math.cos(phi) - c0)))
-    ox, oz = pts[-1]
-    for l in np.linspace(0, FOIL_TIP_LEN, 6)[1:]:
-        pts.append((ox + l * math.cos(FOIL_TIP_ANG), oz + l * math.sin(FOIL_TIP_ANG)))
-    L = [0.0]
-    for p0, p1 in zip(pts, pts[1:]):
-        L.append(L[-1] + math.dist(p0, p1))
-    l0 = L[3]
-    return [(-FOIL_SWEEP * max(l - l0, 0) / (L[-1] - l0), side * o, d) for (o, d), l in zip(pts, L)], \
-           [max(l - l0, 0) / (L[-1] - l0) for l in L]
+    """(x, y, z) offsets from the hull exit: inboard case, then one continuous sweeping C/J arc whose
+    curvature rises and falls smoothly (no straight shaft, no tight hook). ~3.4 m outboard."""
+    N = 64
+    s_ = np.linspace(0, FOIL_LEN, N)
+    t = s_ / FOIL_LEN
+    w = np.where(t < FOIL_TC, np.sin(np.pi * np.clip(t / FOIL_TC, 0, 1)), 0.0)
+    cw = np.concatenate([[0], np.cumsum((w[1:] + w[:-1]) / 2 * np.diff(s_))]); cw /= cw[-1]
+    th = FOIL_A0 + (FOIL_A1 - FOIL_A0) * cw
+    mid = (th[1:] + th[:-1]) / 2
+    oy = np.concatenate([[0], np.cumsum(np.cos(mid) * np.diff(s_))])
+    oz = np.concatenate([[0], np.cumsum(np.sin(mid) * np.diff(s_))])
+    c0, s0 = math.cos(FOIL_A0), math.sin(FOIL_A0)
+    pts = [(o * c0, o * s0, 0.0) for o in np.linspace(-0.55, 0, 4)[:-1]]     # inside the foil case
+    pts += [(y, z, tt) for y, z, tt in zip(oy, oz, t)]
+    return [(-FOIL_SWEEP * tt ** 1.5, side * y, z) for y, z, tt in pts], [tt for _, _, tt in pts]
 
 
 def build_foil(name, side, mats, parent):
     path, t = foil_path(side)
     ch, th = [], []
     for tt in t:
-        c = 0.60 if tt < 0.45 else (0.60 - 0.05 * (tt - 0.45) / 0.25 if tt < 0.70 else 0.55 - 0.15 * ((tt - 0.70) / 0.30) ** 1.2)
-        if tt > 0.95:
-            c *= math.sqrt(max(1 - ((tt - 0.95) / 0.05) ** 2, 0.08))
-        ch.append(c); th.append(0.22 - 0.05 * tt)          # NACA 0022 at the root -> 0017 at the tip
+        if tt < 0.35:
+            c = 0.62
+        elif tt < 0.75:
+            c = 0.62 - 0.14 * (tt - 0.35) / 0.40
+        else:
+            c = 0.48 - 0.20 * (tt - 0.75) / 0.25                     # sleek taper into the tall tip
+        if tt > 0.96:
+            c *= math.sqrt(max(1 - ((tt - 0.96) / 0.04) ** 2, 0.08))
+        ch.append(c); th.append(0.24 - 0.08 * tt)          # NACA 0024 at the root -> 0016 at the tip
     v, f, uv, _ = sweep(path, ch, th, le_frac=0.35, n=18)
     ob = new_obj(name, v, f, uv, [mats["foil"]], parent=parent, sharp_deg=60)
     ob.location = foil_exit(side)
@@ -595,8 +681,8 @@ def outrigger_points(side):
 
 
 def sprit_points():
-    z_exit = interp(SHEER, X_BOW) - 0.30                  # socketed into the tall stem below the deck
-    return (X_BOW - 1.0, 0, z_exit + 0.05), (X_BOW + BOWSPRIT, 0, z_exit - 0.06)
+    z_exit = interp(SHEER, X_BOW) - 0.07                  # exits right at the upper bow deck edge
+    return (X_BOW - 1.0, 0, z_exit - 0.02), (X_BOW + BOWSPRIT, 0, z_exit + 0.06)
 
 
 def build_deck_gear(mats, parent):
@@ -614,8 +700,8 @@ def build_deck_gear(mats, parent):
             steel.append((tube(tip, (xg, side * (sheer_hb(xg) - 0.03), interp(SHEER, xg) + 0.03), 0.008), 1))
     # bowsprit out of the stem, bobstay from its tip down to the forefoot
     root, tip = sprit_points()
-    parts.append((tube(root, tip, 0.075, 0.05), 0))
-    parts.append((tube(tip, (X_BOW - 0.02, 0, interp(KEEL, X_BOW) + 0.06), 0.016), 0))   # bobstay to the stem foot
+    parts.append((tube(root, tip, 0.075, 0.05), 2))                                   # safety-orange sprit
+    parts.append((tube(tip, (X_BOW - 0.02, 0, interp(KEEL, X_BOW) + 0.06), 0.016), 0))   # black bobstay to the stem foot
     # pintle brackets from the transom to each cassette, and the tie-rod across the rudder heads
     heads = []
     for side in (1, -1):
@@ -658,7 +744,7 @@ def build_deck_gear(mats, parent):
             for p0, p1 in zip(line, line[1:]):
                 steel.append((tube(p0, p1, 0.007, n=6), 1))
     v, f, uv, mi = merge(parts + steel)
-    return new_obj("DeckGear", v, f, uv, [mats["hardware"], mats["steel"]], mi, parent=parent)
+    return new_obj("DeckGear", v, f, uv, [mats["hardware"], mats["steel"], mats["hivis"]], mi, parent=parent)
 
 
 # ---------------------------------------------------------------- main
@@ -674,11 +760,15 @@ def main():
         "shelter": material("Shelter_Interior", (0.10, 0.10, 0.11), 0.8),
         "winch": material("Winch_Matte", (0.03, 0.03, 0.03), 0.75),
         "hardware": material("Hardware_Carbon", (0.05, 0.05, 0.06), 0.4, 0.6),
-        "hivis": material("Appendage_HiVis", (0.95, 0.30, 0.05), 0.35),
-        "foil": material("Foil_Carbon", (0.08, 0.08, 0.09), 0.3, 0.3),
+        "hivis": material("Appendage_HiVis", (1.0, 0.0595, 0.0), 0.3),          # #FF4500 safety orange
+        "foil": material("Foil_HiVis", (1.0, 0.0595, 0.0), 0.25),
+        "navy": material("Livery_Navy", (0.0056, 0.0116, 0.0262), 0.15),         # #111C2D
         "window": material("Window_Tint", (0.015, 0.02, 0.028), 0.04, 0.0),
         "steel": material("Hardware_Steel", (0.78, 0.79, 0.80), 0.25, 1.0),
     }
+    os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
+    png = make_livery(os.path.join(ROOT, "build", f"{SLUG}_livery.png"), 2 * (5 + 1 + 3 + NT + NB + 1) - 2)
+    livery_material(mats["livery"], png)
     root = bpy.data.objects.new("IMOCA60", None)
     scn.collection.objects.link(root)
     build_hull(mats, root)
