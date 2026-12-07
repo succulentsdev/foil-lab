@@ -480,8 +480,8 @@
         "hullDepth": 2.06,
         "hullBeam": 1.4,
         "hullCenterOffset": 6.3,
-        "mastHeight": 40.1,
-        "draft": 4.3,
+        "mastHeight": 40.0,
+        "draft": 4.4,
         "waterlineOffsetY": 0.42,
         "hasFoils": true,
         "foilType": "L-foil",
@@ -493,27 +493,27 @@
       "pivots": {
         "Pivot_Mast": [
           0.7,
-          2.2,
+          2.16,
           0.0
         ],
         "Mast_Flap_1": [
-          -3.8667,
-          2.3407,
+          -4.01,
+          2.0956,
           0.0
         ],
         "Mast_Flap_2": [
-          -3.4844,
-          11.9479,
+          -3.6118,
+          11.5905,
           0.0
         ],
         "Mast_Flap_3": [
-          -3.1097,
-          21.3667,
+          -3.2151,
+          21.0476,
           0.0
         ],
         "Mast_Flap_4": [
-          -2.7349,
-          30.7855,
+          -2.8185,
+          30.5047,
           0.0
         ],
         "Pivot_Rudder_Port": [
@@ -528,18 +528,18 @@
         ],
         "Pivot_Foil_Port": [
           -0.75,
-          1.3559,
+          1.378,
           -6.02
         ],
         "Pivot_Foil_Stbd": [
           -0.75,
-          1.3559,
+          1.378,
           6.02
         ]
       },
-      "bytes": 3002792,
-      "tris": 119672,
-      "updated": "2026-12-07T03:51:21Z"
+      "bytes": 3009720,
+      "tris": 123850,
+      "updated": "2026-12-07T07:36:30Z"
     }
   }
 }
