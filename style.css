@@ -305,7 +305,7 @@ body{overscroll-behavior:none}
   .fl-ui *,.fl-ui *::before,.fl-ui *::after,#veil,#veil *{animation:none!important;transition:none!important}
 }
 .fl-seg + .fl-seg { margin-top: 8px; }
-.fl-seg-boat{grid-auto-flow:row;grid-template-columns:repeat(4,1fr)}   /* eight classes: two rows of four */
+.fl-seg-boat{grid-auto-flow:row;grid-template-columns:repeat(5,1fr)}   /* nine classes: two rows of five */
 
 /* Helm toggle (Conditions): status line under it while the shoreline autopilot steers */
 .fl-helm-status{margin:8px 0 0;font-family:var(--f-mono);font-size:11px;line-height:1.4;color:var(--muted)}

@@ -481,13 +481,13 @@ export function createSim(initial = {}) {
     const cf = BOAT.foil, rc = cf && cf.rideCtl;
     if (rc) st.rakeUsed = ctl.autoRake ? rc.rake0 : ctl.rake;     // active flight: fixed board rake, the flap flies her
     else if (ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N') {
-      const fl = out.flight ?? 0;
-      if (dt > 0 && fl >= 0.5) st.rakeTrim = clamp((st.rakeTrim || 0) + dt * RAKE_FLY.kI * (RAKE_FLY.rideT - (out.ride ?? 0)), -RAKE_FLY.min, Math.max(0, ctl.rake - RAKE_FLY.min));
+      const fl = out.flight ?? 0, RF = cf && cf.rakeFly ? { ...RAKE_FLY, ...cf.rakeFly } : RAKE_FLY;
+      if (dt > 0 && fl >= 0.5) st.rakeTrim = clamp((st.rakeTrim || 0) + dt * RF.kI * (RF.rideT - (out.ride ?? 0)), -RAKE_FLY.min, Math.max(0, ctl.rake - RAKE_FLY.min));
       const rt = fl >= 0.5 ? clamp(flightRake(ctl.rake, fl, st.u / KT) + (st.rakeTrim || 0), 0, Math.max(ctl.rake, RAKE_FLY.min)) : ctl.rake;
       if (dt > 0) st.rakeUsed += (rt - st.rakeUsed) * (1 - Math.exp(-dt / RAKE_FLY.tau));
     } else st.rakeUsed = ctl.rake;
     // auto-rake heave damping: the crew feathers rake against vertical speed (fast, on top of the slow trim)
-    const rakeD = !rc && ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N' && (out.flight ?? 0) >= 0.5 ? (RAKE_FLY.kD || 0) * st.vy : 0;
+    const rakeD = !rc && ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N' && (out.flight ?? 0) >= 0.5 ? ((cf && cf.rakeFly && cf.rakeFly.kD) ?? RAKE_FLY.kD ?? 0) * st.vy : 0;
     const rakeRad = (st.rakeUsed - rakeD) * D2R;
     // boat class: closed-loop ride-height flap (AC75 / AC50 FCS). Auto on: PID on keel height about rc.target, with the
     // Rake slider as a ride trim (−0.4 … +0.5 m about the default 4°); Auto off: no controller, the slider is raw rake.

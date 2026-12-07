@@ -1,4 +1,4 @@
-// classBoats.js — procedural Hobie 16, ILCA (Laser), 49er, 18ft skiff, J-class, AC75 and AC50 models for the boat-class selector (boat.js mounts them beside
+// classBoats.js — procedural Hobie 16, Nacra 17, ILCA (Laser), 49er, 18ft skiff, J-class, AC75 and AC50 models for the boat-class selector (boat.js mounts them beside
 // the Hobie under one root; physics.setBoatClass swaps the force model). Same frame as boat.js: +x bow, +y up,
 // +z starboard, origin at the keel line midships. Appendages come from the class profile (constants.BOAT_CLASSES),
 // so what you see is what the physics sails on.
@@ -356,6 +356,62 @@ function buildHobie16(M) {
   return { group, update, ap };
 }
 
+// ---------------------------------------------------------------- Nacra 17 (foiling cat)
+// Hobie 16 layout (twin hulls, beams, tramp, raked rotating mast) with the class's curved boards and T-foil rudders drawn
+// from the profile. When the glb arrives its Daggerboard_* / rudder pivots take over (glbFoils), and its mast / boom pivots
+// swing with the main.
+function buildNacra17(M) {
+  const p = BOAT_CLASSES.nacra17, H = p.hull, R = p.rig, group = new THREE.Group(); group.name = 'class_nacra17';
+  const hg = hullGeo({ L: H.length, B: 0.36, D: H.depth, rockerBow: 0.25, rockerStern: 0.12, transom: 0.75, sheerBow: 0.12, sheerStern: 0.05, bowP: 1.3, flat: 0.4 });
+  for (const s of [1, -1]) { const h = new THREE.Mesh(hg, M.hullW); h.position.z = s * H.centreZ; h.name = 'hull_nacra17'; group.add(h); }
+  const frameY = H.tramY - 0.01;
+  for (const x of H.crossbarX) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, H.centreZ * 2 + 0.06), M.carbon); b.position.set(x, frameY, 0); b.name = 'frame_nacra17'; group.add(b); }
+  const tramp = new THREE.Mesh(new THREE.PlaneGeometry(H.crossbarX[0] - H.crossbarX[1] - 0.08, H.centreZ * 2 - 0.06), M.net);
+  tramp.rotation.x = -HALF_PI; tramp.position.set((H.crossbarX[0] + H.crossbarX[1]) / 2, H.tramY, 0); tramp.name = 'tramp_nacra17'; group.add(tramp);
+  const rake = 3 * PI / 180, mastL = (R.mastTopY - R.mastBaseY) / Math.cos(rake);
+  const raked = new THREE.Group(); raked.position.set(R.mastX, R.mastBaseY, 0); raked.rotation.z = rake; group.add(raked);
+  const rig = new THREE.Group(); raked.add(rig);
+  const mast = rod(V(0, 0, 0), V(0, mastL, 0), 0.04, M.carbon, 0.025); rig.add(mast);
+  const boomY = 0.15, boom = rod(V(0, boomY, 0), V(-2.3, boomY, 0), 0.03, M.carbon); rig.add(boom);
+  const sail = new THREE.Mesh(sailGeo(boomY + 0.03, mastL - 0.1, 2.3, 0.7, 0.5, 0.09), M.sailDark); rig.add(sail);
+  const hounds = 6.6, jTack = V(2.2, 0.62, 0), jHead = V(R.mastX - hounds * Math.sin(rake), R.mastBaseY + hounds * Math.cos(rake), 0), jClew = V(0.45, 1.0, 0);
+  const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
+  const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M.sailDark); jib.add(jibMesh);
+  const jibAxis = V().subVectors(jHead, jTack).normalize();
+  group.add(rod(jTack, jHead, 0.005, M.carbon));
+  for (const s of [1, -1]) group.add(rod(V(-0.1, H.tramY, s * (H.centreZ + 0.05)), jHead, 0.004, M.carbon));
+  const ap = appendages(p, M, group);
+  const crew = new THREE.Group(); group.add(crew);
+  const sailors = [sailor(M), sailor(M)]; sailors[0].position.set(-0.4, H.tramY, 1.0); sailors[1].position.set(-1.3, H.tramY, 1.0); for (const s of sailors) crew.add(s);
+  const st = { side: 1, init: false, glb: null, look: 0 };
+  function update(S) {
+    const a = S.sail.mainAngle;
+    rig.rotation.y = a; sail.scale.z = Math.sign(a) || 1;
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
+    st.side += (side - st.side) * k; crew.scale.z = st.side;
+    const mode = S.crew.mode;
+    for (const s of sailors) { s.rotation.x = -(mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05); s.position.z = mode === 'trapeze' ? H.centreZ + 0.9 : H.centreZ; }
+    glbFoils(group, ap);                                    // glb boards / rudders replace the drawn ones once loaded
+    const rud = clamp(+S.rudder || 0, -0.6, 0.6);
+    for (const r of ap.rudders) r.rotation.y = rud;
+    if (!st.glb && st.look++ % 30 === 0) {
+      const m = group.getObjectByName('Pivot_Mast');
+      if (m) {
+        st.glb = { mast: m, q: m.quaternion.clone(), qa: new THREE.Quaternion(),
+          rudders: ['Pivot_Rudder_Port', 'Pivot_Rudder_Stbd'].map((n) => group.getObjectByName(n)).filter(Boolean) };
+        mast.visible = boom.visible = false;
+        if (st.glb.rudders.length) for (const r of ap.rudders) r.visible = false;
+      }
+    }
+    if (st.glb) {
+      st.glb.mast.quaternion.copy(st.glb.q).multiply(st.glb.qa.setFromAxisAngle(UP, a));
+      for (const r of st.glb.rudders) r.rotation.y = rud;
+    }
+  }
+  return { group, update, ap };
+}
+
 // ---------------------------------------------------------------- soft-rig monohulls (49er, 18ft skiff, J-class)
 // One builder from the class profile plus a few drawing options: procedural hull (hidden when the glb arrives), wings or
 // racks, mast, boom + main (swing with the main angle), jib, the class's own keel / board and rudder, and n sailors who
@@ -438,7 +494,7 @@ const buildJclass = (M) => buildSoftMono(M, 'jclass', {
 // Build them all (cheap) up front so app-level traversals (underwater tint, shadow excludes) see them.
 export function createClassBoats(root) {
   const M = materials(), refractive = [];
-  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M), '49er': build49er(M), skiff18: buildSkiff18(M), jclass: buildJclass(M) };
+  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M), '49er': build49er(M), skiff18: buildSkiff18(M), jclass: buildJclass(M), nacra17: buildNacra17(M) };
   for (const m of Object.values(models)) {
     m.group.visible = false;
     m.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.material !== M.net; o.receiveShadow = true; if (/^hull/.test(o.name) || o.userData.isFoil) refractive.push(o); } });

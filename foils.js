@@ -144,6 +144,7 @@ export function classFoil(p) {
   }
   return {
     main: { segments: segs, centre: !!F.centre }, rudder: { segments: rs, centre: R.z === 0 },
-    x: F.x, cant, rideCtl: F.rideCtl ? { ki: 0, rake0: 2, heelT: 0, kr: 0.02, krd: 0.01, kri: 0.01, rollMax: 0.20, pitchT: 0.8, kpP: 1.0, kdP: 0.4, elevMax: 0.07, ...F.rideCtl } : null,
+    x: F.x, cant, rakeFly: F.rakeFly || null,   // per-class auto-rake gains over RAKE_FLY (passive foilers other than the Hobie)
+    rideCtl: F.rideCtl ? { ki: 0, rake0: 2, heelT: 0, kr: 0.02, krd: 0.01, kri: 0.01, rollMax: 0.20, pitchT: 0.8, kpP: 1.0, kdP: 0.4, elevMax: 0.07, ...F.rideCtl } : null,
   };
 }

@@ -773,6 +773,7 @@ export function start(opts = {}) {
       ui.toast(cls === 'ilca' ? 'ILCA: no foils, she sails on her hull. Hike hard upwind.' : cls === 'ac75' ? 'AC75: the windward arm is up; the leeward foil lifts her once she is past ~12 kt.'
         : cls === 'ac50' ? 'AC50: wing sail, L boards; reach off to get her up on the foils.'
         : cls === 'hobie16' ? 'Hobie 16: no foils, she sails on her hulls. Trapeze out and fly a hull.'
+        : cls === 'nacra17' ? 'Nacra 17: curved boards and T-foil rudders. Bear off to a reach and she lifts out past ~15 kt.'
         : cls === '49er' ? '49er: twin-trapeze skiff. Keep her flat and she planes past 15 kt on a reach.'
         : cls === 'skiff18' ? '18ft skiff: three on the wire off the racks, a huge rig. Ease early in the puffs.'
         : cls === 'jclass' ? 'J-Class: 170 t and 40 m. She heels to 20° upwind, carries her way for a minute and tacks slowly.' : 'Hobie 14 Turbo.');

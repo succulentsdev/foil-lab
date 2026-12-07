@@ -272,6 +272,18 @@ export async function runGates(base, opts = {}) {
         && tk['49er'].kt > 7 && tk.skiff18.kt > 7 && tk.jclass.kt > 6, JSON.stringify(tk));
   }
 
+  // Nacra 17: floats at the drawn waterline, takes off on a 15 kt reach and flies steady (no phugoid)
+  {
+    P.setBoatClass('nacra17');
+    const rs = P.createSim({ tws: 0.01, twa: 90, foil: 'J', crewMode: 'tramp' }); rs.reset({ tws: 0.01, twa: 90, foil: 'J', crewMode: 'tramp', u0: 0 });
+    for (let i = 0; i < 20 / H; i++) rs.step(H);
+    const c = { ...H14, foil: 'J' }; const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); let tf = null, mn = 9, mx = -9;
+    for (let i = 0; i < 70 / H; i++) { const o = sim.step(H); if (tf === null && o.flight > 0.99) tf = i * H; if (i * H > 40) { mn = Math.min(mn, o.ride); mx = Math.max(mx, o.ride); } }
+    const n = { rest: r2(-rs.out.ride), takeoff: tf && r2(tf), ride: [r2(mn), r2(mx)], kt: r2(sim.out.speedKt), cap: sim.out.capsized };
+    gate('Nacra 17 15 kt/100: floats within 4 cm of 0.12 m, airborne < 12 s, steady ride 0.4–0.95 m (swing < 0.15), 17–23 kt',
+      Math.abs(n.rest - 0.12) < 0.04 && tf !== null && tf < 12 && mn > 0.4 && mx < 0.95 && mx - mn < 0.15 && inR(n.kt, 17, 23) && !n.cap, JSON.stringify(n));
+  }
+
   // wave-coupled Hobie / ILCA
   {
     const wj = run('hobie', { ...H14, foil: 'J' }, { waves: true });

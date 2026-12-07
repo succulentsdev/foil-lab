@@ -404,13 +404,13 @@
     "nacra-17": {
       "slug": "nacra-17",
       "name": "Nacra 17",
-      "classId": null,
+      "classId": "nacra17",
       "modelPath": "models/boats/nacra-17/model.glb",
       "blendPath": "models/boats/nacra-17/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "Nacra 17",
-        "classId": null,
+        "classId": "nacra17",
         "type": "foiling_catamaran",
         "loa": 5.25,
         "beam": 2.59,

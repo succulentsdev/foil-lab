@@ -198,6 +198,26 @@ export const BOAT_CLASSES = {
       chords: [[0.42, 0.42], [0.42, 0.42]], kinds: [['strut', 'strut'], ['wing', 'wing']],
       rudder: { x: -7.2, z: 3.9, yTop: 0.3, tipY: -2.2, chord: 0.3, elevSpan: 1.2, elevChord: 0.22 } },
   },
+  // Nacra 17 (MkII, foiling): Olympic mixed foiling cat (Morrelli & Melvin). 141 kg platform + ~130 kg mixed crew on
+  // twin trapezes; 14.65 m² main + 4.0 m² jib (no gennaker in the sim); 5.25 m hulls on 2.59 m beam (centres ±1.115).
+  // Curved boards at x −0.62: straight down out of the case, then a 0.75 m arc sweeping ~86° inboard to tips 0.86 m apart
+  // at 1.05 m draft (class setup figures, model nacra-17), so like the Hobie's J they shed lift as she climbs. T-foil
+  // rudders at x −2.685. Passive foiling: the crew flies her on board rake (Auto rake) and elevator trim. Inertia scaled
+  // from the Hobie 16 (mass × length², mass × hull spacing²). Sources: Wikipedia, World Sailing, nacra17.org, boat-specs.com.
+  nacra17: {
+    id: 'nacra17', name: 'Nacra 17', short: 'N17', sub: 'Foiling Olympic cat', mode: 'foil',
+    mass: { total: 271, crew: 130, Ipitch: 760, Iroll: 446 },
+    hull: { count: 2, length: 5.25, halfLength: 2.625, centreZ: 1.115, beamOverall: 2.59, depth: 0.53, deckY: 0.53, tramY: 0.62,
+      rockerBow: 0.15, rockerStern: 0.12, waterplaneStiffness: 29000, springPointsX: [1.7, 0.0, -1.7], crossbarX: [0.03, -2.1] },
+    rig: { type: 'soft', mainArea: 14.65, jibArea: 4.0, mainCE: [-0.85, 3.95, 0], jibCE: [1.4, 2.9, 0], mastX: 0.03, mastBaseY: 0.60, mastTopY: 9.2, ceAftX: 0 },
+    crew: { lever: { tramp: 0.8, hike: 1.4, trapeze: 2.1 }, xRange: [-1.6, 0.3], cgBoatX: -0.6, cgBoatY: 0.75 },
+    rudder: { x: -2.685, z: 1.115, tipY: -0.85, elevatorSpan: 0.80, elevatorChord: 0.10, elevatorRake: -3.5 * Math.PI / 180 },   // T-foil trimmed nose-up: steady flight (at −0.5° she phugoids 0.1–0.7 m)
+    hydro: { hullWetAreaPt: 0.6, platformCdA: 1.3, autoEaseStartDeg: 8.5, yawRateMax: 0.4, turnHeelGain: 0.3 },
+    foil: { x: -0.62,
+      main: [[[1.132, 0.41], [1.132, -0.15], [1.109, -0.335], [1.040, -0.510], [0.930, -0.662], [0.787, -0.781], [0.618, -0.862], [0.434, -0.898]]],
+      chords: [[0.15, 0.21, 0.21, 0.21, 0.21, 0.21, 0.21]], kinds: [['strut', 'wing', 'wing', 'wing', 'wing', 'wing', 'wing']],
+      rudder: { x: -2.685, z: 1.115, yTop: 0.32, tipY: -0.85, chord: 0.18, elevSpan: 0.80, elevChord: 0.10 } },
+  },
   // 49er: twin-trapeze Olympic skiff (Bethwaite 1996). 94 kg hull, ~125 kg rigged, 150–165 kg crew; 16.1 m² main + 5.1 m²
   // jib (no kite in the sim); 2.9 m over the wings, so the crew trapeze from ±1.45 m. Flat planing hull (ILCA planing model,
   // earlier and stronger), centreboard + one rudder. Model: assets/models/boats/49er (manifest geometry: mast x 0.60,
@@ -264,4 +284,4 @@ export const BOAT_CLASSES = {
       rudder: { x: -8.2, z: 0, yTop: 0.75, tipY: -3.3, chord: 1.6, elevSpan: 0, elevChord: 0 } },
   },
 };
-export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'ilca', '49er', 'skiff18', 'ac75', 'ac50', 'jclass'];
+export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'nacra17', 'ilca', '49er', 'skiff18', 'ac75', 'ac50', 'jclass'];
