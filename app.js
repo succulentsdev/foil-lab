@@ -700,7 +700,8 @@ export function start(opts = {}) {
     }
     if (steer && !onTiller) c.twa = MAN.twa;
     if (MAN.autoTrim) {
-      const [om, oj] = manualTrim(MAN.twa), p = MAN.power;
+      // the trimmers trim to the wind she actually has (through a tack or a big turn that is not the target TWA)
+      const [om, oj] = manualTrim(Number.isFinite(sim.out.twaTrue) ? sim.out.twaTrue : MAN.twa), p = MAN.power;
       const tm = 6 + (om - 6) * p, tj = 6 + (oj - 6) * p;
       const r = 60 * dt;   // the crew pulls/eases up to 60 %/s toward the target
       const m = sim.ctl.mainSheet + Math.min(Math.max(tm - sim.ctl.mainSheet, -r), r);
@@ -771,7 +772,10 @@ export function start(opts = {}) {
       ui.setBoatClass(cls);
       ui.toast(cls === 'ilca' ? 'ILCA: no foils, she sails on her hull. Hike hard upwind.' : cls === 'ac75' ? 'AC75: the windward arm is up; the leeward foil lifts her once she is past ~12 kt.'
         : cls === 'ac50' ? 'AC50: wing sail, L boards; reach off to get her up on the foils.'
-        : cls === 'hobie16' ? 'Hobie 16: no foils, she sails on her hulls. Trapeze out and fly a hull.' : 'Hobie 14 Turbo.');
+        : cls === 'hobie16' ? 'Hobie 16: no foils, she sails on her hulls. Trapeze out and fly a hull.'
+        : cls === '49er' ? '49er: twin-trapeze skiff. Keep her flat and she planes past 15 kt on a reach.'
+        : cls === 'skiff18' ? '18ft skiff: three on the wire off the racks, a huge rig. Ease early in the puffs.'
+        : cls === 'jclass' ? 'J-Class: 170 t and 40 m. She heels to 20° upwind, carries her way for a minute and tacks slowly.' : 'Hobie 14 Turbo.');
     },
     onFoil(id) {
       sim.setControls({ foil: id });
@@ -1054,6 +1058,8 @@ export function start(opts = {}) {
     sl.mainAngle = o.mainAngle; sl.jibAngle = o.jibAngle; sl.jibFurl = o.jibFurl;
     sl.mainLuff = o.mainLuff; sl.jibLuff = o.jibLuff; sl.mainLoad = o.mainLoad; sl.jibLoad = o.jibLoad;
     S.crew.x = o.crew.x; S.crew.side = o.crew.side; S.crew.mode = o.crew.mode; S.crew.lever = o.crew.lever;
+    // drawn rudders turn with the helm: + rudder (bow to port) swings the blade's leading edge to starboard (−y rotation)
+    S.rudder = -(o.rudderDeg || 0) * Math.PI / 180;
     const strength = Math.min(1, o.u / 7);
     S.piercings.length = 0;
     o.piercings.forEach((p, i) => {

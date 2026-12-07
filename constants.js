@@ -198,5 +198,70 @@ export const BOAT_CLASSES = {
       chords: [[0.42, 0.42], [0.42, 0.42]], kinds: [['strut', 'strut'], ['wing', 'wing']],
       rudder: { x: -7.2, z: 3.9, yTop: 0.3, tipY: -2.2, chord: 0.3, elevSpan: 1.2, elevChord: 0.22 } },
   },
+  // 49er: twin-trapeze Olympic skiff (Bethwaite 1996). 94 kg hull, ~125 kg rigged, 150–165 kg crew; 16.1 m² main + 5.1 m²
+  // jib (no kite in the sim); 2.9 m over the wings, so the crew trapeze from ±1.45 m. Flat planing hull (ILCA planing model,
+  // earlier and stronger), centreboard + one rudder. Model: assets/models/boats/49er (manifest geometry: mast x 0.60,
+  // rudder x −2.50, board x 0.35, waterline 0.14 m above the keel line). Sources: Mackay Boats, 49er owner manual, Wikipedia.
+  '49er': {
+    id: '49er', name: '49er', short: '49er', sub: 'Twin-trapeze skiff', mode: 'displacement-planing',
+    mass: { total: 280, crew: 155, Ipitch: 500, Iroll: 200 },
+    hull: { count: 1, length: 4.6, halfLength: 2.3, centreZ: 0, beamOverall: 1.93, depth: 0.47, deckY: 0.47, tramY: 0.50,
+      rockerBow: 0.18, rockerStern: 0.02, waterplaneStiffness: 25000, springPointsX: [1.4, 0.0, -1.6],
+      springPointsZ: [-0.68, 0, 0.68], springWeightsZ: [0.16, 0.68, 0.16] },
+    rig: { type: 'soft', mainArea: 16.1, jibArea: 5.1, mainCE: [-0.35, 3.7, 0], jibCE: [1.45, 2.6, 0], mastX: 0.60, mastBaseY: 0.47, mastTopY: 8.2, ceAftX: 0 },
+    crew: { lever: { tramp: 1.0, hike: 1.45, trapeze: 2.2 }, xRange: [-1.6, 0.4], cgBoatX: -0.3, cgBoatY: 0.45,
+      autoHike: { upwindDeg: 6, reachDeg: 3, rate: 0.25, min: 0 } },   // skiffs are sailed flat; the crew come in to the centreline at rest
+    rudder: { x: -2.5, z: 0, tipY: -0.95, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
+    hydro: { waveHump: 0.045, waveHumpFr: 0.42, waveHumpW: 0.12, waveBase: 0.008, hullWetAreaPt: 0.36, refDraft: 0.08, buoyZeta: 0.5,
+      platformCdA: 0.85, autoEaseStartDeg: 10, yawRateMax: 0.6, turnHeelGain: 0.5,
+      planing: { liftK: 1.9, frStart: 0.40, frFull: 0.70, xCP: 0.1, cl0: 0.06, clPitch: 0.8, pitchMax: 0.14, pitchBias: 0.5, trimEq: 0.06 } },
+    foil: { centre: true, x: 0.35, main: [[[0, 0.05], [0, -1.36]]], chords: [[0.30]], kinds: [['strut']],
+      rudder: { x: -2.5, z: 0, yTop: 0.15, tipY: -0.95, chord: 0.22, elevSpan: 0, elevChord: 0 } },
+  },
+  // 18ft skiff: three-trapeze Sydney skiff. ~175 kg ready to sail, three ~85 kg crew trapezing off racks ~2.1 m out;
+  // big No. 1 rig (~20 m² main + 9.3 m² jib upwind, no kite in the sim). The 5.49 m hull is what floats (the 9.25 m LOA is
+  // mostly bowsprit). Model: assets/models/boats/18ft-skiff (mast x 0.30, rudder x −3.40, board x −0.25, waterline 0.14 m
+  // above the keel line). Sources: Wikipedia 18ft Skiff, 18footer.org.
+  skiff18: {
+    id: 'skiff18', name: '18ft Skiff', short: '18ft', sub: 'Three-trapeze skiff', mode: 'displacement-planing',
+    mass: { total: 430, crew: 255, Ipitch: 1000, Iroll: 600 },
+    hull: { count: 1, length: 5.49, halfLength: 2.745, centreZ: 0, beamOverall: 1.86, depth: 0.75, deckY: 0.60, tramY: 0.65,
+      rockerBow: 0.20, rockerStern: 0.02, waterplaneStiffness: 40000, springPointsX: [1.7, 0.0, -1.9],
+      springPointsZ: [-0.65, 0, 0.65], springWeightsZ: [0.16, 0.68, 0.16] },
+    rig: { type: 'soft', mainArea: 20.0, jibArea: 9.3, mainCE: [-0.9, 4.4, 0], jibCE: [1.6, 3.2, 0], mastX: 0.30, mastBaseY: 0.63, mastTopY: 10.3, ceAftX: 0 },
+    crew: { lever: { tramp: 1.3, hike: 2.0, trapeze: 2.9 }, xRange: [-2.0, 0.5], cgBoatX: -0.4, cgBoatY: 0.55,
+      autoHike: { upwindDeg: 6, reachDeg: 3, rate: 0.25, min: 0 } },
+    rudder: { x: -3.4, z: 0, tipY: -1.0, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
+    hydro: { waveHump: 0.045, waveHumpFr: 0.42, waveHumpW: 0.12, waveBase: 0.008, hullWetAreaPt: 0.5, refDraft: 0.09, buoyZeta: 0.5,
+      platformCdA: 1.25, autoEaseStartDeg: 10, yawRateMax: 0.5, turnHeelGain: 0.5,
+      planing: { liftK: 2.4, frStart: 0.40, frFull: 0.70, xCP: 0.1, cl0: 0.06, clPitch: 0.8, pitchMax: 0.14, pitchBias: 0.5, trimEq: 0.06 } },
+    foil: { centre: true, x: -0.25, main: [[[0, 0.05], [0, -1.40]]], chords: [[0.32]], kinds: [['strut']],
+      rudder: { x: -3.4, z: 0, yTop: 0.2, tipY: -1.0, chord: 0.24, elevSpan: 0, elevChord: 0 } },
+  },
+  // J-class (Rainbow JH2, Dykstra 2012): 40 m, 27.4 m waterline, 6.4 m beam, 4.62 m draft, ~170 t, ~910 m² upwind. A heavy
+  // displacement keelboat: the physics frame's origin is the canoe-body bottom 1.30 m below the waterline (hull.glbWaterlineY:
+  // the glb's own origin is the keel tip), and the CG sits below the hull's buoyancy points, so the lead keel rights her like
+  // a pendulum at any heel. Long ballast keel as one low-AR lateral plane, rudder hung on its trailing edge (hinge
+  // (−9.8, −0.55) → (−6.6, −4.62) in waterline coordinates), mast x 2.4, masthead 49.5 m, 20.5 m boom, forestay x 18.3
+  // (scripts/boat-pipeline/build_j-class.py). ~25 crew on the rail. Sources: Dykstra / Holland Jachtbouw specs, J Class
+  // Association (Rainbow 166.9 t, 911 m²), boats.com.
+  jclass: {
+    id: 'jclass', name: 'J-Class (Rainbow)', short: 'J', sub: '40 m keelboat', mode: 'displacement',
+    mass: { total: 170000, crew: 2250, Ipitch: 1.5e7, Iroll: 4.7e6, Iyaw: 1.4e7 },
+    hull: { count: 1, length: 27.4, halfLength: 13.7, centreZ: 0, beamOverall: 6.4, depth: 3.0, deckY: 2.8, tramY: 2.9, glbWaterlineY: 1.30,
+      rockerBow: 1.3, rockerStern: 1.3, waterplaneStiffness: 1.76e6, springPointsX: [7.0, 0.0, -7.5],
+      springPointsZ: [-2.24, 0, 2.24], springWeightsZ: [0.13, 0.74, 0.13] },
+    // ceAftX < 0: lead. The sail plan's CE sits ahead of the keel's lateral centre (≈ 9 % of the waterline), as designers
+    // place it, so the drive acting at a 20 m CE heeled to leeward leaves her a light weather helm instead of a locked rudder
+    rig: { type: 'soft', mainArea: 590, jibArea: 330, mainCE: [-4.4, 19.8, 0], jibCE: [6.9, 17.2, 0], mastX: 2.4, mastBaseY: 2.8, mastTopY: 50.8, ceAftX: -2.5 },
+    crew: { lever: { tramp: 2.9, hike: 2.9, trapeze: 2.9 }, xRange: [-4.0, 4.0], cgBoatX: -0.8, cgBoatY: -0.6 },
+    rudder: { x: -8.2, z: 0, tipY: -3.3, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
+    hydro: { waveHump: 0.05, waveHumpFr: 0.52, waveHumpW: 0.14, waveBase: 0.004, hullWetAreaPt: 20, refDraft: 1.0, buoyZeta: 0.5,   // the keel carries her laterally (default hullLatK)
+      platformCdA: 14, autoEaseStartDeg: 22, autoEaseDispDeg: 22, yawRateMax: 0.08, turnHeelGain: 0.3,
+      strutSlope: 3.2,     // the keel and rudder lift with the canoe body as an end plate (keel AR ≈ 0.7 alone)
+      hullCf: 0.0025, cd0: 0.006 },   // Reynolds ≈ 1e8: ITTC friction ≈ 0.002 + form, a third of the small-boat values
+    foil: { centre: true, x: 0.5, main: [[[0, 0.0], [0, -3.2]]], chords: [[9.0]], kinds: [['strut']],   // x: the low-AR keel's centre of pressure, ahead of its centroid
+      rudder: { x: -8.2, z: 0, yTop: 0.75, tipY: -3.3, chord: 1.6, elevSpan: 0, elevChord: 0 } },
+  },
 };
-export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'ilca', 'ac75', 'ac50'];
+export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'ilca', '49er', 'skiff18', 'ac75', 'ac50', 'jclass'];

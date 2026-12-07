@@ -1,4 +1,4 @@
-// classBoats.js — procedural Hobie 16, ILCA (Laser), AC75 and AC50 models for the boat-class selector (boat.js mounts them beside
+// classBoats.js — procedural Hobie 16, ILCA (Laser), 49er, 18ft skiff, J-class, AC75 and AC50 models for the boat-class selector (boat.js mounts them beside
 // the Hobie under one root; physics.setBoatClass swaps the force model). Same frame as boat.js: +x bow, +y up,
 // +z starboard, origin at the keel line midships. Appendages come from the class profile (constants.BOAT_CLASSES),
 // so what you see is what the physics sails on.
@@ -356,9 +356,89 @@ function buildHobie16(M) {
   return { group, update, ap };
 }
 
-// Build all four (cheap) up front so app-level traversals (underwater tint, shadow excludes) see them.
+// ---------------------------------------------------------------- soft-rig monohulls (49er, 18ft skiff, J-class)
+// One builder from the class profile plus a few drawing options: procedural hull (hidden when the glb arrives), wings or
+// racks, mast, boom + main (swing with the main angle), jib, the class's own keel / board and rudder, and n sailors who
+// move between centreline, wing / rail and the wire. When the glb is attached its Pivot_Boom swings with the main,
+// Pivot_Rudder turns with the helm, and the procedural spars and rudder hide (as the Hobie 16 does with its mast).
+function buildSoftMono(M, id, o) {
+  const p = BOAT_CLASSES[id], H = p.hull, R = p.rig, group = new THREE.Group(); group.name = 'class_' + id;
+  const hull = new THREE.Mesh(hullGeo({ L: o.loa, B: H.beamOverall, D: H.depth, ...o.shape }), o.hullMat ? M[o.hullMat] : M.hullW);
+  hull.position.x = o.hullX || 0; hull.name = 'hull_' + id; group.add(hull);
+  const deck = H.deckY;
+  if (o.rack) {                                       // wings / racks: a flat deck out to rack each side
+    for (const sd of [1, -1]) {
+      const w = new THREE.Mesh(new THREE.BoxGeometry(o.rack.len, 0.04, o.rack.out - H.beamOverall / 2), o.rack.net ? M.net : M.deck);
+      w.position.set(o.rack.x, deck + 0.02, sd * (H.beamOverall / 2 + (o.rack.out - H.beamOverall / 2) / 2)); w.name = 'rack_' + id; group.add(w);
+      const rail = rod(V(o.rack.x - o.rack.len / 2, deck + 0.03, sd * o.rack.out), V(o.rack.x + o.rack.len / 2, deck + 0.03, sd * o.rack.out), 0.02, M.carbon);
+      rail.name = 'rack_' + id; group.add(rail);
+    }
+  }
+  const mast = rod(V(R.mastX, R.mastBaseY, 0), V(R.mastX, R.mastTopY, 0), o.mastR, M[o.sparMat || 'carbon'], o.mastR * 0.7); group.add(mast);
+  const rig = new THREE.Group(); rig.position.set(R.mastX, 0, 0); group.add(rig);   // swings with the main
+  const boom = rod(V(0, o.boomY, 0), V(-o.boomLen, o.boomY + (o.boomRise || 0), 0), o.mastR * 0.8, M[o.sparMat || 'carbon']); rig.add(boom);
+  const sail = new THREE.Mesh(sailGeo(o.boomY + o.mastR, R.mastTopY - o.headDrop, o.boomLen * 0.98, o.topChord, o.roach, 0.09), M[o.sailMat || 'sailW']); rig.add(sail);
+  const jTack = V(...o.jib.tack), jHead = V(...o.jib.head), jClew = V(...o.jib.clew);
+  const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
+  const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M[o.sailMat || 'sailW']); jib.add(jibMesh);
+  const jibAxis = V().subVectors(jHead, jTack).normalize();
+  group.add(rod(jTack, jHead, o.mastR * 0.15, M.carbon));                                 // forestay
+  const ap = appendages(p, M, group);
+  const crew = new THREE.Group(); group.add(crew);
+  const sailors = [];
+  for (let i = 0; i < o.crewN; i++) { const s = sailor(M, o.crewScale || 1); s.position.set(o.crewX0 - i * o.crewDX, deck, 0.5); crew.add(s); sailors.push(s); }
+  const st = { side: 1, init: false, glb: null, look: 0 };
+  function update(S) {
+    const a = S.sail.mainAngle;
+    rig.rotation.y = a; sail.scale.z = Math.sign(a) || 1;
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
+    st.side += (side - st.side) * k; crew.scale.z = st.side;
+    // crew out as far as the physics puts them (lever), on the wire past the rack / wing edge, else sitting or hiking
+    const mode = S.crew.mode, lv = Number.isFinite(S.crew.lever) ? S.crew.lever : 1;
+    for (const s of sailors) {
+      s.position.z = Math.max(0.3, Math.min(lv, (o.rack ? o.rack.out : H.beamOverall / 2) + (mode === 'trapeze' ? 1.0 : 0.2)));
+      s.rotation.x = -(mode === 'trapeze' && lv > (o.rack ? o.rack.out : H.beamOverall / 2) ? 1.45 : lv < 0.6 ? 0.2 : mode === 'tramp' ? 0.3 : 1.05);
+    }
+    if (!st.glb && st.look++ % 30 === 0) {
+      const pm = group.getObjectByName('Pivot_Mast'), pb = group.getObjectByName('Pivot_Boom'), pr = group.getObjectByName('Pivot_Rudder');
+      if (pm || pb || pr) {
+        st.glb = { boom: pb, q: pb ? pb.quaternion.clone() : null, qa: new THREE.Quaternion(), rudder: pr, rq: pr ? pr.quaternion.clone() : null, rqa: new THREE.Quaternion() };
+        if (pm) mast.visible = false;
+        if (pb) boom.visible = false;
+        if (pr) for (const r of ap.rudders) r.visible = false;
+        if (o.glbHasKeel && (pm || pr)) for (const g of ap.main) g.visible = false;   // the glb hull carries its own keel
+      }
+    }
+    if (st.glb) {
+      if (st.glb.boom) st.glb.boom.quaternion.copy(st.glb.q).multiply(st.glb.qa.setFromAxisAngle(UP, a));
+      if (st.glb.rudder) st.glb.rudder.quaternion.copy(st.glb.rq).multiply(st.glb.rqa.setFromAxisAngle(UP, clamp(+S.rudder || 0, -0.6, 0.6)));
+    }
+    for (const r of ap.rudders) r.rotation.y = clamp(+S.rudder || 0, -0.6, 0.6);
+  }
+  return { group, update, ap };
+}
+const build49er = (M) => buildSoftMono(M, '49er', {
+  loa: 4.99, shape: { rockerBow: 0.18, rockerStern: 0.02, transom: 0.92, sheerBow: 0.05, sheerStern: 0, bowP: 1.4, flat: 0.75 },
+  rack: { x: -0.7, len: 2.2, out: 1.45 }, mastR: 0.035, boomY: 1.0, boomLen: 2.6, headDrop: 0.1, topChord: 0.9, roach: 0.35,
+  jib: { tack: [2.35, 0.55, 0], head: [0.62, 6.1, 0], clew: [0.85, 0.95, 0] }, crewN: 2, crewX0: -0.3, crewDX: 0.75,
+});
+const buildSkiff18 = (M) => buildSoftMono(M, 'skiff18', {
+  loa: 5.49, shape: { rockerBow: 0.2, rockerStern: 0.02, transom: 0.9, sheerBow: 0.08, sheerStern: 0, bowP: 1.5, flat: 0.7 },
+  rack: { x: -0.6, len: 2.6, out: 2.1, net: true }, mastR: 0.045, boomY: 1.05, boomLen: 3.3, headDrop: 0.15, topChord: 1.0, roach: 0.5,
+  jib: { tack: [2.65, 0.75, 0], head: [0.32, 7.6, 0], clew: [1.0, 1.05, 0] }, crewN: 3, crewX0: 0.2, crewDX: 0.75,
+});
+const buildJclass = (M) => buildSoftMono(M, 'jclass', {
+  loa: 41.2, hullX: 0.0, hullMat: 'hullDark',
+  shape: { rockerBow: 3.0, rockerStern: 2.4, transom: 0.2, sheerBow: 0.9, sheerStern: 0.45, bowP: 1.8, flat: 0.35 },
+  mastR: 0.42, sparMat: 'carbon', boomY: 4.25, boomLen: 20.5, boomRise: 0.9, headDrop: 0.6, topChord: 1.4, roach: 2.5,
+  jib: { tack: [18.3, 3.6, 0], head: [3.3, 44.0, 0], clew: [0.6, 4.6, 0] }, crewN: 6, crewScale: 1, crewX0: 4, crewDX: 2.6, glbHasKeel: true,
+});
+
+// Build them all (cheap) up front so app-level traversals (underwater tint, shadow excludes) see them.
 export function createClassBoats(root) {
-  const M = materials(), models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M) }, refractive = [];
+  const M = materials(), refractive = [];
+  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M), '49er': build49er(M), skiff18: buildSkiff18(M), jclass: buildJclass(M) };
   for (const m of Object.values(models)) {
     m.group.visible = false;
     m.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.material !== M.net; o.receiveShadow = true; if (/^hull/.test(o.name) || o.userData.isFoil) refractive.push(o); } });

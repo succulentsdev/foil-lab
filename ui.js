@@ -243,7 +243,7 @@ function markup() {
       <div class="fl-scroll">
         <section class="fl-sec" aria-labelledby="fl-h-boat">
           <h3 class="fl-sec-h" id="fl-h-boat">Boat</h3>
-          <div class="fl-seg" role="group" aria-labelledby="fl-h-boat" data-roving>${BOAT_CLASS_IDS.map(id =>
+          <div class="fl-seg fl-seg-boat" role="group" aria-labelledby="fl-h-boat" data-roving>${BOAT_CLASS_IDS.map(id =>
             `<button type="button" class="fl-seg-btn" id="fl-boat-${id}" data-boat="${id}" aria-pressed="${id === 'hobie'}" title="${BOAT_CLASSES[id].name}: ${BOAT_CLASSES[id].sub}">${BOAT_CLASSES[id].short}</button>`).join('')}</div>
         </section>
 

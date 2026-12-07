@@ -48,6 +48,15 @@ Shifty (puffs plus slow shifts up to about 10°). URL: `?assist=sim`,
 `?wind=shifty`. The telemetry bar shows rudder angle and the wind at the
 mast (puff / lull / shift); it is hidden on phones.
 
+Boat classes (Dec 2026): the 49er (twin-trapeze skiff), the 18ft skiff (three
+on the wire) and the J-Class (Rainbow, 40 m, 170 t keelboat) now sail with
+physics profiles in `constants.js` (BOAT_CLASSES) built from their real specs,
+and are wired to the pipeline's glb models through the manifest's `classId`.
+The J's physics origin is the canoe-body bottom (`hull.glbWaterlineY`), so the
+lead keel rights her like a pendulum. A new model needs a class profile,
+a `classBoats.js` builder (`buildSoftMono` covers soft-rig monohulls) and its
+manifest `classId`.
+
 ## Run it
 
 Serve this folder over http, then open index.html. Do not open it from
@@ -134,8 +143,8 @@ repo. `_terr_test.mjs` and `_sky_test.mjs` need the
 `node tests/_fantasy_maps.mjs` builds each fantasy map, sails the physics
 through its wind, and checks that switching maps frees everything.
 
-`node tests/_physics_gates.mjs` runs headless (no three.js) and holds 33
+`node tests/_physics_gates.mjs` runs headless (no three.js) and holds 38
 physics gates: the steady states, takeoffs, autopilot gybes and AC boards
 of every class, plus the dynamic-yaw gates (classic mode unchanged, turn
 response, helm balance through the takeoff, hard rudder cost, a tiller
-tack, getting out of irons) and the wind-field / Sim-assist gates.
+tack, getting out of irons) the wind-field / Sim-assist gates, and float / speed / helm / tack gates for the 49er, 18ft skiff and J-Class.

@@ -187,13 +187,13 @@
     "49er": {
       "slug": "49er",
       "name": "49er",
-      "classId": null,
+      "classId": "49er",
       "modelPath": "models/boats/49er/model.glb",
       "blendPath": "models/boats/49er/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "49er",
-        "classId": null,
+        "classId": "49er",
         "type": "monohull",
         "loa": 4.99,
         "beam": 1.93,
@@ -295,13 +295,13 @@
     "j-class": {
       "slug": "j-class",
       "name": "J-Class",
-      "classId": null,
+      "classId": "jclass",
       "modelPath": "models/boats/j-class/model.glb",
       "blendPath": "models/boats/j-class/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "J-Class",
-        "classId": null,
+        "classId": "jclass",
         "type": "monohull",
         "loa": 41.22,
         "lwl": 27.4,
@@ -350,13 +350,13 @@
     "18ft-skiff": {
       "slug": "18ft-skiff",
       "name": "18ft Skiff",
-      "classId": null,
+      "classId": "skiff18",
       "modelPath": "models/boats/18ft-skiff/model.glb",
       "blendPath": "models/boats/18ft-skiff/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "18ft Skiff",
-        "classId": null,
+        "classId": "skiff18",
         "type": "skiff",
         "loa": 9.25,
         "hullLength": 5.49,

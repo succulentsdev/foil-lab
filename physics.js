@@ -380,7 +380,10 @@ export function createSim(initial = {}) {
           const iMax = HYDRO.helmIMaxDeg * D2R;
           st.helmI = clamp(st.helmI + dt * HYDRO.helmWi * (HYDRO.helmWc * per + HYDRO.helmKd * damp) * e, -iMax, iMax);
         }
-        dCmd = clamp(raw, -dMax, dMax);
+        // a helmsman keeps the blade near its best lift: no more than the stall angle plus what the turn itself takes off
+        // the blade (r·x/u); a heavy boat's yaw-rate loop would otherwise slam it to the stop and drag her to a halt
+        const dHelm = Math.min(dMax, HYDRO.stallDeg * D2R * 1.1 + Math.abs(st.r) * st.rudX / uh);
+        dCmd = clamp(raw, -dHelm, dHelm);
       }
       const rate = HYDRO.rudderRateDeg * D2R / (1 + Math.abs(st.u) / KT / HYDRO.rudderRateKt);
       st.delta += clamp(dCmd - st.delta, -rate * dt, rate * dt);
