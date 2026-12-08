@@ -1,0 +1,26 @@
+{
+  "_about": "Luna Rossa-style livery (2024 boat): metallic silver hull, red accents, clear-carbon deck. Colours and the ITA sail code only, no sponsor or team marks. Run  python3 scripts/boat-pipeline/livery.py --team luna-rossa --boat ac75. Metallic sheen comes from the manifest's materials.Hull_Livery override.",
+  "name": "Luna Rossa-style (generic)",
+  "colors": {
+    "topside": "#c3c8cd",
+    "bottom": "#9aa0a7",
+    "boot": "#c8102e",
+    "red": "#c8102e",
+    "white": "#f1f1ef",
+    "text": "#c8102e",
+    "deck": "#16171a",
+    "deckEdge": "#c3c8cd",
+    "pinstripe": "#c8102e"
+  },
+  "roughness": { "topside": 0.22, "bottom": 0.32, "boot": 0.24, "red": 0.24, "white": 0.24, "text": 0.26, "deck": 0.55, "deckEdge": 0.22, "pinstripe": 0.26 },
+  "text": [
+    { "string": "ITA", "u": 0.8, "t": 0.5, "height": 0.3, "color": "red", "font": "Inter-BlackItalic" }
+  ],
+  "stripes": [
+    { "color": "red", "points": [[0.995, 0.98], [0.30, 0.9], [0.30, 0.86], [0.995, 0.92]] },
+    { "color": "red", "points": [[0.995, 0.3], [0.62, 0.0], [0.57, 0.0], [0.995, 0.4]] },
+    { "color": "red", "points": [[0.06, 1.0], [0.035, 1.0], [0.0, 0.0], [0.025, 0.0]] }
+  ],
+  "deck": { "carbonWeave": true, "edgeBand": 0.04, "pinstripe": 0.006 },
+  "boot": 0.014
+}

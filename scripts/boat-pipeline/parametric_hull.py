@@ -155,6 +155,23 @@ def fuselage_section(hb, k, s, t, a, bw, NB):
     return pts, he
 
 
+def pocket_offsets(x, side, hb, pockets):
+    """sidePockets (AC75 foil-arm sockets): inward offsets for the outer-edge points of one section, (stbd, port)."""
+    st, po = [0.0] * len(side), [0.0] * len(side)
+    for pk in pockets:
+        e = pk.get("edge", 0.1)
+        wx = smoothstep(pk["x0"], pk["x0"] + e, x) * (1 - smoothstep(pk["x1"] - e, pk["x1"], x))
+        if wx <= 0:
+            continue
+        for i, (z, y) in enumerate(side):
+            d = pk["depth"] * wx * smoothstep(pk["y0"], pk["y0"] + e, y) * (1 - smoothstep(pk["y1"] - e, pk["y1"], y)) \
+                * smoothstep(0.75 * hb, 0.9 * hb, z)
+            st[i] = max(st[i], d)
+            if pk.get("mirror", True):
+                po[i] = max(po[i], d)
+    return st, po
+
+
 def deck_z(hd, ND, recesses, hd_nom):
     """ND - 1 deck z values from +hd to -hd. With recesses, their wall and lip lines are fixed z values on every station,
     so trench walls (and their dark liners) run straight fore and aft; the rest are spread evenly between them, with the
@@ -185,10 +202,17 @@ def deck_z(hd, ND, recesses, hd_nom):
     return out
 
 
-def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=None, uv=None):
+def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=None, uv=None, pockets=(), anchors=False):
     ln = Lines(L, table)
     verts, faces = [], []
     stations = [-math.cos(math.pi * i / NS) for i in range(NS + 1)]   # clustered at transom and stem
+    if anchors:                                                          # extra stations on recess / pocket / coaming ends
+        xa = set()                                                       # so their fore and aft walls stay crisp
+        for r in list(recesses) + list(pockets):
+            e, lw = r.get("edge", 0.05), r.get("lipWidth", 0.06) if r.get("lip", 0) > 0 else 0.0
+            xa.update((r["x0"] - lw, r["x0"], r["x0"] + e, r["x1"] - e, r["x1"], r["x1"] + lw))
+        ua = [(v - xc) / ln.half for v in xa if abs((v - xc) / ln.half) < 0.995]
+        stations = sorted(ua + [s for s in stations if min((abs(s - a) for a in ua), default=1) > 0.006])
     ring = None
     hd_nom = max(table["halfBreadth"])
     for u in stations:
@@ -206,7 +230,13 @@ def lines_hull(L, table, recesses=(), NS=96, NB=20, ND=24, zc=0.0, xc=0.0, dark=
             c = min(p["chine"], 1.0)
             side = [(a[0] + (b[0] - a[0]) * c, a[1] + (b[1] - a[1]) * c)
                     for a, b in zip(side, chine_section(hb, k, s, d, fl, p["chineFlare"], NB))]
-        pts = [(x, y, -z) for z, y in reversed(side)] + [(x, y, z) for z, y in side[1:]]   # port edge -> keel -> stbd edge
+        st, po = pocket_offsets(x, side, hb, pockets) if pockets else ([0.0] * len(side), [0.0] * len(side))
+        n = len(side)
+        pts = [(x, side[i][1], -(side[i][0] - po[i])) for i in reversed(range(n))] \
+            + [(x, side[i][1], side[i][0] - st[i]) for i in range(1, n)]               # port edge -> keel -> stbd edge
+        if dark is not None and pockets:                                  # pocket floors: dark carbon
+            dark.update(len(verts) + n - 1 - i for i in range(n) if po[i] > 0.03)
+            dark.update(len(verts) + n - 1 + i for i in range(1, n) if st[i] > 0.03)
         for z in deck_z(hb, ND, recesses, hd_nom):                                # deck: stbd edge -> port edge
             y = s + sh * math.sqrt(max(0.0, 1 - (z / hb) ** 6)) + crown * (1 - (z / hb) ** 2)
             if p["spine"] > 0 and p["spineWidth"] > 0:                    # raised centre spine with rounded sides
@@ -382,6 +412,16 @@ def add_part(name, vf, mat, wl, origin, rx=0.0, parent=None):
     return ob, M
 
 
+def chaikin(pts, it=4):
+    """Corner-cutting smoothing of a polyline, ends kept."""
+    for _ in range(it):
+        q = [pts[0]]
+        for a, b in zip(pts, pts[1:]):
+            q += [tuple(0.75 * a[k] + 0.25 * b[k] for k in range(3)), tuple(0.25 * a[k] + 0.75 * b[k] for k in range(3))]
+        pts = q + [pts[-1]]
+    return pts
+
+
 def appendages(ap, mat, wl):
     """Foil arms + T wings (AC75), L daggerboards (AC50) and T rudders as separate pivoted objects (see module doc)."""
     if ap.get("foilArms"):                                                # canting arm: origin on the cant axis (local X)
@@ -393,8 +433,15 @@ def appendages(ap, mat, wl):
             p1 = (fa["x"], (py + ty) / 2 + fa.get("bow", 0) * (tz - pz) / ln, sz * ((pz + tz) / 2 + fa.get("bow", 0) * (py - ty) / ln))
             K = 28
             path = [bezier_3d(p0, p1, p2, i / K) for i in range(K + 1)]
-            ch = [fa["chord"][0] + (fa["chord"][1] - fa["chord"][0]) * i / K for i in range(K + 1)]
-            tc = [fa["tc"][0] + (fa["tc"][1] - fa["tc"][0]) * i / K for i in range(K + 1)]
+            if fa.get("path"):                                            # arched arm: [y, z] knots from pivot to wing, smoothed
+                path = chaikin([(fa["x"], y, sz * z) for y, z in fa["path"]], 3)
+                p2 = path[-1]
+            sl = [0.0]
+            for a_, b_ in zip(path, path[1:]):
+                sl.append(sl[-1] + math.dist(a_, b_))
+            q_ = [s_ / sl[-1] for s_ in sl]                               # taper by arc length
+            ch = [fa["chord"][0] + (fa["chord"][1] - fa["chord"][0]) * q for q in q_]
+            tc = [fa["tc"][0] + (fa["tc"][1] - fa["tc"][0]) * q for q in q_]
             arm = add_part(f"FoilArm_{side}", foil_sweep(path, ch, tc), mat, wl, p0)
             w, W = fa["wing"], 24                                         # T wing, a touch of gull droop to the tips
             zs = [p2[2] + w["span"] / 2 * (2 * i / W - 1) for i in range(W + 1)]
@@ -532,7 +579,8 @@ def main():
     for s, nm in (((1, "Hull_Stbd"), (-1, "Hull_Port")) if cat else ((0, "Hull"),)):
         if spec.get("lines"):
             dk, uv = set(), []
-            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else 120 if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=32 if cat else 44, zc=s * zc, dark=dk, uv=uv)
+            v, f, ln = lines_hull(L, spec["lines"], rec, NS=90 if cat else (84 if spec.get("sidePockets") else 120) if "edge" in spec["lines"] else 130, NB=16 if cat else 26 if "edge" in spec["lines"] else 20, ND=32 if cat else 44, zc=s * zc, dark=dk, uv=uv,
+                                  pockets=spec.get("sidePockets", ()), anchors=bool(spec.get("sidePockets")))
         else:
             (v, f), uv = formula_hull(L, spec.get("hullBeam", spec["beam"] * 0.12) if cat else spec["beam"], D, spec.get("hull", {}), zc=s * zc), None
         add_mesh(nm, v, f, gel, wl, dark=(dm, dk) if spec.get("lines") and drk else None, uv=uv)

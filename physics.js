@@ -60,12 +60,64 @@ export const HYDRO = {
   autoEaseStartDeg: 8.5,   // leeward heel where the crew starts dumping the main (assist)
   twistCE: 0.3,            // fraction the sail CE height drops at a full (40°) ease, from twist
   easeRateK: 1.5,          // heel-rate term of the easer (deg of ease per deg/s of heeling): catches gusts early
+  // ---- yaw dynamics (ctl.yaw 'dynamic'; 'classic' = the old kinematic heading slew) ----
+  // Iyaw comes from MASS.Iyaw, else Ipitch + Iroll. The rotating-frame cross terms (−r·w on surge, +r·u on sway) use the
+  // per-axis total masses (Kirchhoff); the Munk yaw moment (mz − mx)·u·w that this implies is deliberately left out.
+  hullClrFwd: 0.8,         // forward weighting of the hull's lateral grip (see the buoyancy loop)
+  hullLatK: 0.2,           // overall scale of that grip: it reuses the heave damping constant, ~20× a low-AR hull's lift (keeps tacks alive)
+  hullGripRefU: 4.0,       // m/s where the speed-scaled hull grip equals the old linear damper
+  hullGripMin: 0.25,       // floor of that scaling (a stopped hull still resists sliding sideways)
+  rudderMaxDeg: 30,        // blade travel each way
+  rudderRateDeg: 120,      // deg/s at rest; slower at speed: rate / (1 + kt / rudderRateKt)
+  rudderRateKt: 12,
+  rudderStallCd: 1.8,      // separated-flow drag on a stalled rudder blade: × (sin²α − sin²α_stall)
+  helmKpsi: 1.5,           // autopilot helmsman: yaw rate asked per rad of heading error (capped at yawRateMax)
+  helmWc: 3.0,             // yaw-rate loop bandwidth (rad/s): rudder = Iyaw·Wc·e / (rudder authority · u²)
+  helmWi: 1.2,             // integral rate on the same term (holds the weather helm)
+  easeLateDeg: 6,          // Sim assist level: the last-resort easer starts this much later …
+  easeLateGain: 0.5,       // … at this share of the gains
+  helmFF: 2.0,             // yaw-rate feedforward × rudder sideslip (boards add yaw damping on top of the rudder's own)
+  helmKd: 4.0,             // rate-error gain × rudder sideslip
+  helmIMaxDeg: 8,          // cap on that integral (trim, not steering)
+  jibHoldDeg: 25,          // the crew lets the backed jib go once the bow is this far past the wind (ctl.jibHold overrides)
+  reverseCd: 0.12,         // chordwise drag of a foil section in reversed flow
+  ventOnTau: 0.12,         // s: ventilation lift loss ramps in this fast …
+  ventOffTau: 0.35,        // … and reattaches this slowly
 };
 
 export const DEFAULTS = {
   tws: 15, twa: 100, mainSheet: 78, jibSheet: 78, jibFurl: 1,
   crewX: -0.8, crewMode: 'trapeze', rake: 4.0, foil: 'J',
+  yaw: 'dynamic',          // 'dynamic': yaw rate from forces and rudder | 'classic': heading slews to the TWA target
+  helm: 'twa',             // 'twa': built-in helmsman steers to ctl.twa with the rudder | 'rudder': ctl.rudder (deg) is the tiller
+  rudder: 0,               // deg, + turns the bow toward port (ψ increasing)
+  autoEase: true,          // the crew dumps the main past autoEaseStartDeg · 'late' = last resort only (Sim) · false = never
+  gust: 0,                 // puff strength: fraction of TWS a typical puff adds (0 = steady wind, 0.25 = gusty)
+  shift: 0,                // wind shifts: amplitude in degrees (dynamic yaw only)
+  windSeed: 1,             // the same seed gives the same puffs and shifts
 };
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// ---- wind texture: deterministic gust cells drifting downwind plus slow shifts (ctl.gust, ctl.shift, ctl.windSeed) ----
+// The true wind blows from world +z toward −z (as the waves do). Puffs are a sum of four long-crested travelling waves
+// (wavelengths 70–220 m) carried downwind at 0.85 × TWS, so they can be seen coming; lulls are shallower than puffs.
+// Shifts swing the direction slowly (periods 35–95 s) with a little spatial variation. Same seed → the same wind.
+export function makeWindField(seed = 1) {
+  let a = (seed >>> 0) || 1;
+  const rnd = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const comp = (lo, hi) => { const L = lo + (hi - lo) * rnd(), d = rnd() * Math.PI * 2, k = (2 * Math.PI) / L; return { kx: k * Math.cos(d), kz: k * Math.sin(d), ph: rnd() * Math.PI * 2, w: 0.5 + rnd() }; };
+  const g = [comp(70, 140), comp(90, 180), comp(120, 220), comp(70, 220)], sp = comp(250, 400);
+  const wSum = g.reduce((t, c) => t + c.w, 0);
+  const T1 = 35 + 30 * rnd(), T2 = 60 + 35 * rnd(), p1 = rnd() * 6.283, p2 = rnd() * 6.283;
+  // x, z: world metres; t: s; twsMs: mean TWS (m/s). Returns n (−0.6..1, puff > 0) and the shift (−1..1, + veers clockwise)
+  return (x, z, t, twsMs) => {
+    const zz = z + 0.85 * twsMs * t;   // the pattern rides downwind (toward −z)
+    let n = 0; for (const c of g) n += c.w * Math.sin(c.kx * x + c.kz * zz + c.ph);
+    n = (n / wSum) * 1.25; n = Math.max(-1, Math.min(1, n)); if (n < 0) n *= 0.6;   // rarely clipped: puffs vary
+    const sh = 0.6 * Math.sin((2 * Math.PI * t) / T1 + p1) + 0.25 * Math.sin((2 * Math.PI * t) / T2 + p2) + 0.15 * Math.sin(sp.kx * x + sp.kz * zz + sp.ph);
+    return { n, shift: sh };
+  };
+}
 
 // Flight-rake schedule (fix list step 2). Real foilers take off with extra rake/AoA and take it off once up.
 // While the hulls are in (flight < 0.5) use the sailor's rake; once flying, ease toward RAKE_FLY.min as the boat
@@ -154,6 +206,10 @@ export function createSim(initial = {}) {
       s.flat = s.isWing && n[1] > 0.95;           // nearly horizontal lifting surface
       s.a0 = s.a; s.b0 = s.b; s.n0 = s.n;        // rest pose (boards down) for cant / retract
     }
+    // helmsman scaling: yaw moment per rad of rudder per (m/s)² (about 60 % of each blade immersed)
+    const rx = segsRud.filter(s => !s.elevator);
+    st.rudX = rx.length ? rx.reduce((t, s) => t + Math.abs(s.a[0] - CREW.cgBoatX), 0) / rx.length : 2;   // rudder lever (m)
+    st.rudK = Math.max(1e-3, 0.5 * RHO_WATER * HYDRO.strutSlope * rx.reduce((t, s) => t + 0.6 * s.lenFull * s.chord * Math.abs(s.a[0] - CREW.cgBoatX), 0));
     // differential (aileron) flap: +1 on the inboard half of each board's wing, −1 on the outboard half
     for (const side of [0, 1]) {
       const fl = segsMain.filter((g) => g.side === side && g.flap);
@@ -208,12 +264,19 @@ export function createSim(initial = {}) {
   // ---- course hooks (pass 3; kinematics only, the force model is untouched) ----
   // Heading for a TWA on the current tack: starboard (tackSide +1) ψ = TWA − 90°, port (−1) ψ = 270° − TWA,
   // i.e. the port-tack mirror image about dead downwind (ψ = 90°, bow toward world −z). Both meet at TWA 180°.
-  const psiForTwa = (twa) => (st.tackSide < 0 ? Math.PI - (twa - 90) * D2R : (twa - 90) * D2R);
+  // Dynamic yaw: the helm aims for the commanded tack (st.tackCmd); the crew and boards (st.tackSide) cross over when the
+  // wind actually does, so mid-manoeuvre the boat is never set up for a wind it does not have yet.
+  // (with wind shifts the target heading follows the shifted wind: the helmsman holds the TWA, as a wind-mode autopilot does)
+  const psiForTwa = (twa) => ((st.tackCmd ?? st.tackSide) < 0 ? Math.PI - (twa - 90) * D2R : (twa - 90) * D2R) - (ctl.yaw !== 'classic' ? st.shiftNow || 0 : 0);
   // Gybe/tack hook: put the wind on the other side. The crew crosses smoothly (crewGeom), the sails swap
   // sides through the apparent-wind sign, and the helm keeps the same TWA on the new tack.
   function setTackSide(side) {
-    if ((side < 0 ? -1 : 1) !== st.tackSide) st.tackT = 0;   // boat class boards: both down through the manoeuvre
-    st.tackSide = side < 0 ? -1 : 1;
+    const sd = side < 0 ? -1 : 1;
+    st.tackCmd = sd;
+    if (ctl.yaw === 'classic' || ctl.helm === 'rudder') {
+      if (sd !== st.tackSide) st.tackT = 0;   // boat class boards: both down through the manoeuvre
+      st.tackSide = sd;
+    }
     st.psiTarget = psiForTwa(ctl.twa);
   }
 
@@ -231,11 +294,12 @@ export function createSim(initial = {}) {
     st.th = 0; st.q = 0;       // pitch, pitch rate
     st.ph = 0; st.p = 0;       // roll, roll rate
     st.tackSide = side0 === -1 ? -1 : 1;   // starboard tack (default): wind from starboard, crew on +z
+    st.tackCmd = st.tackSide; st.jibTack = st.tackSide;
     st.psi = psiForTwa(ctl.twa); st.psiTarget = st.psi;
     st.px = Number.isFinite(px0) ? px0 : 0; st.pz = Number.isFinite(pz0) ? pz0 : 0;
     st.ease = 0; st.easeI = 0; // crew easing the main (rad)
-    st.vent = [{ on: false, t: 0 }, { on: false, t: 0 }];
-    st.ventRud = [{ on: false, t: 0 }, { on: false, t: 0 }];
+    st.vent = [{ on: false, t: 0, k: 0 }, { on: false, t: 0, k: 0 }];   // k: lift-loss ramp 0..1
+    st.ventRud = [{ on: false, t: 0, k: 0 }, { on: false, t: 0, k: 0 }];
     st.hike = CREW.autoHike ? CREW.autoHike.min : 1;
     st.crew = crewGeom();      // smoothed crew position
     st.cgB = cgBoat();
@@ -245,6 +309,7 @@ export function createSim(initial = {}) {
     st.rakeUsed = ctl.rake;    // rake actually in use (differs from ctl.rake only with ctl.autoRake)
     st.flap = 0; st.flapI = 0; st.flapRoll = 0; st.elev = 0; st.cantUp = 0; // boat class: ride-height flap (rad) and its integral, windward foil raised (0..1)
     st.cant = [0, 0]; st.tackT = 99; st.cantDisp = true; st.r = 0;
+    st.delta = 0; st.helmI = 0;   // rudder angle (rad), helmsman integral (rad)
     updateCant(0);
     if (waves && waves.setPhysLength) waves.setPhysLength(0.6 * HULL.length);   // scaling rule: longer hulls average out more chop
     // settle: CG height such that origin starts ~10 cm sunk
@@ -294,11 +359,42 @@ export function createSim(initial = {}) {
     st.cgB = cgBoat();
     st.yc = originY + rot(st.cgB, c0, s0, c1, s1)[1];
 
+    // ---- rudder: the tiller (helm 'rudder') or the helmsman's yaw-rate loop (helm 'twa'), slewed at a speed-sensitive rate ----
+    const dyn = ctl.yaw !== 'classic';
+    const dMax = HYDRO.rudderMaxDeg * D2R;
+    if (dyn && dt > 0) {
+      let dCmd;
+      if (ctl.helm === 'rudder') dCmd = clamp((ctl.rudder || 0) * D2R, -dMax, dMax);
+      else {
+        const Iy = MASS.Iyaw ?? MASS.Ipitch + MASS.Iroll;
+        if (st.shiftNow) st.psiTarget = psiForTwa(ctl.twa);   // track the shifting wind
+        const rDes = clamp(HYDRO.helmKpsi * wrapPi(st.psiTarget - st.psi), -HYDRO.yawRateMax, HYDRO.yawRateMax);
+        const uh = Math.max(Math.abs(st.u), 2);
+        const per = Iy / (st.rudK * uh * uh);     // rad of rudder per rad/s² of yaw acceleration (inertia)
+        const damp = st.rudX / uh;                 // rad of rudder per rad/s of yaw rate: the blade's own sideslip r·x/u
+        const e = rDes - st.r;
+        // feedforward on the asked rate (beats the yaw damping of rudders and boards), PI on the rate error
+        const raw = HYDRO.helmFF * damp * rDes + (HYDRO.helmWc * per + HYDRO.helmKd * damp) * e + st.helmI;
+        // anti-windup: the integral only holds the trim (weather helm), and stops charging while the blade is at its stop
+        if (Math.abs(raw) < dMax || raw * e < 0) {
+          const iMax = HYDRO.helmIMaxDeg * D2R;
+          st.helmI = clamp(st.helmI + dt * HYDRO.helmWi * (HYDRO.helmWc * per + HYDRO.helmKd * damp) * e, -iMax, iMax);
+        }
+        // a helmsman keeps the blade near its best lift: no more than the stall angle plus what the turn itself takes off
+        // the blade (r·x/u); a heavy boat's yaw-rate loop would otherwise slam it to the stop and drag her to a halt
+        const dHelm = Math.min(dMax, HYDRO.stallDeg * D2R * 1.1 + Math.abs(st.r) * st.rudX / uh);
+        dCmd = clamp(raw, -dHelm, dHelm);
+        // going astern (stalled in a tack, blown back in irons) the rudder works reversed, so he reverses the helm
+        if (st.u < -0.2) { dCmd = -dCmd; st.helmI = 0; }
+      }
+      const rate = HYDRO.rudderRateDeg * D2R / (1 + Math.abs(st.u) / KT / HYDRO.rudderRateKt);
+      st.delta += clamp(dCmd - st.delta, -rate * dt, rate * dt);
+    } else if (!dyn) st.delta = 0;
     const cth = c0, sth = s0, cph = c1, sph = s1;
     const cgL = rot(st.cgB, cth, sth, cph, sph);   // CG offset from origin, level frame
     const origin = [0, originY, 0];
     const cgPos = add(origin, cgL);
-    const omega = [st.p, 0, st.q];                 // level-frame angular velocity (roll about x, pitch about z)
+    const omega = [st.p, dyn ? st.r : 0, st.q];    // level-frame angular velocity (roll about x, yaw about y, pitch about z)
     const vCG = [st.u, st.vy, st.w];
     const velAt = (pL) => add(vCG, cross(omega, sub(pL, cgPos))); // pL = level-frame point (absolute)
     // ---- waves: surface height and orbital velocity at a level-frame point ----
@@ -341,12 +437,19 @@ export function createSim(initial = {}) {
           let fy = kPt * kx * d * (1 + HYDRO.buoyFrK * clamp(Fr - 0.35, 0, 1.2)) - dmp * v[1];
           fy = Math.max(fy, fyMin);
           buoy += Math.max(fy, 0); nWet++;
-          applyAt(pL, [0, fy, -dmp * 2.5 * v[2] * Math.min(1, depth / rd)]); // also lateral hull grip
+          // also lateral hull grip. Dynamic yaw: a hull at leeway is a very low-AR foil whose side force sits toward its bow,
+          // so the grip is weighted forward (1 + hullClrFwd·x/halfLength); without it a rockered bow leaves the grip aft (lee helm)
+          // and it is lift-like, so it scales with the flow speed past the hull, sideways slide included (equal to the old
+          // linear damper at hullGripRefU): slow in a tack,
+          // the hulls no longer lock her heading, and her momentum carries her through the wind
+          const gw = dyn ? (ctl.hullLatK ?? HYDRO.hullLatK) * Math.max(0.1, 1 + HYDRO.hullClrFwd * xr) * clamp(Math.hypot(st.u, st.w) / HYDRO.hullGripRefU, HYDRO.hullGripMin, 1.5) : 1;
+          applyAt(pL, [0, fy, -dmp * 2.5 * gw * v[2] * Math.min(1, depth / rd)]);
           const a = HYDRO.hullWetAreaPt * zw[iz] * zs.length * Math.pow(clamp(depth / rd, 0, 3), 0.6);
           wetArea += a;
-          // friction drag at this point
+          // friction drag at this point. Monohull side points (springPointsZ) are roll-stiffness stand-ins, not hulls: their
+          // drag acts on the centreline, else a heeled hull drags from a deep leeward point and yaws her away (yaw only)
           const qv = 0.5 * RHO_WATER * v[0] * Math.abs(v[0]);
-          applyAt(pL, [-qv * a * HYDRO.hullCf, 0, 0]);
+          applyAt(HULL.springPointsZ ? add(origin, rot([x, keelY(x), 0], cth, sth, cph, sph)) : pL, [-qv * a * HYDRO.hullCf, 0, 0]);
         }
       }
     }
@@ -380,13 +483,13 @@ export function createSim(initial = {}) {
     const cf = BOAT.foil, rc = cf && cf.rideCtl;
     if (rc) st.rakeUsed = ctl.autoRake ? rc.rake0 : ctl.rake;     // active flight: fixed board rake, the flap flies her
     else if (ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N') {
-      const fl = out.flight ?? 0;
-      if (dt > 0 && fl >= 0.5) st.rakeTrim = clamp((st.rakeTrim || 0) + dt * RAKE_FLY.kI * (RAKE_FLY.rideT - (out.ride ?? 0)), -RAKE_FLY.min, Math.max(0, ctl.rake - RAKE_FLY.min));
+      const fl = out.flight ?? 0, RF = cf && cf.rakeFly ? { ...RAKE_FLY, ...cf.rakeFly } : RAKE_FLY;
+      if (dt > 0 && fl >= 0.5) st.rakeTrim = clamp((st.rakeTrim || 0) + dt * RF.kI * (RF.rideT - (out.ride ?? 0)), -RAKE_FLY.min, Math.max(0, ctl.rake - RAKE_FLY.min));
       const rt = fl >= 0.5 ? clamp(flightRake(ctl.rake, fl, st.u / KT) + (st.rakeTrim || 0), 0, Math.max(ctl.rake, RAKE_FLY.min)) : ctl.rake;
       if (dt > 0) st.rakeUsed += (rt - st.rakeUsed) * (1 - Math.exp(-dt / RAKE_FLY.tau));
     } else st.rakeUsed = ctl.rake;
     // auto-rake heave damping: the crew feathers rake against vertical speed (fast, on top of the slow trim)
-    const rakeD = !rc && ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N' && (out.flight ?? 0) >= 0.5 ? (RAKE_FLY.kD || 0) * st.vy : 0;
+    const rakeD = !rc && ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N' && (out.flight ?? 0) >= 0.5 ? ((cf && cf.rakeFly && cf.rakeFly.kD) ?? RAKE_FLY.kD ?? 0) * st.vy : 0;
     const rakeRad = (st.rakeUsed - rakeD) * D2R;
     // boat class: closed-loop ride-height flap (AC75 / AC50 FCS). Auto on: PID on keel height about rc.target, with the
     // Rake slider as a ride trim (−0.4 … +0.5 m about the default 4°); Auto off: no controller, the slider is raw rake.
@@ -429,11 +532,21 @@ export function createSim(initial = {}) {
       if (area < 1e-5) return;
       const vB = flowUpCh(midL);                 // boat-frame velocity of the section
       const ux = vB[0];
-      if (ux < 0.2) return;                      // ignore reverse/very slow flow
+      if (ux < 0.2) {                            // reverse / very slow flow: no lift, flat-plate drag
+        // a rudder blade turned by δ presents its turned face (so she steers backwards, reversed, as a real boat does);
+        // a section going trailing edge first has a much higher chordwise drag than one going forwards
+        const nn = s.rudder && !s.elevator ? [-Math.sin(st.delta) * s.n[2], s.n[1], Math.cos(st.delta) * s.n[2]] : s.n;
+        const vn = dot(vB, nn), k = 0.5 * RHO_WATER * area, cx = HYDRO.reverseCd;
+        const fB = [-k * cx * vB[0] * Math.abs(vB[0]) - k * 1.1 * vn * Math.abs(vn) * nn[0], -k * 1.1 * vn * Math.abs(vn) * nn[1], -k * 1.1 * vn * Math.abs(vn) * nn[2]];
+        const fL = rot(fB, cth, sth, cph, sph);
+        applyAt(midL, fL); foilDrag += -fL[0];
+        return;
+      }
       const wn = -dot(vB, s.n);                  // water velocity along the normal
       let incidence = 0;
       if (!s.rudder) incidence = rakeRad * s.n[1] + (s.flap ? st.flap + st.flapRoll * (s.rollSgn || 0) : 0);
       else if (s.elevator) incidence = RUDDER.elevatorRake + st.elev;
+      else incidence = st.delta * s.n[2];        // rudder blade (vertical): the tiller angle
       const alpha = incidence + Math.atan2(wn, ux);
       const slope = s.isWing ? HYDRO.wingSlope : HYDRO.strutSlope;
       const stall = HYDRO.stallDeg * D2R;
@@ -452,22 +565,23 @@ export function createSim(initial = {}) {
           // the flat tip/elbow of a surface-piercing foil only ventilates when it actually breaks the surface
           const enter = ctl.foil === 'T' || rc ? HYDRO.ventEnterDepth * s.chord : 0.005;   // fully submerged T wings
           if (depthTop < enter) { if (!v.on) { v.on = true; v.t = 0; v.kind = 'flat'; } }
-          if (v.on) fac *= HYDRO.ventLiftFactor;
+          fac *= 1 - (1 - HYDRO.ventLiftFactor) * v.k;
         } else if (ta > 0 || tb < 1) {               // surface-piercing segment
           if (Math.abs(alpha) > HYDRO.pierceVentAlphaDeg * D2R) { if (!v.on) { v.on = true; v.t = 0; v.kind = 'pierce'; } }
           if (v.on && v.kind === 'pierce') v.alpha = Math.max(v.alpha || 0, Math.abs(alpha));
-          if (v.on) fac *= 0.45;
+          fac *= 1 - 0.55 * v.k;
         }
         if (v.on) ventNow[s.side] = true;
       }
       if (s.rudder && s.elevator) {
         const v = st.ventRud[s.side];
         if (depthTop < HYDRO.ventEnterDepth * s.chord) { if (!v.on) { v.on = true; v.t = 0; } }
-        if (v.on) fac *= HYDRO.ventLiftFactor;
+        fac *= 1 - (1 - HYDRO.ventLiftFactor) * v.k;
       }
       CL *= fac;
       const q = 0.5 * RHO_WATER * (ux * ux + wn * wn);
-      const CD = HYDRO.cd0 + HYDRO.kInduced * CL * CL + (fac < 0.5 ? 0.03 : 0);
+      let CD = HYDRO.cd0 + HYDRO.kInduced * CL * CL + (fac < 0.5 ? 0.03 : 0);
+      if (s.rudder && !s.elevator && Math.abs(alpha) > stall) CD += HYDRO.rudderStallCd * (Math.sin(Math.abs(alpha)) ** 2 - Math.sin(stall) ** 2);
       // lift ⟂ to local flow, in the plane of n and x
       const flowDir = norm([-ux + s.n[0] * wn, s.n[1] * wn, s.n[2] * wn]); // water direction (boat frame)
       const liftDir = norm(sub(s.n, scale(flowDir, dot(s.n, flowDir))));
@@ -481,7 +595,9 @@ export function createSim(initial = {}) {
     for (const s of segsMain) if (s.side !== upSide) doSeg(s);
     for (const s of segsRud) doSeg(s);
     // ventilation recovery (horizontal wings: need depth + time; piercing: alpha back down)
+    const ramp = (v) => { if (dt > 0) v.k += ((v.on ? 1 : 0) - v.k) * (1 - Math.exp(-dt / (v.on ? HYDRO.ventOnTau : HYDRO.ventOffTau))); };
     for (let side = 0; side < 2; side++) {
+      ramp(st.vent[side]); ramp(st.ventRud[side]);
       const v = st.vent[side];
       if (v.on && st.cant && st.cant[side] > 0.5) v.on = false;   // board raised clear: nothing left to ventilate
       if (v.on) {
@@ -511,10 +627,20 @@ export function createSim(initial = {}) {
       st.reT = Math.max(0, (st.reT || 0) - dt);
     }
     // ---- sails ----
-    const tws = ctl.tws * KT;
+    // wind texture at the mast: puffs scale the true wind, shifts swing its direction
+    let tws = ctl.tws * KT, shiftR = 0;
+    if ((ctl.gust || 0) > 0 || (ctl.shift || 0) > 0) {
+      if (!st.wind || st.windSeed !== ctl.windSeed) { st.wind = makeWindField(ctl.windSeed); st.windSeed = ctl.windSeed; }
+      const wf = st.wind(st.px, st.pz, st.t, tws);
+      tws *= 1 + (ctl.gust || 0) * wf.n; shiftR = (ctl.shift || 0) * D2R * wf.shift;
+      st.windN = wf.n;
+    } else st.windN = 0;
+    st.twsNow = tws; st.shiftNow = shiftR;
     const twa = ctl.twa * D2R;
     // apparent wind: "from" vector in level frame (x fwd, z stbd)
-    const fx = tws * Math.cos(twa) + st.u, fz = tws * Math.sin(twa) * st.tackSide + st.w;
+    // dynamic yaw: the true wind is fixed in the world, so its angle follows the actual heading (signed, + from starboard)
+    const twaS = dyn ? wrapPi(st.psi + Math.PI / 2 + shiftR) : twa * st.tackSide;
+    const fx = tws * Math.cos(twaS) + st.u, fz = tws * Math.sin(twaS) + st.w;
     const aws = Math.hypot(fx, fz);
     const awa = Math.atan2(fz, fx);                // + = from starboard
     const awaAbs = Math.abs(awa);
@@ -527,8 +653,12 @@ export function createSim(initial = {}) {
       const heelRate = st.p * lee * R2D;
       // crew plays the mainsheet (PI on leeward heel, plus rate damping)
       const e0 = lerp(HYDRO.autoEaseDispDeg ?? HYDRO.autoEaseStartDeg ?? 8.5, HYDRO.autoEaseStartDeg ?? 8.5, clamp(out.flight ?? 0, 0, 1));
-      st.easeI = clamp((st.easeI || 0) + dt * 3.0 * (heelLee - e0), 0, 40);
-      const target = clamp((heelLee - e0) * 2.0 + heelRate * (HYDRO.easeRateK ?? 0.9) + st.easeI, 0, 55) * D2R;
+      // ctl.autoEase: true = the crew plays the main · 'late' (Sim) = only a last-resort dump, easeLateDeg later and at
+      // easeLateGain of the gains (a foiling cat is roll-unstable with nobody on the sheet) · false = nobody at all
+      const easeOn = ctl.autoEase !== false, late = ctl.autoEase === 'late';
+      const e1 = e0 + (late ? HYDRO.easeLateDeg : 0), kg = late ? HYDRO.easeLateGain : 1;
+      st.easeI = easeOn ? clamp((st.easeI || 0) + dt * 3.0 * kg * (heelLee - e1), 0, 40) : 0;
+      const target = easeOn ? clamp(kg * ((heelLee - e1) * 2.0 + heelRate * (HYDRO.easeRateK ?? 0.9)) + st.easeI, 0, 55) * D2R : 0;
       st.ease += (target - st.ease) * (1 - Math.exp(-dt / 0.30));
     }
     const SP = RIG.sailPolar || SAIL_SOFT;
@@ -553,23 +683,34 @@ export function createSim(initial = {}) {
     // easing the main also twists off the head: the CE comes down (less heeling arm per unit drive)
     const twistK = 1 - (HYDRO.twistCE ?? 0) * clamp(st.ease / (40 * D2R), 0, 1);
     const wingDp = RIG.trim === 'awa' ? clamp(1 - st.ease / ((RIG.depowerDeg ?? 35) * D2R), 0.1, 1) : 1;
-    const sailForce = (sheetAng, area, ce) => {
+    // ls: the side the sail lies on (+1 stbd / −1 port); normally the leeward side. A backed jib (held on its old side as
+    // the bow crosses the wind) has the wind on its wrong face: flat-plate force that pushes the bow onto the new tack.
+    const sailForce = (sheetAng, area, ce, ls = lee) => {
       area *= wingDp;
-      const ceL = add(origin, rot([ce[0], ce[1] * twistK, ce[2]], cth, sth, cph, sph));
+      const ceL = add(origin, rot([ce[0] - (dyn ? RIG.ceAftX || 0 : 0), ce[1] * twistK, ce[2]], cth, sth, cph, sph));
       // apparent wind at the CE: roll rate swings the rig sideways (aerodynamic roll damping)
       const fzc = fz + st.p * (ceL[1] - cgPos[1]);
-      const awsC = Math.hypot(fx, fzc), awaC = Math.abs(Math.atan2(fzc, fx));
-      const C = sailCoeffs(awaC - sheetAng, SP);
+      const awsC = Math.hypot(fx, fzc) || 1e-6, awaS = Math.atan2(fzc, fx);
+      const aoa = -ls * awaS - sheetAng;             // = |awa| − sheet angle when the sail is to leeward
+      let CL, CD;
+      // backed = the sail is held on the windward side (ls ≠ lee) with the wind on its wrong face: flat plate. A sail simply
+      // eased past the wind on its normal side luffs and flags (sailCoeffs' luffing branch), it does not back.
+      if (aoa > -0.1 || ls === lee) { const C = sailCoeffs(aoa, SP); CL = C.CL; CD = C.CD; }
+      else { const a = Math.min(-aoa, Math.PI / 2); CL = -1.2 * Math.sin(a) * Math.cos(a); CD = SP.cd0 + 1.2 * Math.sin(a) ** 2; }   // backed
       const qc = 0.5 * RHO_AIR * awsC * awsC;
-      const L = qc * area * C.CL * heelCos, D = qc * area * C.CD * heelCos * (RIG.cdK ?? 1);   // cdK: boat class
-      const fxs = L * Math.sin(awaC) - D * Math.cos(awaC);
-      const fzs = (L * Math.cos(awaC) + D * Math.sin(awaC)) * lee;   // toward leeward
+      const L = qc * area * CL * heelCos, D = qc * area * CD * heelCos * (RIG.cdK ?? 1);   // cdK: boat class
+      // drag along the apparent wind, lift square to it: the wind direction turned 90° toward the sail's side
+      // (identical to the old L·sin|awa| − D·cos|awa| form for a sail to leeward)
+      const wx = -fx / awsC, wz = -fzc / awsC;
+      const px = ls * wz, pz = -ls * wx;
+      const fxs = D * wx + L * px;
+      const fzs = D * wz + L * pz;
       drive += fxs; sideF += fzs * lee;
       // heeled rig: a leeward heel tips the sail force down a little, a windward heel gives some aero lift
       applyAt(ceL, [fxs, -fzs * Math.sin(st.ph), fzs]);
     };
     sailForce(dMain, RIG.mainArea, RIG.mainCE);
-    if (furl > 0.02) sailForce(dJib, RIG.jibArea * furl, RIG.jibCE);
+    if (furl > 0.02) sailForce(dJib, RIG.jibArea * furl, RIG.jibCE, dyn ? -st.jibTack : lee);
     // windage of platform/crew along apparent wind
     {
       const Fw = qa * HYDRO.platformCdA;
@@ -582,22 +723,42 @@ export function createSim(initial = {}) {
     const Iroll = MASS.Iroll + MASS.crew * crewLever * crewLever * 0.8;
     const Ipitch = MASS.Ipitch;
     if (dt > 0 && !st.capsized) {
-      st.u += (F[0] / (m * 1.05)) * dt;
+      // dynamic yaw: the level frame turns with the boat at r, so surge and sway pick up the cross terms (she skids).
+      // Kirchhoff form with the per-axis added masses: mx·u̇ = Fx − mz·r·w, mz·ẇ = Fz + mx·r·u (Munk yaw moment left out)
+      const mx = m * 1.05, mz = m * 1.6;
+      const rw = dyn ? mz * st.r * st.w : 0, ru = dyn ? mx * st.r * st.u : 0;
+      st.u += ((F[0] - rw) / mx) * dt;
       st.vy += (F[1] / (m * 1.15)) * dt;
-      st.w += (F[2] / (m * 1.6)) * dt;
-      // turning: a gentle share of the centrifugal roll moment (u × r at the CG height), so carving heels her
-      const Mturn = (HYDRO.turnHeelGain || 0) * m * st.u * (st.r || 0) * st.cgB[1];
+      st.w += ((F[2] + ru) / mz) * dt;
+      // turning (classic only): a share of the centrifugal roll moment; dynamic yaw heels her through the foil side force
+      const Mturn = dyn ? 0 : (HYDRO.turnHeelGain || 0) * m * st.u * (st.r || 0) * st.cgB[1];
       st.p += ((M[0] + Mturn) / Iroll) * dt;
       st.q += (M[2] / Ipitch) * dt;
       if (st.reT > 0) { st.vy *= Math.exp(-HYDRO.reentryHeaveDamp * dt); st.q *= Math.exp(-HYDRO.reentryPitchDamp * dt); }   // look 35
-      st.u = Math.max(st.u, 0);
+      st.u = dyn ? Math.max(st.u, -3) : Math.max(st.u, 0);   // dynamic: she can be blown backwards in irons
       st.yc += st.vy * dt;
       st.ph += st.p * dt;
       st.th += st.q * dt;
-      // yaw: helm steers toward the heading for the requested TWA
-      const dpsi = Math.atan2(Math.sin(st.psiTarget - st.psi), Math.cos(st.psiTarget - st.psi));
-      const yr = HYDRO.yawRateMax * dt, dps = clamp(dpsi, -yr, yr);
-      st.psi += dps; st.r = dps / dt;
+      if (dyn) {
+        st.r += (M[1] / (MASS.Iyaw ?? MASS.Ipitch + MASS.Iroll)) * dt;
+        st.psi = wrapPi(st.psi + st.r * dt);
+        // the crew and boards follow the wind: once it is clearly (5°) on the other side they cross over
+        const wdir = st.psi + Math.PI / 2 + (st.shiftNow || 0);   // signed TWA (+ from starboard) incl. the shift
+        const sw = Math.sin(wdir);
+        if (st.tackSide * sw < -0.087) { st.tackSide = -st.tackSide; st.tackT = 0; }
+        // the jib is held aback until the bow is jibHoldDeg past the wind (upwind); off the wind it simply follows the tack
+        if (Math.abs(wrapPi(wdir)) > Math.PI / 2 || st.jibTack * sw < -Math.sin((ctl.jibHold ?? HYDRO.jibHoldDeg) * D2R)) st.jibTack = st.tackSide;
+        if (ctl.helm === 'rudder') {
+          st.tackCmd = st.tackSide;
+          st.psiTarget = st.psi;
+          ctl.twa = Math.abs(wrapPi(wdir)) * R2D;   // the TWA she is actually sailing (UI, auto-trim)
+        }
+      } else {
+        // yaw (classic): helm steers toward the heading for the requested TWA
+        const dpsi = wrapPi(st.psiTarget - st.psi);
+        const yr = HYDRO.yawRateMax * dt, dps = clamp(dpsi, -yr, yr);
+        st.psi += dps; st.r = dps / dt;
+      }
       // world position (heading ψ: local +x -> (cosψ, 0, −sinψ); +z -> (sinψ, 0, cosψ))
       const cps = Math.cos(st.psi), sps = Math.sin(st.psi);
       st.px += (st.u * cps + st.w * sps) * dt;
@@ -619,6 +780,8 @@ export function createSim(initial = {}) {
       jibFurl: furl, ventilating: [st.vent[0].on, st.vent[1].on], ventRudder: [st.ventRud[0].on, st.ventRud[1].on],
       contacts, piercings, flight: clamp(-minHullDepth / (0.02 * HULL.length), 0, 1), hullDepthMax: minHullDepth,
       crew: { x: st.crew.x, y: st.crew.y, side: st.tackSide, mode: ctl.crewMode, lever: st.crew.lever },
+      windKt: st.twsNow / KT, windShiftDeg: st.shiftNow * R2D, puff: st.windN,
+      rudderDeg: st.delta * R2D, yawRate: st.r, twaTrue: Math.abs(twaS) * R2D, Myaw: M[1], ventK: [st.vent[0].k, st.vent[1].k],
       capsized: st.capsized, foil: ctl.foil, boatClass: BOAT.id, flap: st.flap, cantUp: st.cantUp || 0, Fr, rake: st.rakeUsed, autoRake: !!ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N',
     });
     return out;
