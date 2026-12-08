@@ -17,8 +17,9 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-2b Foam trails, fine foil spray | **done, awaiting first compile in Unity** |
 | 3b-3a Shore field (water: shoreline swash, beach shallows, depth fall-off) | **done, awaiting first compile in Unity** |
 | 3b-3b-1 Terrain ground geometry (DEM grids, lake bed, far bed), baked from terrain.js | **done, awaiting first compile in Unity** |
+| 3b-3b-3a Trees, ridge tree lines, underwater life (full createTerrain bake, instanced); terrain queries | **done, awaiting first compile in Unity** |
 | 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, detail, haze) | next |
-| 3b-3b-3 Trees, ridge forest, town and resort, shore lights, underwater life | |
+| 3b-3b-3b Tree / underwater materials (canopy light, kelp sway, caustics), night shore lights; the town is off in app.js | |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
@@ -156,24 +157,6 @@ terrain.js's baked CdA shore field (`Data/Baked/shore-field.png.bytes`, `shore-s
 premultiplies alpha, so every texel with A = 0 (93 % of the field) read R = G = B = 0 and the water saw "0 m from
 shore" over most of the lake. It now decodes byte-exact (`decodePngRGBA`), as the port does, so both read the bake.
 
-### Phase 3b-3b plan: terrain (not started)
-
-terrain.js's ground is mostly data (DEM decode, masks, palettes, noise, LOOK values feeding vertex colours and tree
-placement), so port it like the shaders: run the real `createTerrain()` in Node and bake what it builds.
-
-1. `tools/extract_terrain.mjs`: emulate the browser loaders terrain.js uses (`fetch` on `file:` URLs, `createImageBitmap`
-   + `OffscreenCanvas` decoding the 8-bit RGB DEMs; the shore bake already goes through `decodePngRGBA`), let the async
-   path run (baked shore field, lidar trees), then write every mesh: name, material kind, attributes, index, and for
-   InstancedMesh the instance matrices and colours, as binary files under `Data/Baked/terrain/`.
-2. The stub needs three r160's real maths for the tree / rock geometry (Vector3, Quaternion, Euler, Matrix4.compose,
-   Color, MathUtils) and a real BufferGeometry (attributes, index, `computeVertexNormals`): vendor those source files
-   verbatim from cdn.jsdelivr.net/npm/three@0.160.0/src/math/ (MIT), as `stub/vendor/Sky.js` was.
-3. Unity: load the baked meshes (web frame -> Unity via the z mirror), and write the ground / tree materials as URP PBR
-   shaders whose albedo, roughness and normal come from terrain.js's patch snippets (FS_GROUND, FS_DETAIL, FS_HAZE,
-   FS_FOG, curvature in VS_PROJECT), converted with glsl2hlsl.py. Lighting will be URP's, not three's
-   MeshStandardMaterial (the same caveat as the boat materials in 3b-4). Ortho albedo JPGs from `assets/baked/`.
-4. Parity tests: mesh checksums against the Node bake; `heightAt` / `distanceToShore` samples against the real module.
-
 ### Phase 3b-3b-1 contents: terrain ground geometry
 
 Re-porting terrain.js's 1,200-line builder (DEM decode, chamfer fields, grids with skirts, the bathymetric beds,
@@ -192,6 +175,49 @@ terrain.near / mid / far (with skirts), terrain.bed and terrain.bedFar, 354 K ve
   lighting, then three's tone mapping and fog order. EnvironmentView: assign Terrain Ground; the camera's far plane goes
   to 42 km (the web draws the far ring in a second camera pass).
 - The branch now tracks main (merged), so every extraction and bake reads the current web code.
+
+### Phase 3b-3b-3a contents: trees, ridge tree lines, underwater life; terrain queries
+
+Built in parallel with 3b-3b-1 and on the same idea, but baking everything `createTerrain()` builds, not only the ground.
+The ground meshes are in this bake too, but TerrainView leaves them to TerrainGroundView (Draw Ground off), whose shader
+already carries three's tone mapping and fog; the bakes agree on them because both run the same terrain.js.
+
+```
+unity/tools/
+  extract_terrain.mjs        runs createTerrain() down its browser path (fetch / createImageBitmap / OffscreenCanvas
+                             emulated on file: URLs, DEM PNGs decoded byte-exact, baked shore field, lidar trees) and
+                             writes every mesh: attributes, index, groups, matrix, instance matrices and colours, materials
+  stub/three-terrain.mjs     three for the bake: three r160's real source (stub/vendor/three, 47 files verbatim from
+  stub/register-terrain.mjs  three@0.160.0/src, MIT), so geometry, instance matrices and colours are the browser's arrays
+Assets/FoilLab/Data/Baked/
+  terrain/terrain-high.bytes 145 meshes (gzip, 16 MB; 28 MB raw): near / mid / far DEM grids, lakebed + far bed, 1.7k
+                             rocks, 2.4k kelp, 1.5k bushes, 56k trees in 125 culling tiles, 40k ridge-line trees
+  terrain/terrain-low.bytes  the 'low' quality build (30 meshes, 3 MB)
+  cda-near / mid / far.png.bytes   copies of assets/cda-*.png (TerrainQueries)
+Assets/FoilLab/Runtime/Presentation/
+  TerrainBake.cs             plain C# reader for the bake (web frame, three's column-major matrices, linear colours)
+  TerrainQueries.cs          terrain.js heightAt / isWater / distanceToShore / beachAt: decodeLevel, chamfer and the
+                             samplers ported with the web's float32 storage
+  TerrainView.cs             builds the meshes (z mirror, winding reversed, shared geometry de-duplicated), draws the
+                             instanced tiles with Graphics.RenderMeshPrimitives from per-tile instance buffers, applies
+                             terrain.js applyMode (night tint 0.8 / 0.9 / 1.05 on ground and trees, uLightScale 0.07)
+Assets/FoilLab/Shaders/Terrain.shader   URP PBR: vertex × material × instance colour, roughness / metalness, the curvature
+                             drop (GLSL_CURVATURE), FS_LIGHTSCALE, sun shadows (double-sided casters), flat-shaded rocks
+Tests/EditMode/TerrainParityTests.cs    every baked array's FNV-1a hash as read back (Golden/TerrainBake-high.txt,
+                             -low.txt) and 700 query samples against the real module (Golden/TerrainQueries.txt)
+```
+
+Checked here: its five ground meshes give exactly the counts and attribute sums Chrome measured on the live site
+(Golden/TerrainGround.txt, 3b-3b-1), so the real-three stub reproduces the browser; the bake is deterministic (two runs, identical hashes); Python mirrors of TerrainBake.Read and of
+TerrainQueries match the golden files exactly (all 700 samples to the last bit). The C# itself has not been compiled.
+Regenerate after any terrain.js / underwaterLife.js / look.js change:
+`node --import ./unity/tools/stub/register-terrain.mjs unity/tools/extract_terrain.mjs high` (and `low`).
+
+Not here (3b-3b-2 / 3b-3b-3b): the material look. Terrain.shader is plain URP PBR on the baked vertex colours; terrain.js
+patches MeshStandardMaterial with FS_GROUND / FS_DETAIL / FS_ORTHO (sand, pebbles, grass, wet stone, the ortho albedo
+JPGs), the canopy normals and TREE_LIGHT, FS_HAZE / FS_FOG, and underwaterLife.js adds kelp sway and rock caustics / moss.
+Those go through glsl2hlsl.py. Also left: `terrain.lights` (night Points shader) and `terrain.uwRockShadows` (it
+needs its generated texture). The town (buildResort) is off in app.js (`resort: false`), so it is not baked.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
@@ -214,6 +240,10 @@ First-compile risks in this phase (nothing here has been through a shader compil
   is set to 3.8/π; its colour and the fog colour are converted to Unity's sRGB-authored colours
 - these shaders are display-referred, like the web's: keep URP tonemapping off. Boat and terrain materials will look
   untonemapped until 3b adds the web's per-material ACES
+- terrain trees: `Graphics.RenderMeshPrimitives` with `SV_InstanceID` indexing `_FlInstMatrix`. If trees all draw at the
+  origin or not at all, check the instance buffers are bound (Frame Debugger → the draw's properties)
+- flat-shaded rocks: the face normal is `cross(ddy, ddx)` of the world position; if rocks look lit from below, swap it
+- the terrain bake is read with `System.IO.Compression.GZipStream` (API Compatibility Level .NET Standard 2.1 has it)
 
 ## First open (one time)
 
@@ -261,6 +291,15 @@ To regenerate the golden traces after a physics change on the web side: `node te
 4. `Directional Light`: Shadow Type **Soft Shadows** (the water shows the boat's shadow by day). Its rotation is set every frame.
 5. `Main Camera`: Rendering → Post Processing on, HDR on; Environment → Background Type **Solid Color** (the sky domes draw the sky; Environment View sets the skybox, ambient and fog itself).
 6. Play: the lake and sky are the web build's; switch Day off on `Environment` for the moonlit look.
+
+### Phase 3b-3b-3a scene additions (trees, underwater life)
+
+1. **GameObject → Create Empty** at the origin → name `Terrain` → **Add Component → Terrain View**.
+2. Bake = `Data/Baked/terrain/terrain-high.bytes`, Terrain Shader = `FoilLab/Terrain`, Dem Near / Mid / Far =
+   `Data/Baked/cda-near.png.bytes` etc., Shore Field Png / Shore Sdf as on Environment View. Keep Day in step with
+   Environment View. Leave Draw Ground off while Environment View draws Terrain Ground.
+3. `Directional Light` shadow distance decides how far tree shadows reach (the web casts them within ~1.1 km of the
+   course on 'high').
 
 Expected frames: the bow points roughly toward +X, the wind comes from −Z (it blows toward +Z, the web's −z mirrored), so on starboard tack the crew sits on the boat's starboard side, which is local −Z in Unity (+z in the sim frame).
 

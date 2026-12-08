@@ -1,0 +1,37 @@
+// three.js for the terrain bake (tools/extract_terrain.mjs): three r160's real maths, attributes, geometries, objects
+// and materials (vendor/three, verbatim from three@0.160.0/src, MIT), so createTerrain() builds the same arrays as in
+// the browser. Nothing renders; loaders and the renderer are absent (the bake passes decoded images via opts.data).
+export * from './vendor/three/src/constants.js';
+export { Vector2 } from './vendor/three/src/math/Vector2.js';
+export { Vector3 } from './vendor/three/src/math/Vector3.js';
+export { Vector4 } from './vendor/three/src/math/Vector4.js';
+export { Matrix3 } from './vendor/three/src/math/Matrix3.js';
+export { Matrix4 } from './vendor/three/src/math/Matrix4.js';
+export { Quaternion } from './vendor/three/src/math/Quaternion.js';
+export { Euler } from './vendor/three/src/math/Euler.js';
+export { Color } from './vendor/three/src/math/Color.js';
+export { ColorManagement } from './vendor/three/src/math/ColorManagement.js';
+export { Box3 } from './vendor/three/src/math/Box3.js';
+export { Sphere } from './vendor/three/src/math/Sphere.js';
+export * as MathUtils from './vendor/three/src/math/MathUtils.js';
+export * from './vendor/three/src/core/BufferAttribute.js';
+export { InstancedBufferAttribute } from './vendor/three/src/core/InstancedBufferAttribute.js';
+export { BufferGeometry } from './vendor/three/src/core/BufferGeometry.js';
+export { Object3D } from './vendor/three/src/core/Object3D.js';
+export { Group } from './vendor/three/src/objects/Group.js';
+export { Mesh } from './vendor/three/src/objects/Mesh.js';
+export { InstancedMesh } from './vendor/three/src/objects/InstancedMesh.js';
+export { Points } from './vendor/three/src/objects/Points.js';
+export { PlaneGeometry } from './vendor/three/src/geometries/PlaneGeometry.js';
+export { BoxGeometry } from './vendor/three/src/geometries/BoxGeometry.js';
+export { ConeGeometry } from './vendor/three/src/geometries/ConeGeometry.js';
+export { CylinderGeometry } from './vendor/three/src/geometries/CylinderGeometry.js';
+export { IcosahedronGeometry } from './vendor/three/src/geometries/IcosahedronGeometry.js';
+export { OctahedronGeometry } from './vendor/three/src/geometries/OctahedronGeometry.js';
+export { DodecahedronGeometry } from './vendor/three/src/geometries/DodecahedronGeometry.js';
+export { Material } from './vendor/three/src/materials/Material.js';
+export { MeshStandardMaterial } from './vendor/three/src/materials/MeshStandardMaterial.js';
+export { MeshBasicMaterial } from './vendor/three/src/materials/MeshBasicMaterial.js';
+export { ShaderMaterial } from './vendor/three/src/materials/ShaderMaterial.js';
+export { Texture } from './vendor/three/src/textures/Texture.js';
+export { DataTexture } from './vendor/three/src/textures/DataTexture.js';
