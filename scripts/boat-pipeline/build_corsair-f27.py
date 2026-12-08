@@ -932,6 +932,80 @@ def build_rigging(mats, root, mast_piv, boom):
     new_obj("Boom_Mainsheet", ms.v, ms.f, ms.uv, [mats["rope"]], [0] * len(ms.f), parent=boom)
 
 
+# ---------------------------------------------------------------- Mahana details (Grant's photo, Dec 7)
+def build_bowsprit(mats, root):
+    """Carbon sprit out of the stem, nearly level at deck height, with a bobstay down to the forefoot."""
+    p = Parts()
+    zs = interp(MAIN["sheer"], X_STEM)
+    tail = (X_STEM - 0.70, 0.0, zs - 0.08)
+    tip = (X_STEM + 0.90, 0.0, zs - 0.02)
+    p.add(tube(tail, tip, r=0.032, n=12), mat=0)
+    p.add(box(tip, (0.09, 0.07, 0.07)), mat=1)                       # end fitting / tack ring
+    lo, hi = X_STEM - 1.5, X_STEM                                     # forefoot point at z 0.30 on the stem
+    for _ in range(40):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if interp(MAIN["keel"], mid) < 0.30 else (lo, mid)
+    fore = (hi + 0.01, 0.0, interp(MAIN["keel"], hi) + 0.01)
+    p.add(tube(tip, fore, r=0.005, n=6), mat=1)                       # bobstay
+    p.add(box(fore, (0.05, 0.03, 0.04)), mat=1)
+    return p.obj("Bowsprit", [mats["carbon"], mats["metal"]], root)
+
+
+def _text_mesh(body, size, bold=0.0):
+    cu = bpy.data.curves.new("txt", type='FONT')
+    cu.body = body; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'
+    cu.space_character = 1.10
+    cu.offset = bold                                                  # heavier glyphs, like the photo lettering
+    ob = bpy.data.objects.new("txt", cu)
+    bpy.context.scene.collection.objects.link(ob)
+    me = bpy.data.meshes.new_from_object(ob.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(ob); bpy.data.curves.remove(cu)
+    return [tuple(v.co[:2]) for v in me.vertices], [tuple(pl.vertices) for pl in me.polygons]
+
+
+def build_decals(side, mats):
+    """MAHANA on the ama outboard topsides and the yellow sail number 28 near the ama bow, projected onto the hull."""
+    from mathutils.bvhtree import BVHTree
+    from mathutils import Vector
+    name = "Port" if side > 0 else "Stbd"
+    ama = bpy.data.objects[f"Ama_{name}"]
+    M = ama.matrix_world
+    bvh = BVHTree.FromPolygons([tuple(M @ v.co) for v in ama.data.vertices], [tuple(pl.vertices) for pl in ama.data.polygons])
+    dirx = -side                                                      # reads left to right seen from outboard
+
+    def project(x, z, off):
+        hit = bvh.ray_cast(Vector((x, side * (AMA_Y + 1.5), z)), Vector((0, -side, 0)))
+        if hit[0] is None:
+            return None
+        n = hit[1] if hit[1].y * side > 0 else -hit[1]
+        return tuple(hit[0] + n * off)
+
+    p = Parts()
+    def add_flat(verts2d, faces, xc, zc, mat, off):
+        vs = []
+        for a, b in verts2d:
+            q = project(xc + dirx * a, zc + b, off)
+            vs.append(q if q is not None else (xc + dirx * a, side * AMA_Y, zc + b))
+        p.add((vs, faces, [(0.0, 0.0)] * len(vs), [0] * len(faces)), mat=mat)
+
+    zt = ama_deck_z(2.0)
+    tv, tf = _text_mesh("MAHANA", 0.30, bold=0.010)
+    add_flat(tv, tf, 2.10, zt - 0.26, 0, 0.004)
+    # sail number: yellow square (subdivided so it hugs the curve) with a black 28
+    n = 6; w, h = 0.24, 0.20
+    gv = [(-w / 2 + w * i / n, -h / 2 + h * j / n) for j in range(n + 1) for i in range(n + 1)]
+    gf = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i)
+          for j in range(n) for i in range(n)]
+    xs = 3.45; zn = ama_deck_z(xs) - 0.30
+    add_flat(gv, gf, xs, zn, 1, 0.003)
+    nv, nf = _text_mesh("28", 0.15, bold=0.006)
+    add_flat(nv, nf, xs, zn, 0, 0.005)
+    ob = p.obj(f"Decal_{name}", [mats["decal_black"], mats["decal_yellow"]], None, smooth=False)
+    piv = bpy.data.objects[f"Pivot_Fold_{name}"]
+    ob.parent = piv
+    ob.matrix_parent_inverse = piv.matrix_world.inverted()
+    return ob
+
 # ---------------------------------------------------------------- main
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -939,16 +1013,19 @@ def main():
     scn.unit_settings.system = 'METRIC'
     mats = {
         "livery": material("Livery_Hull", (0.90, 0.91, 0.91), 0.30),
-        "deck": material("Deck_NonSkid", (0.80, 0.80, 0.77), 0.75),
+        "deck": material("Deck_NonSkid", (0.58, 0.46, 0.32), 0.75),        # Mahana: tan non-skid
         "antifoul": material("Antifoul", (0.07, 0.09, 0.14), 0.80),
-        "beams": material("Livery_Beams", (0.90, 0.91, 0.91), 0.32),
+        "beams": material("Livery_Beams", (0.55, 0.42, 0.26), 0.55),        # Mahana: tan akas
         "glass": material("Cabin_Glass", (0.03, 0.04, 0.06), 0.08, 0.2),
         "metal": material("Hardware_Metal", (0.70, 0.72, 0.74), 0.30, 0.9),
         "mast": material("Mast_Alloy", (0.78, 0.79, 0.80), 0.35, 0.8),
-        "tramp": material("Trampoline_Mesh", (0.20, 0.21, 0.23), 0.90),
+        "tramp": material("Trampoline_Mesh", (0.03, 0.035, 0.04), 0.90),
         "foil": material("Foil_White", (0.88, 0.89, 0.90), 0.35),
         "rope": material("Rope", (0.12, 0.12, 0.14), 0.9),
         "rope_wire": material("Rigging_Wire", (0.55, 0.56, 0.58), 0.35, 0.9),
+        "carbon": material("Carbon", (0.02, 0.02, 0.025), 0.35),
+        "decal_black": material("Decal_Black", (0.01, 0.01, 0.012), 0.5),
+        "decal_yellow": material("Decal_Yellow", (0.85, 0.65, 0.02), 0.5),
     }
     root = bpy.data.objects.new("CorsairF27", None)
     scn.collection.objects.link(root)
@@ -961,13 +1038,17 @@ def main():
     build_rudder(mats, root)
     mast, boom = build_mast(mats, root)
     build_rigging(mats, root, mast, boom)
+    build_bowsprit(mats, root)
+    for side in (1, -1):
+        build_decals(side, mats)
 
     import bmesh
     for ob in scn.objects:
         if ob.type == 'MESH':
             bm = bmesh.new(); bm.from_mesh(ob.data)
             bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
-            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            if not ob.name.startswith("Decal_"):                    # flat decals already face outboard
+                bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
             bm.to_mesh(ob.data); bm.free()
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "build", f"{SLUG}.blend"))
@@ -986,13 +1067,9 @@ def main():
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "build", f"{SLUG}_folded.blend"))
         bpy.data.objects["Pivot_Fold_Port"].rotation_euler.rotate_axis("X", a)
         bpy.data.objects["Pivot_Fold_Stbd"].rotation_euler.rotate_axis("X", -a)
-    # hull-only sheet: drop the rig so the diagnostic cameras frame the platform; clay colours
+    # hull-only sheet: drop the rig so the diagnostic cameras frame the platform (livery colours kept)
     for n in ("Boom", "Mast", "Mast_Diamonds", "Rigging_Standing", "Boom_Mainsheet"):
         bpy.data.objects.remove(bpy.data.objects[n], do_unlink=True)
-    for name, rgb in (("Livery_Hull", (0.55, 0.58, 0.62)), ("Livery_Beams", (0.66, 0.68, 0.70)),
-                      ("Deck_NonSkid", (0.70, 0.64, 0.54)), ("Foil_White", (0.58, 0.44, 0.40))):
-        m = bpy.data.materials[name]
-        m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (*rgb, 1.0)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "build", f"{SLUG}_hull.blend"))
     print("built", SLUG)
 

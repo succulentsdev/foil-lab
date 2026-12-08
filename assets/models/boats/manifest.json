@@ -354,10 +354,11 @@
           1.99
         ]
       },
-      "bytes": 2053392,
-      "tris": 89888,
-      "updated": "2026-12-07T00:00:05Z",
-      "buildScript": "scripts/boat-pipeline/build_corsair-f27.py"
+      "bytes": 2145760,
+      "tris": 90950,
+      "updated": "2026-12-08T04:14:22Z",
+      "buildScript": "scripts/boat-pipeline/build_corsair-f27.py",
+      "livery": "Mahana (Grant's photo, refs/corsair-f27/mahana_grant.jpg)"
     }
   }
 }
