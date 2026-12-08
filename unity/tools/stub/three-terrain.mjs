@@ -35,3 +35,8 @@ export { MeshBasicMaterial } from './vendor/three/src/materials/MeshBasicMateria
 export { ShaderMaterial } from './vendor/three/src/materials/ShaderMaterial.js';
 export { Texture } from './vendor/three/src/textures/Texture.js';
 export { DataTexture } from './vendor/three/src/textures/DataTexture.js';
+// for landmarks.js (the course's points and obstacles, extract_course in extract_terrain.mjs)
+export { PointsMaterial } from './vendor/three/src/materials/PointsMaterial.js';
+export { SphereGeometry } from './vendor/three/src/geometries/SphereGeometry.js';
+export { PointLight } from './vendor/three/src/lights/PointLight.js';
+export { CatmullRomCurve3 } from './vendor/three/src/extras/curves/CatmullRomCurve3.js';

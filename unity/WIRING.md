@@ -27,9 +27,10 @@ then the checks that say whether the port matches the web build. Details per pha
 | `Environment` | Environment View | Runner = `Sim`, View Camera = `Main Camera`, Main Light = `Directional Light`, Day on, Quality High; shaders: Water, Sky, Atmosphere, WakeSim, FoamTrails, FineSpray, Terrain Shader = `FoilLab/TerrainGround`; Shore Field Png / Shore Sdf = `Data/Baked/shore-field.png.bytes` / `shore-sdf.bin.bytes`; Terrain Ground = `Data/Baked/terrain-ground.bytes`; Ortho Near / Mid = `Data/Baked/cda-near-albedo.jpg.bytes` / `cda-mid-albedo.jpg.bytes`; Refraction on, Planar Reflection on, No Reflect Layer 4 |
 | `Terrain` (at the origin) | Terrain View | Bake = `Data/Baked/terrain/terrain-high.bytes`, Terrain Shader = `FoilLab/Terrain`, Lights Shader = `FoilLab/TerrainLights`, Dem Near / Mid / Far = `Data/Baked/cda-*.png.bytes`, Shore Field Png / Shore Sdf as above, Environment = `Environment`, Draw Ground off |
 | `Helm` | Manual Helm | Runner = `Sim`, Manual on, Assist Full |
-| `HUD` | Foil Lab Hud | Runner = `Sim`, Helm = `Helm`, Rig = `Main Camera` |
+| `Course` | Course View | Runner = `Sim`, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`, Auto On Load on |
+| `HUD` | Foil Lab Hud | Runner = `Sim`, Helm = `Helm`, Rig = `Main Camera`, Course = `Course` |
 
-Keys: W/A/S/D helm, Q/E tiller trim, R/V crew and Z/X rake (Sim assist), 1/2/3 assists, M manual / autopilot,
+Keys: M Manual / Auto (the course loop; in Manual the shore keeper), G gybe now, W/A/S/D helm, Q/E tiller trim, R/V crew and Z/X rake (Sim assist), 1/2/3 assists, M manual / autopilot,
 C camera, H hide the HUD.
 
 ## 3. Tests
@@ -44,6 +45,7 @@ Window → General → Test Runner → EditMode → Run All. Every test replays 
 | ShoreFieldParityTests | byte-exact shore field decode and env.js's far field |
 | TerrainGroundBakeTests | the ground bake against what Chrome builds on the live site |
 | TerrainParityTests | every array of the full terrain bake, and 700 heightAt / isWater / distanceToShore / beachAt samples |
+| CourseParityTests | the course marks and bounds, and two open-loop replays of course.js (every step's commands) |
 
 A failure names the field and the frame or sample; the README section for that phase says where the data came from.
 
@@ -56,6 +58,9 @@ Terrain View follows).
 - [ ] Takeoff at about the same speed and time as the web (HUD speed / ride / flight against the web HUD)
 - [ ] A/D on the tiller: the bow turns the same way and as fast; letting go eases back to the trim
 - [ ] Full / Sport / Sim assists: W/S does power vs sheets; Sim's R/V and Z/X act; the crew steps out as she heels
+
+- [ ] Auto: the loop east, the touch-down gybe short of the boardwalk, back west, the gybe off the NIC spit
+- [ ] Manual toward the shore: the keeper heads her up or gybes away; straight at the beach, Auto takes over
 
 **Camera**
 - [ ] Follow sits off the windward quarter and swings round the stern through a gybe without a cut
@@ -80,7 +85,8 @@ Terrain View follows).
 
 ## 5. Known gaps (not ported yet)
 
-- Course autopilot and course marks (course.js), the UI Toolkit panels and menu (ui.js / menu.js), the intro cinematic.
+- The UI Toolkit panels and menu (ui.js / menu.js), the intro cinematic, the channel buoys (buoys.js) and the landmark
+  buildings (landmarks.js meshes; their points and obstacles are ported for the course).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).
 - The rock contact-shadow decals under the boulders; env.js's underwater tint on submerged objects seen without refraction.

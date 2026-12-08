@@ -22,7 +22,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-3b-3b Tree / underwater materials (conifer light, haze / fog, kelp sway, moss, caustics), night shore lights | **done, awaiting first compile in Unity** |
 | 3b-4 Refraction / depth water, planar reflection, boat lighting (hemisphere fill, tone mapping) | **done, awaiting first compile in Unity** |
 | 4a Camera rig, input, manual helm with assists, minimal HUD | **done, awaiting first compile in Unity** |
-| 4b Course autopilot (course.js), UI Toolkit panels and menu (ui.js / menu.js), intro cinematic | next |
+| 4b-1 Course autopilot and shore keeper (course.js) on the baked terrain and landmarks | **done, awaiting first compile in Unity** |
+| 4b-2 UI Toolkit panels and menu (ui.js / menu.js), intro cinematic | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -310,6 +311,28 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   Input Manager.
 - `FoilLabHud.cs`: IMGUI stand-in for the HUD (speed, TWA, ride, heel, lift, flight, app.js's manual status line); M
   manual / autopilot, 1 / 2 / 3 assists, H hide. The UI Toolkit panels replace it in 4b.
+
+### Phase 4b-1 contents: course autopilot
+
+- `tools/extract_course.mjs` builds the terrain and landmarks.js in Node (the real-three stub now also carries
+  PointsMaterial, SphereGeometry, PointLight, CatmullRomCurve3; the browser loaders moved to `stub/browser-loaders.mjs`)
+  and writes `Data/Baked/course.json`: the course's points (NIC beach, Lake Tower, boardwalk), its 34 obstacles (docks,
+  boardwalk, marina, Hagadone), COURSE, and the marks / bounds createCourse computed (xW 245.5, xE 831.7). It also records
+  two runs with the real physics.js + course.js, every 120 Hz step's inputs and actions: `Golden/CourseReplay-auto.txt.gz`
+  (start() and 200 s of the loop, both gybes) and `CourseReplay-keeper.txt.gz` (Manual broad reaching at the City Park
+  shore, the keeper heading her up).
+- `CourseAutopilot.cs`: course.js line for line (pure-pursuit leg helm on the shore-distance corridor, the touch-down gybe
+  stages depower → bear-away → square → flip → carve with every rescue branch, crew by feel, take-over, the Manual shore
+  keeper and hand-back, capsize / grounding recovery). JS's Math.round is kept (floor(x + 0.5), not banker's rounding).
+- `CourseView.cs`: the wiring (FoilSim through an adapter that also mirrors the controls into the runner's settings,
+  TerrainView.Queries for the shore, one update per physics step); G gybes now; Manual on ManualHelm = keeper, off = Auto
+  (start on load, or take over where she is). The HUD shows the phase, gybe stage and keeper.
+- `Tests/EditMode/CourseParityTests.cs`: marks and bounds recomputed from TerrainQueries; both replays open loop through a
+  fake sim (every control, setTackSide, reset, hand-back, phase and gybe stage, each step).
+- Checked here: course.js replayed open loop against its own recordings reproduces all 34,800 steps exactly, so the
+  recordings carry everything it reads. The C# port has not been compiled or run.
+- Scene: add `Course` → Course View (Runner, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`);
+  Foil Lab Hud → Course = `Course`.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

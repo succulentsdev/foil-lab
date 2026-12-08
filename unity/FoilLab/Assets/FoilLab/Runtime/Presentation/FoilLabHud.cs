@@ -12,6 +12,7 @@ namespace FoilLab
         [SerializeField] SimRunner runner;
         [SerializeField] ManualHelm helm;
         [SerializeField] CameraRig rig;
+        [SerializeField] CourseView course;
         [SerializeField] bool visible = true;
         SimOutput _o;
         GUIStyle _style;
@@ -57,7 +58,13 @@ namespace FoilLab
                 string steer = c.Helm == HelmMode.Rudder ? $"tiller {Mathf.RoundToInt((float)o.RudderDeg)}° · A/D steer · Q/E trim" : "A/D steer";
                 helmLine = $"{lvl} · {pw}{(helm.Level == ManualHelm.Assist.Sim ? " · R/V crew · Z/X rake" : " · auto-weight")} · {steer}";
             }
-            else helmLine = $"Autopilot · holding TWA {Mathf.RoundToInt((float)c.Twa)}° · M for Manual";
+            else
+            {
+                var ca = course != null ? course.Course : null;
+                helmLine = ca != null && ca.Enabled ? $"Autopilot · {ca.Phase}{(ca.GybeStage != null ? " (" + ca.GybeStage + ")" : "")} · TWA {Mathf.RoundToInt((float)c.Twa)}° · M for Manual · G gybe"
+                    : $"Autopilot · holding TWA {Mathf.RoundToInt((float)c.Twa)}° · M for Manual";
+            }
+            if (helm != null && helm.Manual && course != null && course.Course != null && course.Course.KeeperMode != null) helmLine += $" · shore keeper: {course.Course.KeeperMode}";
             string text = $"<b>{o.SpeedKt:0.0} kt</b>   TWA {o.TwaTrue:0}°   ride {o.Ride:0.00} m   heel {heel:0}°   lift {o.LiftPct:0} %   flight {o.Flight * 100:0} %\n"
                 + $"{helmLine}\nCamera: {(rig != null ? rig.Current.ToString() : "-")} (C)   Assists 1 / 2 / 3   H hide";
             GUI.Label(new Rect(16, 12, Screen.width - 32, 90), text, _style);
