@@ -111,13 +111,16 @@ for (const [kind, file] of [['ground', 'FW_FLAT_GROUND'], ['tree', 'FW_FLAT_TREE
     });
     const at = (t) => { c.update(t, true); return meshes.map((m) => [m.position.x, m.position.y, m.position.z]); };
     built[lite ? 'lite' : 'high'] = { clouds: CM.__clouds.map((cl) => cl.slice()), gold, pos0: at(0), pos1: at(1234.5),
-      meta: c.clusters.map((k) => ({ e: k.e, n: k.n, base: k.base, er: k.er, speed: k.speed, order: k.mesh.renderOrder })) };
+      occU: { n: CM.CLOUD_U.uCloudN.value, c: CM.CLOUD_U.uCloudC.value.map((v) => v.toArray()), r: CM.CLOUD_U.uCloudR.value.map((v) => v.toArray()) },
+      meta: c.clusters.map((k) => ({ e: k.e, n: k.n, base: k.base, er: k.er, speed: k.speed, order: k.mesh.renderOrder,
+        occ: k.occ, cx: k.cx, hx: k.hx, top: k.top, depth: k.depth })) };
   }
   if (JSON.stringify(built.high.clouds) !== JSON.stringify(built.lite.clouds)) throw new Error('clouds: lite changed the lobes');
   writeFileSync(path.join(out, 'clouds.json'), JSON.stringify({
     anchor: CM.ANCHOR.toArray(), north: CM.NORTH.toArray(), east: CM.EAST.toArray(), detail: CM.DETAIL,
     unit: { [CM.DETAIL]: ico(CM.DETAIL), [CM.DETAIL - 1]: ico(CM.DETAIL - 1) },
-    clouds: built.high.clouds, meta: built.high.meta, golden: { high: built.high, lite: built.lite },
+    clouds: built.high.clouds, meta: built.high.meta, topLite: built.lite.meta.map((k) => k.top), cloudMax: CM.CLOUD_MAX,
+    golden: { high: built.high, lite: built.lite },
   }));
   for (const b of Object.values(built)) delete b.clouds;
   console.log(`extract_fw: ${built.high.meta.length} cloud clusters, flattenTerrain ground / tree, unifyMaterial tint`);

@@ -27,7 +27,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4b-3 Start menu (menu.js), graphics panel, telemetry strip, sea state and water size pickers | **done, awaiting first compile in Unity** |
 | 4c-1 Firewatch palette (palette.js), sky dome (sky.js), day light / hemi / exposure / bloom, water flatten and shore-foam tint; Sky, Water and Firewatch / Classic pickers | **done, awaiting first compile in Unity** |
 | 4c-2 clouds.js cumulus field, flattenTerrain on the ground / trees and unifyMaterial on the other terrain materials (fwFog, matte, shadow tint), terrain day fog, grade pass and phone vignette | **done, awaiting first compile in Unity** |
-| 4d Not yet: godrays pass (and its palette tint, cloud occlusion), channel buoys and landmark meshes (they would take unifyMaterial) | next |
+| 4d-1 godrays.js volumetric godrays (raymarch, bilateral blur, depth-aware composite) with the palette shaft tint, clouds.js occlusion and the God rays slider | **done, awaiting first compile in Unity** |
+| 4d-2 channel buoys (buoys.js) and landmark meshes (landmarks.js; they take unifyMaterial) | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -378,6 +379,21 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   vignette overlay. Not ported, all off on the web by default or with nothing to drive: the grade's shafts / sun halo
   (?gradesun=1), ShaftsPass (?shafts=1), the .cube LUT (no look sets one), the godrays tint (no godrays pass here).
 - Clouds farther than the camera's 42 km far plane are clipped (the web draws them in its 90 km far pass).
+
+### Phase 4d-1 contents: godrays
+
+- `Godrays.shader` (Hidden/FoilLab/Godrays): godrays.js's three passes (1/4-res raymarch, 7x7 bilateral, 4x4 joint-
+  bilateral upsample and composite with three's dithering), hand-ported line for line.
+- `FoilLabGodraysFeature.cs`: a RenderGraph renderer feature, before post-processing (the web's order: scene, godrays,
+  bloom, grade), for the view camera only.
+- `Godrays.cs` (owned by EnvironmentView): the on / off rule (not Lite, the light casts shadows), LOOK.godrays and the
+  night parameters, Firewatch's shaft tint, the sun from env.moonDir, and shadows.js's wide cascade box rebuilt from its
+  rule (boat + 70 m ahead, ±180 m, texel-snapped, 50 .. 1000 m from a light 700 m up-sun) for godrays.js's six planes,
+  edge fade and distance attenuation. Cloud ellipsoids (CLOUD_U) come from `FwClouds`; the occluder list is in
+  `CloudData.cs` and checked by `CloudParityTests.cs` against clouds.js.
+- Differences: the shadow test reads URP's main-light map (the cascade covering the point) instead of the wide
+  cascade's own 4096² map, so the boat's own shadow joins the shafts; back from night, the day density / colour come
+  back (the web keeps the night values); app.js's frame-rate shedding of the godrays is not ported.
 
 ### Phase 4b-3 contents: start menu, telemetry, graphics panel, sea pickers
 

@@ -66,6 +66,8 @@ namespace FoilLab
         readonly Vector4[] _contacts = new Vector4[WaterUniformDriver.NC];
 
         public bool Day { get => day; set { day = value; ApplyLook(); } }
+        /// <summary>post.js's godrays control (the graphics panel's God rays slider sets Density).</summary>
+        public Godrays Godrays { get; } = new Godrays();
         /// <summary>The Firewatch layer, if any (terrain fog, the matte sweep).</summary>
         public FirewatchView Firewatch => firewatch;
         public Material WaterMaterial => _water;
@@ -385,11 +387,15 @@ namespace FoilLab
                 var dir = SimToUnity.Direction(new V3(md.x, md.y, md.z)).normalized;
                 if (dir.sqrMagnitude > 1e-6f) mainLight.transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
                 _ground?.SetSun(new Vector3(md.x, md.y, md.z).normalized);   // app.js points TREE_LIGHT.uTreeSun at the sun
+                // app.js: the godrays raymarch the wide shadow cascade toward env.moonDir (FoilLabGodraysFeature draws them)
+                Godrays.Frame(day, quality != WaterQuality.High, viewCamera, mainLight, new Vector3(md.x, md.y, md.z), d.BoatPosX, d.BoatPosZ, firewatch, Time.deltaTime);
             }
+            else FoilLab.Godrays.Stop();
         }
 
         void OnDestroy()
         {
+            FoilLab.Godrays.Stop();
             _wake?.Dispose();
             _fx?.Dispose();
             _ground?.Dispose();

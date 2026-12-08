@@ -5,7 +5,7 @@
 //   reflDistortionShore uLkRefl.w · contactDark uLkRefl2.w · shadowBody uLkRefl3.y · foamScale uLkFoam.x · foamBright uLkFoam.w
 // Exposure is the day exposure (three's toneMappingExposure, the FL shaders' global; night keeps 1, as app.js). Bloom and
 // its threshold go to the scene's URP Volume Bloom (URP's threshold is in gamma space, UnrealBloom's in linear: close,
-// not identical). God rays are not ported yet (no godrays pass in the Unity build), so that row is left out.
+// not identical). God rays: the density of EnvironmentView's Godrays (FoilLabGodraysFeature), as setGodraysParams.
 // The values are re-applied when Day / Night switches, since EnvironmentView then re-applies its baked look.
 // Opened from the in-game menu's Fine-tune graphics, or the GFX button. Setup: its own UIDocument (not the panel's).
 using System;
@@ -26,13 +26,14 @@ namespace FoilLab
         [SerializeField] Volume volume;
         [SerializeField] bool showGfxButton = true;
 
-        // ui.js LOOK_SLIDERS (godraysDensity left out: not ported)
+        // ui.js LOOK_SLIDERS
         sealed class L { public string Key, Label, Hint, Fmt, Unit; public float Min, Max, Step, Value; }
         static readonly L[] Sliders =
         {
             new L { Key = "exposure", Label = "Exposure", Min = 0.5f, Max = 2, Step = 0.01f, Value = 1, Fmt = "0.00", Hint = "Overall scene brightness. Higher washes out whites; lower feels like underexposed film." },
             new L { Key = "bloomStrength", Label = "Bloom", Min = 0, Max = 2, Step = 0.01f, Value = 0.5f, Fmt = "0.00", Hint = "Glow intensity on bright surfaces — sun glints, wave crests. 0 = sharp and clinical. 1–2 = painterly halo." },
             new L { Key = "bloomThreshold", Label = "Bloom threshold", Min = 0.5f, Max = 2, Step = 0.01f, Value = 1.2f, Fmt = "0.00", Hint = "Brightness floor for bloom. Lower lets more surfaces glow; raise to restrict it to the sun path and specular peaks only." },
+            new L { Key = "godraysDensity", Label = "God rays", Min = 0, Max = 0.1f, Step = 0.001f, Value = 0.02f, Fmt = "0.000", Hint = "Density of volumetric light shafts through the forest and mast. 0 = off. Best at 0.01–0.03; higher reads as haze." },
             new L { Key = "skyTint", Label = "Sky tint", Min = 0, Max = 0.5f, Step = 0.01f, Value = 0.2f, Fmt = "0.00", Hint = "How much horizon sky colour bleeds into the water body. Increases orange at sunset, blue on clear days." },
             new L { Key = "sssIntensity", Label = "Crest SSS glow", Min = 0, Max = 2, Step = 0.05f, Value = 0.6f, Fmt = "0.00", Hint = "Subsurface scatter: turquoise-teal glow at the lit side of wave crests. Best seen in choppy conditions." },
             new L { Key = "glitterNear", Label = "Glitter near", Min = 2, Max = 60, Step = 1, Value = 20, Fmt = "0", Unit = "m", Hint = "Radius of crisp sun-sparkle around the boat. Beyond this range sparkle softens into a broad glow band." },
@@ -47,7 +48,7 @@ namespace FoilLab
         };
         static readonly (string label, string[] keys)[] Sections =
         {
-            ("Post-Processing", new[] { "exposure", "bloomStrength", "bloomThreshold" }),
+            ("Post-Processing", new[] { "exposure", "bloomStrength", "bloomThreshold", "godraysDensity" }),
             ("Water Surface", new[] { "skyTint", "sssIntensity", "glitterNear", "glitterFar" }),
             ("Reflections", new[] { "reflBlurNear", "reflBlurFar", "reflDistortionShore", "contactDark", "shadowBody" }),
             ("Foam", new[] { "foamBright", "foamScale" }),
@@ -144,6 +145,7 @@ namespace FoilLab
                 case "exposure": if (environment != null && environment.Day) Shader.SetGlobalFloat("toneMappingExposure", v); break;
                 case "bloomStrength": { var b = FindBloom(); if (b != null) b.intensity.Override(v); break; }
                 case "bloomThreshold": { var b = FindBloom(); if (b != null) b.threshold.Override(v); break; }
+                case "godraysDensity": if (environment != null) environment.Godrays.Density = v; break;
                 case "skyTint": SetComp(m, "uLkWave2", 3, v); break;
                 case "sssIntensity": if (m != null) m.SetFloat("uSSSIntensity", v); break;
                 case "glitterNear": SetComp(m, "uLkGlit", 0, v); break;

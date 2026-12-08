@@ -16,7 +16,9 @@ then the checks that say whether the port matches the web build. Details per pha
    Renderer asset (PC renderer): **Add Renderer Feature → Full Screen Pass Renderer Feature**, name `Firewatch Grade`,
    Injection Point **After Rendering Post Processing**, Requirements **Color**, Pass Material = a new material on
    `FoilLab/FwGrade` (Pass 0). It passes the frame through untouched unless the Firewatch View is on.
-6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim`, `FoilLab/FwSky`, `FoilLab/FwClouds` (found by
+   Also **Add Renderer Feature → Foil Lab Godrays Feature** (Shader = `Hidden/FoilLab/Godrays`). It needs the URP asset's
+   Depth Texture (step 4) and main-light shadows, and Render Graph (Unity 6's default; not Compatibility Mode).
+6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim`, `FoilLab/FwSky`, `FoilLab/FwClouds`, `Hidden/FoilLab/Godrays` (found by
    name or assigned at runtime, so a build would strip them otherwise).
 
 ## 2. Scene
@@ -104,14 +106,16 @@ Terrain View follows).
 - [ ] Ground and trees take the palette (sand / grass / cliff, dark-to-warm tree crowns with a sun rim) and the banded
       fog; rocks / kelp shadows lean blue / plum, never black; the boat unchanged
 - [ ] Grade: lift / split-tone, vignette and grain as the web's desktop; on Lite (phone) only the vignette
+- [ ] God rays: warm shafts through the shoreline trees toward a low sun, none in the first 14 m or below the horizon,
+      tinted by the Sky look (stronger at sunset); a cloud crossing the sun breaks them; blue and faint by night; the
+      God rays slider (Post-Processing) thins / thickens them; none on Lite
 
 **Performance** (the web's 'high' tier as the bar)
 - [ ] Frame time at the course start, Follow camera, day; then with Planar Reflection off and Refraction off for comparison
 
 ## 5. Known gaps (not ported yet)
 
-- The godrays pass (with the palette's shaft tint and the clouds' occlusion of it) and the God rays slider. The channel
-  buoys (buoys.js) and the landmark
+- The channel buoys (buoys.js) and the landmark
   buildings (landmarks.js meshes; their points and obstacles are ported for the course).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).

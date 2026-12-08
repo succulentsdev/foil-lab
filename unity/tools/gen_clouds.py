@@ -37,6 +37,9 @@ clusters, cloud_start, clouds, lobes = [], [], [], []
 for m, cl in zip(d['meta'], d['clouds']):
     clusters += [m['e'], m['n'], m['base'], m['er'], m['speed']]
     cloud_start.append(len(clouds) // 6)
+occl = []
+for m, tl in zip(d['meta'], d['topLite']):
+    occl += [1.0 if m['occ'] else 0.0, m['cx'], m['hx'], m['depth'], m['top'], tl]
     for c in cl:
         clouds += [c['ox'], c['oy'], c['oz'], c['seed'], len(lobes) // 6, len(c['lobes'])]
         for l in c['lobes']:
@@ -58,6 +61,13 @@ namespace FoilLab
         public static readonly double[] Clusters =
         {{
 {wrap([dbl(x) for x in clusters], 10)}
+        }};
+        /// <summary>clouds.js CLOUD_MAX: at most this many occluding clusters reach the godrays.</summary>
+        public const int CloudMax = {d['cloudMax']};
+        /// <summary>Per cluster, for the godrays' cloud test (CLOUD_U): occludes (0 / 1), cx, hx, depth, top (detail 2), top (lite).</summary>
+        public static readonly double[] Occluders =
+        {{
+{wrap([dbl(x) for x in occl], 12)}
         }};
         /// <summary>Cluster i owns clouds CloudStart[i] .. CloudStart[i + 1] - 1.</summary>
         public static readonly int[] CloudStart = {{ {', '.join(str(x) for x in cloud_start)} }};
@@ -92,6 +102,11 @@ with open(gold, 'w') as g:
             g.write(f"M {1 if lv == 'lite' else 0} {i} {m['n']}\n")
             for v in m['v']:
                 g.write('V ' + str(v[0]) + ' ' + ' '.join(repr(float(x)) for x in v[1:]) + '\n')
+    o = d['golden']['high']['occU']   # CLOUD_U after update(1234.5, true): O <n>, then C cx cy cz w / R rx ry rz per occluder
+    g.write(f"O {o['n']}\n")
+    for c, r in list(zip(o['c'], o['r']))[:o['n']]:
+        g.write('C ' + ' '.join(repr(float(x)) for x in c) + '\n')
+        g.write('R ' + ' '.join(repr(float(x)) for x in r) + '\n')
     for t, key in ((0.0, 'pos0'), (1234.5, 'pos1')):
         g.write(f'T {t}\n')
         for p in d['golden']['high'][key]:

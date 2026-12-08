@@ -4,7 +4,8 @@
 // icosahedron (three's, detail 2, or 1 for lite on phones), flat-bottomed, aH = height / the cloud's top. One mesh per
 // cluster, drifting east on one wind and wrapping across its layer (update). Meshes are built in the web frame then
 // mirrored in z with the winding reversed, as TerrainView does. Drawn with FoilLab/FwClouds (no shadows).
-// Not here: CLOUD_U (the bounding ellipsoids godrays.js tests along the sun ray; the godrays pass is not ported).
+// Occluders: CLOUD_U, the bounding ellipsoids of the first CLOUD_MAX low / mid cumulus clusters, which godrays.js
+// tests along the sun ray so a cloud crossing the sun breaks the shafts (Godrays.cs, Godrays.shader).
 using System;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -64,6 +65,25 @@ namespace FoilLab
             double span = 2 * er, s = (((e + er + speed * t) % span) + span) % span - er;
             var A = CloudData.Anchor; var N = CloudData.North; var E = CloudData.East;
             return new Vector3d(A[0] + N[0] * n + E[0] * s, bse, A[2] + N[2] * n + E[2] * s);
+        }
+
+        /// <summary>CLOUD_U for occluder slot i after update(t): centre (web frame) + opacity 0.9, radii. False past the list.</summary>
+        public static bool Occluder(int slot, bool lite, double t, out Vector3d centre, out Vector3d radii)
+        {
+            centre = radii = default;
+            int seen = 0;
+            for (int i = 0; i < ClusterCount && seen < CloudData.CloudMax; i++)
+            {
+                var o = CloudData.Occluders;
+                if (o[i * 6] < 0.5) continue;
+                if (seen++ != slot) continue;
+                double cx = o[i * 6 + 1], hx = o[i * 6 + 2], depth = o[i * 6 + 3], top = o[i * 6 + 4 + (lite ? 1 : 0)];
+                var p = ClusterPosition(i, t);
+                centre = new Vector3d(p.x + cx, p.y + top * 0.42, p.z);
+                radii = new Vector3d(hx * 0.9, top * 0.5, depth * 0.9);
+                return true;
+            }
+            return false;
         }
 
         public readonly struct Vector3d
@@ -127,6 +147,21 @@ namespace FoilLab
                 var p = FwClouds.ClusterPosition(i, timeSec);
                 _t[i].position = new Vector3((float)p.x, (float)p.y, (float)-p.z);
             }
+        }
+
+        /// <summary>The godrays' CLOUD_U in the Unity frame (z mirrored; the ellipsoids are axis-aligned): xyz centre, w
+        /// opacity 0.9; radii. Returns how many (uCloudN): 0 while the clouds are hidden.</summary>
+        public int Occluders(double timeSec, bool visible, Vector4[] c, Vector4[] r)
+        {
+            if (!visible) return 0;
+            int n = 0;
+            while (n < c.Length && FwClouds.Occluder(n, Lite, timeSec, out var ce, out var ra))
+            {
+                c[n] = new Vector4((float)ce.x, (float)ce.y, (float)-ce.z, 0.9f);
+                r[n] = new Vector4((float)ra.x, (float)ra.y, (float)ra.z, 0);
+                n++;
+            }
+            return n;
         }
 
         public void Destroy()

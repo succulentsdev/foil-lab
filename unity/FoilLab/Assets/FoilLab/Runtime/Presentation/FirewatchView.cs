@@ -10,8 +10,9 @@
 // TerrainGround.shader and Terrain.shader (the boat stays out: app.js passes exclude: boat.group); terrain.setFog
 // (fogFar, 1/9000) by day (TerrainDayFog: applied on every day look here, the web does it on the first frame only);
 // post.js's grade pass (FwGrade.shader in a Full Screen Pass Renderer Feature, uFwGrade 1) or, on phones, the CSS
-// vignette (uFwGrade 2). Not ported: the godrays tint (no godrays pass in the Unity build), the .cube LUT (no look sets
-// one), the grade's shafts / sun halo (off on the web unless ?gradesun=1), ShaftsPass (?shafts=1).
+// vignette (uFwGrade 2). Phase 4d-1: the godrays take the palette's shaft tint and the clouds' ellipsoids (Godrays.cs
+// reads ShaftTint / CloudOccluders). Not ported: the .cube LUT (no look sets one), the grade's shafts / sun halo (off
+// on the web unless ?gradesun=1), ShaftsPass (?shafts=1).
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -33,6 +34,7 @@ namespace FoilLab
         public bool On => on && isActiveAndEnabled;
         Material _skyMat, _cloudMat; MeshRenderer _skyR; Transform _skyT;
         FwCloudField _clouds;
+        bool _cloudsVisible;
         bool _dirty = true, _mobile;
 
         void Awake()
@@ -61,6 +63,19 @@ namespace FoilLab
         }
         static void ClearGlobals() { Shader.SetGlobalFloat("uFwOn", 0); Shader.SetGlobalFloat("uFwGrade", 0); }
 
+        /// <summary>clouds.js CLOUD_U for the godrays (Godrays.cs): how many, 0 while the clouds are hidden.</summary>
+        public int CloudOccluders(Vector4[] centres, Vector4[] radii) =>
+            On && _clouds != null ? _clouds.Occluders(Time.timeSinceLevelLoad, _cloudsVisible, centres, radii) : 0;
+
+        /// <summary>fw.update's post.updateGodraysTint: the palette's shaftColor, addGain 0.1 + 0.6 x shaftStrength.</summary>
+        public bool ShaftTint(out Color color, out float addGain)
+        {
+            var c = P != null ? P.Col("shaftColor") : null;
+            color = c != null ? new Color((float)c[0], (float)c[1], (float)c[2]) : Color.white;
+            addGain = P != null ? 0.1f + 0.6f * (float)P.Num("shaftStrength") : 0.5f;
+            return On && c != null;
+        }
+
         /// <summary>fw.update's terrain.setFog(P.c.fogFar, 1 / 9000): the terrain's day fog under the Firewatch layer.</summary>
         public bool TerrainDayFog(out Vector4 color, out float density)
         {
@@ -81,7 +96,7 @@ namespace FoilLab
         /// <summary>fw.update for this frame. Returns true when the Firewatch dome replaces the other skies.</summary>
         internal bool ApplyFrame(bool day, bool mobile, int noReflectLayer, Camera cam, Material water, Light sun)
         {
-            if (!On) { _skyR.enabled = false; _clouds?.Update(0, false); ClearGlobals(); return false; }
+            if (!On) { _skyR.enabled = false; _clouds?.Update(0, false); _cloudsVisible = false; ClearGlobals(); return false; }
             if (mobile != _mobile) { _mobile = mobile; P.SetCpuGrade(mobile); _dirty = true; }
             if (_dirty) { P.Upload(); _dirty = false; }
             _skyT.gameObject.layer = noReflectLayer;
@@ -98,6 +113,7 @@ namespace FoilLab
                 _clouds = new FwCloudField(transform, _cloudMat, mobile, noReflectLayer);
             }
             _clouds.Update(Time.timeSinceLevelLoad, day);   // clouds.update(performance.now() * 0.001, day)
+            _cloudsVisible = day;
             if (!day) return false;
             if (cam != null) _skyT.position = cam.transform.position;
             var sd = P.SunDir;
