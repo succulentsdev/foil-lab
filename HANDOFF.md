@@ -1,6 +1,11 @@
 # Handoff
-- **physics.js** — dynamic yaw (ctl.yaw 'dynamic' | 'classic'), rudder (ctl.helm 'twa' helmsman | 'rudder' tiller), Kirchhoff cross terms (no Munk moment), forward-weighted speed-scaled hull grip, reversed flow, backed jib, ventilation ramp. New HYDRO keys documented inline.
-- **constants.js** — RIG.ceAftX 0.25 (Hobie mast-rake helm balance, dynamic only; 0 for other classes)
-- **app.js** — tiller on A/D, Q/E helm trim, TWA slider = heading hold, `?yaw=classic`
-- **tests/_physics_gates.mjs** — 30/30 pass. H14 J/Z speed band 15–18.5 kt and Z leeway < 2.5° (rudder now carries helm load)
-- **Next:** tiller tacks take ~12 s at 12 kt TWS (slow); assist ladder (Full/Sport/Sim) + wind texture together; HUD + audio cues; capsize/righting
+- **constants.js** — BOAT_CLASSES '49er', skiff18, jclass (+ BOAT_CLASS_IDS); J: hull.glbWaterlineY 1.30, ceAftX −2.5 (lead), strutSlope 3.2, hullCf 0.0025, cd0 0.006
+- **physics.js** — helmsman rudder capped at stall + r·x/u (heavy boats no longer drag to a halt in a turn)
+- **classBoats.js** — buildSoftMono() + 49er / 18ft / J models (glb Pivot_Boom swings, Pivot_Rudder turns)
+- **boatAssetLoader.js** — honours hull.glbWaterlineY · **manifest.json** — classId for 49er, 18ft-skiff, j-class
+- **app.js** — S.rudder drives the drawn rudders; auto-trim follows the actual TWA; class toasts · **ui.js / style.css** — boat picker 2 × 4
+- **Nacra 17** — class nacra17 (curved boards, T rudders, elevatorRake −3.5°), buildNacra17(); per-class auto-rake gains (foil.rakeFly) supported
+- **IMOCA 60** — class imoca (bulb + fin = crew mass 3 t, lever = keel cant to 2.65 m, auto-hike = canting ram; retracting C/J foils from build_imoca.py), buildImoca (glb keel cants, twin rudder pivots)
+- **Fixes** — an over-eased sail luffs instead of backing (only a windward-held jib backs); the helmsman reverses the rudder going astern; auto-trim lets the main go below 35° TWA
+- **tests** — 40/40 (irons gate 15 s)
+- **Next:** browser check of the three new models (glb alignment, sails, crew); spinnakers; capsize/righting

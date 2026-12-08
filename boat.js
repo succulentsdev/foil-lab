@@ -8,7 +8,7 @@ import { LOOK } from './look.js';
 import { FOILS, FOIL_TYPES, RUDDER_FOIL, MOUNT_Z } from './foils.js';
 import { bearingToDir } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createClassBoats } from './classBoats.js';
+import { createClassBoats, classHelmEye, setClassFirstPerson } from './classBoats.js?v=2';
 
 const PI = Math.PI, TAU = PI * 2, HALF_PI = PI / 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -1321,7 +1321,7 @@ export function createBoat(opts = {}) {
   const _R = V(), _N = V(), _H = V(), _sh = V(), _hip = V(), _j = V(), _e = V(), _pole = V(), _mtx = new THREE.Matrix4();
   const _hc = V(), _fd = V();
   const toBoat = (p, out) => out.set(p.x + crewGroup.position.x, p.y, p.z * crewState.side);
-  const crewOut = { handR: V(), handL: V(), hook: V() };
+  const crewOut = { handR: V(), handL: V(), hook: V(), eye: V() };
 
   function placeOriented(mesh, center, F, U, R, sx, sy, sz) {
     _mtx.makeBasis(F, U, R);
@@ -1381,6 +1381,9 @@ export function createBoat(opts = {}) {
     placeOriented(cap, _hc.copy(hc).addScaledVector(U, 0.012), F, U, _R, 1, 1, 1);
     placeOriented(brim, _hc.copy(hc).addScaledVector(U, 0.05).addScaledVector(F, 0.075), F, U, _R, 1, 1, 0.9);
     placeOriented(shades, _hc.copy(hc).addScaledVector(F, 0.095).addScaledVector(U, 0.01), F, U, _R, 1, 1, 1);
+    // helm's eye (first-person camera): just behind the shades, in the boat frame
+    _e.copy(hc).addScaledVector(F, 0.085).addScaledVector(U, 0.02);
+    crewOut.eye.set(_e.x + crewGroup.position.x, _e.y + crewGroup.position.y, _e.z * crewState.side);
     // arms
     for (let ai = 0; ai < 2; ai++) {
       const L = ai ? armL : armR, hand = ai ? cs.cur.hL : cs.cur.hR, s = ai ? -1 : 1;
@@ -1753,5 +1756,21 @@ export function createBoat(opts = {}) {
     for (const m of Object.values(classBoats.models)) m.group.visible = m === classModel;
   }
   const updateShown = (S) => (classModel ? classModel.update(S) : update(S));
-  return { group: root, setFoil, update: updateShown, setBoatClass, anchors, setSunDir, setDaylight, sailStats, sailMaterials: [...M.stripes, M.jib], refractive, navU: M.bncU, _dynamic: dynamic };
+  // first person: the helm's eye in the boat frame (+ gaze), and the helm's own head / figure hidden while looking out of it
+  let classId = null, fpOn = false;
+  const headParts = [head, neck, cap, brim, shades, torso, vest, pelvis];   // arms and legs stay: the hands on the sheet and tiller
+  function helmEye(S, out) {
+    if (classModel) return classHelmEye(classId, classModel, S, out);
+    out.eye.copy(crewOut.eye); out.dip = 7; out.lee = 10;
+    out.ok = Number.isFinite(out.eye.x + out.eye.y + out.eye.z) && crewState.init;
+    return out;
+  }
+  function setFirstPerson(on) {
+    on = !!on;
+    if (on === fpOn) return;
+    fpOn = on;
+    for (const o of headParts) o.visible = !on;
+    for (const m of Object.values(classBoats.models)) setClassFirstPerson(m, on);
+  }
+  return { group: root, setFoil, update: updateShown, setBoatClass: (id) => { classId = id; setBoatClass(id); }, helmEye, setFirstPerson, anchors, setSunDir, setDaylight, sailStats, sailMaterials: [...M.stripes, M.jib], refractive, navU: M.bncU, _dynamic: dynamic };
 }

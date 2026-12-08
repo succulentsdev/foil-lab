@@ -243,7 +243,7 @@ function markup() {
       <div class="fl-scroll">
         <section class="fl-sec" aria-labelledby="fl-h-boat">
           <h3 class="fl-sec-h" id="fl-h-boat">Boat</h3>
-          <div class="fl-seg" role="group" aria-labelledby="fl-h-boat" data-roving>${BOAT_CLASS_IDS.map(id =>
+          <div class="fl-seg fl-seg-boat" role="group" aria-labelledby="fl-h-boat" data-roving>${BOAT_CLASS_IDS.map(id =>
             `<button type="button" class="fl-seg-btn" id="fl-boat-${id}" data-boat="${id}" aria-pressed="${id === 'hobie'}" title="${BOAT_CLASSES[id].name}: ${BOAT_CLASSES[id].sub}">${BOAT_CLASSES[id].short}</button>`).join('')}</div>
         </section>
 
@@ -291,6 +291,16 @@ function markup() {
             <button type="button" class="fl-seg-btn" id="fl-helm-manual" data-helm="manual" aria-pressed="true">Manual</button>
           </div>
           <p class="fl-helm-status" id="fl-helm-status" hidden></p>
+          <div class="fl-seg" role="group" aria-label="Assists" data-roving>
+            <button type="button" class="fl-seg-btn" id="fl-assist-full" data-assist="full" aria-pressed="false" title="Full: the crew trims the sheets, moves the weight, sets the foil rake and dumps the main in a gust; quick reset after a capsize">Full</button>
+            <button type="button" class="fl-seg-btn" id="fl-assist-sport" data-assist="sport" aria-pressed="true" title="Sport: the crew still moves the weight and dumps the main in a gust; you trim the sheets (W/S) and steer">Sport</button>
+            <button type="button" class="fl-seg-btn" id="fl-assist-sim" data-assist="sim" aria-pressed="false" title="Sim: you steer, trim, move the crew and set the rake; the crew only dumps the main as a last resort">Sim</button>
+          </div>
+          <div class="fl-seg" role="group" aria-label="Wind" data-roving>
+            <button type="button" class="fl-seg-btn" id="fl-wind-steady" data-wind="steady" aria-pressed="true" title="Steady wind">Steady</button>
+            <button type="button" class="fl-seg-btn" id="fl-wind-gusty" data-wind="gusty" aria-pressed="false" title="Puffs about 25 % over the mean wind drift down the lake">Gusty</button>
+            <button type="button" class="fl-seg-btn" id="fl-wind-shifty" data-wind="shifty" aria-pressed="false" title="Puffs plus slow shifts of up to about 10°">Shifty</button>
+          </div>
           <div class="fl-qrow">
             <span class="fl-q-k" id="fl-q-k">Quality</span>
             <div class="fl-seg fl-seg-q" role="group" aria-labelledby="fl-q-k" data-roving>
@@ -361,6 +371,11 @@ function markup() {
         <span class="fl-liftbar" aria-hidden="true"><i id="fl-t-liftfill"></i><b style="left:${(100 / LIFT_BAR_MAX) * 100}%"></b></span>
         <span class="fl-t-sub" id="fl-t-rake"></span>
       </div>
+      <div class="fl-t fl-t-helm">
+        <span class="fl-t-k">Helm / Wind</span>
+        <span class="fl-t-v"><b id="fl-t-rud">0</b><small>°</small><i class="fl-t-sep">/</i><b id="fl-t-wind">0.0</b><small>kt</small></span>
+        <span class="fl-t-sub" id="fl-t-windsub"></span>
+      </div>
       <div class="fl-t fl-t-spark">
         <span class="fl-t-k">Ride · 10 s</span>
         <canvas id="fl-t-spark" width="96" height="28" role="img" aria-label="Ride height over the last 10 seconds"></canvas>
@@ -400,6 +415,8 @@ export function createUI(root, handlers = {}) {
     drivenKind: 'demo',
     helm: 'manual',
     helmStatus: '',
+    assist: 'sport',
+    wind: 'steady',
     stage: null,
     stageCount: DEFAULT_STAGES.length,
     stageTitles: DEFAULT_STAGES.slice(),
@@ -436,6 +453,7 @@ export function createUI(root, handlers = {}) {
     tele: $('fl-telemetry'), speed: $('fl-t-speed'), ride: $('fl-t-ride'), rideChip: $('fl-t-ridechip'),
     pitch: $('fl-t-pitch'), roll: $('fl-t-roll'), lift: $('fl-t-lift'), liftFill: $('fl-t-liftfill'),
     liftCell: $('fl-t-liftcell'), spark: $('fl-t-spark'), rake: $('fl-t-rake'),
+    rud: $('fl-t-rud'), wind: $('fl-t-wind'), windSub: $('fl-t-windsub'),
   };
   const foilBtns = FOIL_TYPES.map(id => $(`fl-foil-${id}`));
   const panelFoilBtns = FOIL_TYPES.map(id => $(`fl-pfoil-${id}`));
@@ -444,6 +462,8 @@ export function createUI(root, handlers = {}) {
   const seaBtns = ['calm', 'chop'].map(id => $(`fl-sea-${id}`));
   const waterBtns = ['firewatch', 'classic'].map(id => $(`fl-water-${id}`));
   const helmBtns = ['auto', 'manual'].map(id => $(`fl-helm-${id}`));
+  const assistBtns = ['full', 'sport', 'sim'].map(id => $(`fl-assist-${id}`));
+  const windBtns = ['steady', 'gusty', 'shifty'].map(id => $(`fl-wind-${id}`));
   const qBtns = ['auto', 'high', 'mobile'].map(id => $(`fl-q-${id}`));
   const rakeBtns = ['auto', 'fixed'].map(id => $(`fl-rake-${id}`));
   const camBtns = CAMERA_IDS.map(id => $(`fl-cam-${id}`));
@@ -606,6 +626,14 @@ export function createUI(root, handlers = {}) {
     if (t.ventilating !== undefined) flag(el.liftCell, 'lc', 'is-vent', !!t.ventilating);
     if (t.flying !== undefined) flag(el.tele, 'tl', 'is-flying', !!t.flying);
     // rake actually in use (fix list step 2), "auto" when the flight-rake schedule is driving it
+    // helm and wind (dynamic yaw): rudder angle (+ = bow to port), wind at the mast, puff / lull / shift
+    if (Number.isFinite(t.rudderDeg) && el.rud) put(el.rud, 'rud', signed(t.rudderDeg, 0));
+    if (Number.isFinite(t.windKt) && el.wind) put(el.wind, 'wind', t.windKt.toFixed(1));
+    if (el.windSub && (Number.isFinite(t.puff) || Number.isFinite(t.shiftDeg))) {
+      const pf = t.puff > 0.35 ? 'puff' : t.puff < -0.25 ? 'lull' : '';
+      const sh = Math.abs(t.shiftDeg) >= 1 ? `shift ${signed(t.shiftDeg, 0)}°` : '';
+      put(el.windSub, 'windsub', [pf, sh].filter(Boolean).join(' · '));
+    }
     if (Number.isFinite(t.rakeDeg)) put(el.rake, 'rake', `rake ${minus(t.rakeDeg.toFixed(1))}°${t.autoRake ? ' · auto' : ''}`);
     // ride chip from the hull clearance (out.flight, fix list step 4): < 0.05 "in water", up to 0.99 "skimming",
     // above that "flying". Without a flight value it falls back to the old ride / flying test.
@@ -748,6 +776,16 @@ export function createUI(root, handlers = {}) {
     if (b.dataset.helm === state.helm) return;
     state.helm = b.dataset.helm; renderHelm(); call('onHelm', state.helm);
   });
+  const renderAssist = () => { setPressed(assistBtns, b => b.dataset.assist === state.assist); setPressed(windBtns, b => b.dataset.wind === state.wind); };
+  for (const b of assistBtns) on(b, 'click', () => {
+    if (b.dataset.assist === state.assist) return;
+    state.assist = b.dataset.assist; renderAssist(); call('onAssist', state.assist);
+  });
+  for (const b of windBtns) on(b, 'click', () => {
+    if (b.dataset.wind === state.wind) return;
+    state.wind = b.dataset.wind; renderAssist(); call('onWind', state.wind);
+  });
+  renderAssist();
   for (const b of seaBtns) on(b, 'click', () => {
     if (b.dataset.sea === state.sea) return;
     state.sea = b.dataset.sea; renderConditions(); call('onSea', state.sea);
@@ -902,6 +940,8 @@ export function createUI(root, handlers = {}) {
     },
     setTimeOfDay(t) { if ((t === 'day' || t === 'night') && t !== state.tod) { state.tod = t; renderConditions(); } },
     setScene(k, v) { const n = k === 'sky' ? selSky : k === 'water' ? selWater : k === 'lake' ? selLake : null; if (n && n.value !== v) n.value = v; },
+    setAssist(m) { if (['full', 'sport', 'sim'].includes(m) && m !== state.assist) { state.assist = m; renderAssist(); } },
+    setWind(m) { if (['steady', 'gusty', 'shifty'].includes(m) && m !== state.wind) { state.wind = m; renderAssist(); } },
     setSea(m) { if ((m === 'calm' || m === 'chop') && m !== state.sea) { state.sea = m; renderConditions(); } },
     setWater(m) { if ((m === 'firewatch' || m === 'classic') && m !== state.water) { state.water = m; renderWater(); } },
     setAutoRake(b) { b = !!b; if (b !== state.autoRake) { state.autoRake = b; renderAutoRake(); } },
