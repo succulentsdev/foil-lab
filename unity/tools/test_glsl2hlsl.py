@@ -52,4 +52,5 @@ check('dropped function', 'float sunShadowR(vec3 wp, float rad);\nfloat sunShado
       'float s = sunShadowR(p, 1.5);', absent=('return 1.0',), drop=['sunShadowR'])
 check('three output chunks', 'void main() { gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       '_glFragColor.rgb = toneMapping( _glFragColor.rgb );', absent=('#include', 'colorspace'))
+check('point sprites', 'void main() { gl_PointSize = 3.0; vec2 c = gl_PointCoord - 0.5; }', '_glPointSize = 3.0;', absent=('gl_',))
 print('all glsl2hlsl tests passed')

@@ -14,8 +14,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3a Water and sky (shader pipeline) | **done, awaiting first compile in Unity** |
 | 3b-1 Atmosphere (day sky, clouds, environment reflection, sun / fog rig) | **done, awaiting first compile in Unity** |
 | 3b-2a GPU wake field (V wakes, ripple trains, churn foam and bubbles) | **done, awaiting first compile in Unity** |
-| 3b-2b Foam trails, foil spray | next |
-| 3b-3 Terrain, lakebed, shore fields | |
+| 3b-2b Foam trails, fine foil spray | **done, awaiting first compile in Unity** |
+| 3b-3 Terrain, lakebed, shore fields | next |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
@@ -119,6 +119,23 @@ wakefield.js's simulation (a damped 2D wave equation driven by moving pressure s
 - `Tests/EditMode/WakeFieldParityTests.cs` replays `Golden/WakeSteps.txt`, every substep's uniforms recorded from the
   real wakefield.js (`node --import ./unity/tools/stub/register.mjs tests/_unity_wake_golden.mjs`).
 
+### Phase 3b-2b contents: foam trails and fine foil spray
+
+wake.js's two effects, fed by `WaterUniformDriver` in env.js's order (after the wake sources) and drawn by
+`FoamSprayView` (owned by `EnvironmentView`):
+
+- foam trails: a world-anchored ring of dropped points per wet hull stern and per piercing strut, rebuilt every frame
+  into a 5-wide ribbon that rides the Gerstner surface; lace foam that splits into the Kelvin V and dissolves over
+  10-25 s; a hull that leaves the water fades its trail over 0.8 s. `FoamTrails.cs` (plain C#, wake.js's Float32
+  storage reproduced) + `FoamTrails.shader` (converted TRAIL_VS / TRAIL_FS).
+- fine spray: droplets peeling off the struts above ~10 kt and in ventilation bursts, flown on the GPU with drag.
+  `FoilSpray.cs` + `FineSpray.shader` (converted FINE_VS / FINE_FS); three's points become 4-vertex quads.
+- `EnvLookData` `Foam*` / `Spray*` tables per mode (light colour, foam colour and albedo, lace settings) and the LOOK
+  numbers the CPU side uses; a sim-clock reset now also clears the wake field, trails and spray, as env.js does.
+- `Tests/EditMode/FoamSprayParityTests.cs` replays `Golden/FoamTrails.txt` and `Golden/FoilSpray.txt`, recorded from
+  the real wake.js with Math.random swapped for mulberry32 (`node --import ./unity/tools/stub/register.mjs
+  tests/_unity_foam_golden.mjs`), so even the random droplets match one for one.
+
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
   as separate programs; if your Unity version objects, the fallback is merging the two halves' uniforms
@@ -131,6 +148,9 @@ First-compile risks in this phase (nothing here has been through a shader compil
 - the wake blit: `CommandBuffer.Blit` with a custom material on URP. If the field stays flat, check the Frame Debugger
   for the "FoilLab Wake Field" buffer. `Hidden/FoilLab/WakeSim` must ship in builds: assign it on Environment View
   (Wake Shader) or add it to Always Included Shaders
+- the spray quads: point size comes from `projectionMatrix[1][1]`, which Unity flips when rendering into a texture;
+  FineSpray.shader takes the flip out for the converted code and puts it back on the clip position. If droplets are
+  all one pixel, that sign is the place to look
 - light units: three r160's lights are physically based (Lambert carries 1/π), URP's aren't, so the sun's intensity
   is set to 3.8/π; its colour and the fog colour are converted to Unity's sRGB-authored colours
 - these shaders are display-referred, like the web's: keep URP tonemapping off. Boat and terrain materials will look

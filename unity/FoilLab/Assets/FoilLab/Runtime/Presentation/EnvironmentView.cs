@@ -30,7 +30,7 @@ namespace FoilLab
         [SerializeField] WaterQuality quality = WaterQuality.High;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
-        [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader;
+        [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
 
         Material _water, _sky, _atm, _atmBake;
         Transform _skyT, _atmT;
@@ -38,6 +38,7 @@ namespace FoilLab
         float _t0;
         WaterUniformDriver _driver;
         WakeFieldView _wake;
+        FoamSprayView _fx;
         bool _appliedDay;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
@@ -63,6 +64,12 @@ namespace FoilLab
             _driver.WakeOn = _wake.Supported;
             _driver.WakeW = _wake.Stepper.W;
             if (_wake.Supported) _water.EnableKeyword("_FL_WAKE");
+            // wake.js foam trails and fine foil spray (fed by the driver, drawn here)
+            _fx = new FoamSprayView(transform, smallDevice,
+                foamTrailShader != null ? foamTrailShader : Shader.Find("FoilLab/FoamTrails"),
+                fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
+            _driver.Foam = _fx.Trails;
+            _driver.Spray = _fx.Spray;
             var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
             _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
             _atmBake = new Material(at) { name = "FoilLab Atmosphere Bake (runtime skybox)" };
@@ -174,6 +181,8 @@ namespace FoilLab
             // by day the web build runs with atmosphere.js (env.setAtmosphere): WaterDayAtm, not env's own day look
             Apply(_water, day ? EnvLookData.WaterDayAtm : EnvLookData.WaterNight);
             Apply(_sky, day ? EnvLookData.SkyDay : EnvLookData.SkyNight);
+            Apply(_fx.TrailMaterial, day ? EnvLookData.FoamDayAtm : EnvLookData.FoamNight);
+            Apply(_fx.SprayMaterial, day ? EnvLookData.SprayDayAtm : EnvLookData.SprayNight);
             _appliedDay = day;
             if (day)
             {
@@ -207,6 +216,7 @@ namespace FoilLab
             var camWeb = SimToUnity.ToSim(viewCamera.transform.position);
             _driver.Update(runner.Sim, runner.Waves, camWeb);
             var d = _driver;
+            if (d.Reset) _wake.Clear();
             _wake.Step(d);
             _wake.Publish(_water);
             for (int i = 0; i < WaterUniformDriver.NW; i++)
@@ -225,6 +235,7 @@ namespace FoilLab
             var w = _water;
             w.SetFloat("uTime", (float)d.Time);
             w.SetVectorArray("uWaveA", _waveA); w.SetVectorArray("uWaveB", _waveB);
+            _fx.Push(d, _waveA, _waveB, viewCamera);
             w.SetVectorArray("uMicroA", _microA); w.SetVectorArray("uMicroB", _microB);
             w.SetVectorArray("uContacts", _contacts);
             w.SetFloat("uWindSpeed", (float)d.WindKt); w.SetFloat("uRippleTime", (float)d.RippleTime);
@@ -271,6 +282,7 @@ namespace FoilLab
         void OnDestroy()
         {
             _wake?.Dispose();
+            _fx?.Dispose();
             if (_water != null) Destroy(_water);
             if (_sky != null) Destroy(_sky);
             if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;

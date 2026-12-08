@@ -20,6 +20,14 @@ conva ATM_SKY_FS AtmSkyFS atm_fs fragment
 conva ATM_BAKE_FS AtmBakeFS atm_fs fragment
 # wakefield.js simulation pass (fragment only: WakeSim.shader draws a full-screen blit)
 python3 "$here/glsl2hlsl.py" "$out/glsl/WAKE_SIM_FS.glsl" "$gen/WakeSimFS.hlsl" --prefix wake_fs --stage fragment --varyings "$out/WakeSimFS.json" --source-note "wakefield.js SIM_FS"
+# wake.js foam trails (ribbon mesh) and fine foil spray (point sprites, drawn as quads)
+convw() { python3 "$here/glsl2hlsl.py" "$out/glsl/$1.glsl" "$gen/$2.hlsl" --prefix "$3" --stage "$4" --varyings "$out/$2.json" --source-note "wake.js $1 (as env.js builds it)"; }
+convw TRAIL_VS TrailVS trail_vs vertex
+convw TRAIL_FS TrailFS trail_fs fragment
+convw FINE_VS FineVS fine_vs vertex
+convw FINE_FS FineFS fine_fs fragment
+python3 "$here/gen_varyings.py" "$out/TrailVS.json" "$out/TrailFS.json" "$gen/TrailVaryings.hlsl" FL_TRAIL
+python3 "$here/gen_varyings.py" "$out/FineVS.json" "$out/FineFS.json" "$gen/FineVaryings.hlsl" FL_FINE
 python3 "$here/gen_varyings.py" "$out/AtmSkyVS.json" "$out/AtmSkyFS.json" "$gen/AtmSkyVaryings.hlsl" FL_ATM
 python3 "$here/gen_varyings.py" "$out/WaterVS.json" "$out/WaterFS.json" "$gen/WaterVaryings.hlsl" FL_WATER
 python3 "$here/gen_varyings.py" "$out/SkyVS.json" "$out/SkyFS.json" "$gen/SkyVaryings.hlsl" FL_SKY

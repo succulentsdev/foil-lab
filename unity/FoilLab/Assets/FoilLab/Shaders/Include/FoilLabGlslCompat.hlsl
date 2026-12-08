@@ -28,6 +28,7 @@ static float4 _glFragColor;
 static float4 _glFragCoord;      // SV_Position: pixel centres. NOTE y runs top-down on D3D and z is reversed there;
                                  // only the (off) refraction path reads it as GL window coordinates.
 static float2 _glPointCoord;
+static float _glPointSize;         // point sprites: FineSpray.shader expands each point into a quad of this many pixels
 
 // ---- three's toneMapping() for materials that keep <tonemapping_fragment> (the day dome) -----------------------------
 // r160 AgX (FL_ToneMapKind 2, LOOK.toneMapping by day) or ACESFilmic (1), at renderer.toneMappingExposure; the same

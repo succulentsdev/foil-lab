@@ -116,6 +116,18 @@ namespace FoilLab
         public static readonly float[] AtmFogColor = { %s };   // display-referred linear (FogExp2 runs after tone mapping)
         public const float AtmFogDensity = %s;                 // FogExp2: T = exp(-(k d)^2)
         public static readonly float[] AtmCloudDrift = { %s }; // m/s, web x and z
+
+        // ---- wake.js (foam trails, fine spray): their look tables per mode and the LOOK numbers the CPU side uses ----
+        public static readonly E[] FoamNight = { %s, };
+        public static readonly E[] FoamDay = { %s, };
+        public static readonly E[] FoamDayAtm = { %s, };
+        public static readonly E[] SprayNight = { %s, };
+        public static readonly E[] SprayDay = { %s, };
+        public static readonly E[] SprayDayAtm = { %s, };
+        public const double FoamKelvin = %s;       // LOOK.foam.kelvin: tan of the Kelvin half-angle
+        public const double FoamHullWMax = %s, FoamStrutWMax = %s;   // max trail half widths, m
+        public const double FoamFlyingScale = %s;  // strut trails while flying
+        public const double SprayRate = %s;        // LOOK.spray.rate
     }
 }
 ''' % (' '.join(sorted(D['day']['env_water']['defines'])), table('night', 'env_water'), table('day', 'env_water'),
@@ -124,5 +136,9 @@ namespace FoilLab
        ', '.join(map(f, A['rig']['sunColor'])), f(A['rig']['sunIntensity']), ', '.join(map(f, A['rig']['hemiSky'])),
        ', '.join(map(f, A['rig']['hemiGround'])), f(A['rig']['hemiIntensity']), f(A['rig']['exposure']),
        'true' if A['toneMapping'] == 'agx' else 'false', ', '.join(map(f, A['fogColor'])), f(A['fogDensity']),
-       ', '.join(map(f, A['cloudDrift'])))
+       ', '.join(map(f, A['cloudDrift'])),
+       table('night', 'wake_foam'), table('day', 'wake_foam'), table('dayAtm', 'wake_foam'),
+       table('night', 'wake_fine_spray'), table('day', 'wake_fine_spray'), table('dayAtm', 'wake_fine_spray'),
+       repr(float(A['wakeLook']['kelvin'])), repr(float(A['wakeLook']['hullWMax'])), repr(float(A['wakeLook']['strutWMax'])),
+       repr(float(A['wakeLook']['flyingScale'])), repr(float(A['wakeLook']['sprayRate'])))
 open(out, 'w').write(cs)

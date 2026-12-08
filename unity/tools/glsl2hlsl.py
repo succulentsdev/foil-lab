@@ -57,6 +57,7 @@ FUNC_RX = [
     (re.compile(r'\bgl_FragColor\b'), '_glFragColor'),
     (re.compile(r'\bgl_FragCoord\b'), '_glFragCoord'),
     (re.compile(r'\bgl_PointCoord\b'), '_glPointCoord'),
+    (re.compile(r'\bgl_PointSize\b'), '_glPointSize'),
 ]
 BUILTIN_MATS = {'projectionMatrix', 'viewMatrix', 'modelViewMatrix', 'modelMatrix', 'normalMatrix'}
 

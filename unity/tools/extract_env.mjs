@@ -36,6 +36,12 @@ globalThis.window = { innerWidth: 1600, innerHeight: 900 };
 Object.defineProperty(globalThis, 'navigator', { value: { hardwareConcurrency: 8 }, configurable: true });
 const renderer = chain();   // app.js: AgX by day (LOOK.toneMapping), exposure LOOK.exposureDay; set before the atmosphere
 const env = m.createEnvironment(renderer, chain(), { quality: 'high' });
+// wake.js foam trails and fine spray: the final GLSL env.js built (waves and common chunks spliced in)
+for (const [name, tag] of [['wake_foam', 'TRAIL'], ['wake_fine_spray', 'FINE']]) {
+  const mat = THREE.__materials.find((x) => x.name === name);
+  writeFileSync(path.join(out, 'glsl', tag + '_VS.glsl'), mat.vertexShader);
+  writeFileSync(path.join(out, 'glsl', tag + '_FS.glsl'), mat.fragmentShader);
+}
 const ser = (v) => {
   if (v == null) return null;
   if (typeof v === 'number' || typeof v === 'boolean') return +v;
@@ -47,10 +53,13 @@ const ser = (v) => {
   if (v.isMatrix4 === true) return { m: v.elements };
   return { tex: true };
 };
-const snap = (rx = /^env_(water|sky)$/) => {
+// wake.js trails / spray copy the scene light's colour every frame (env.update: uLightCol <- moon.color)
+const sceneLight = () => THREE.__lights.find((l) => /^env\.(sun|moon)Light$/.test(l.name));
+const snap = (rx = /^(env_(water|sky)|wake_foam|wake_fine_spray)$/) => {
   const o = {};
   for (const mat of THREE.__materials) {
     if (!rx.test(mat.name)) continue;
+    if (/^wake_/.test(mat.name) && sceneLight()) mat.uniforms.uLightCol.value.copy(sceneLight().color);
     const u = {};
     for (const [k, x] of Object.entries(mat.uniforms)) u[k] = ser(x && typeof x === 'object' && 'value' in x ? x.value : x);
     o[mat.name] = { uniforms: u, defines: { ...mat.defines } };
@@ -85,6 +94,7 @@ const atmState = {
   fogColor: col(atm.fogColor), fogDensity: atm.fogDensity, horizonColor: col(atm.horizonColor), zenithColor: col(atm.zenithColor),
   cloudDrift: atm.clouds.drift, toneMapping: LOOK.toneMapping, toneMappingNight: LOOK.toneMappingNight ?? 'aces',
   exposureNight: LOOK.exposureNight ?? null,
+  wakeLook: { kelvin: LOOK.foam.kelvin, hullWMax: LOOK.foam.hullWMax, strutWMax: LOOK.foam.strutWMax, flyingScale: LOOK.foam.flyingScale, sprayRate: LOOK.spray.rate },
 };
 writeFileSync(path.join(out, 'atmosphere.json'), JSON.stringify(atmState, null, 1));
 writeFileSync(path.join(out, 'uniforms.json'), JSON.stringify({ night, day, dayAtm }, null, 1));

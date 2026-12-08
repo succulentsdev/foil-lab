@@ -39,6 +39,16 @@ namespace FoilLab
         public int WakeCount;
         public double WakeCentreX, WakeCentreZ;
 
+        /// <summary>wake.js foam trails and fine spray, fed here in env.js's order when set (FoamTrailsView /
+        /// FineSprayView own and draw them).</summary>
+        public FoamTrails Foam;
+        public FoilSpray Spray;
+        /// <summary>uDrift of the trails: the foam drifts with the wind (env.js: trueDir × 0.015 × tws), web xz.</summary>
+        public double FoamDriftX, FoamDriftZ;
+        /// <summary>Set for the frame in which the sim clock went back (env.js drops the wake field, trails and spray).</summary>
+        public bool Reset;
+        readonly double[] _hullDry = new double[2];
+
         // env st
         double? _lastT;
         double _rippleT, _waveScale = 1;
@@ -118,7 +128,12 @@ namespace FoilLab
             var o = sim.Out;
             double t = o.T;
             double dt = SimMath.Clamp(_lastT == null ? 1.0 / 60 : t - _lastT.Value, 0, 0.1);
-            if (_lastT != null && t < _lastT.Value - 1e-6) { _ventFlash[0] = _ventFlash[1] = 0; _ventPrev[0] = _ventPrev[1] = false; }   // sim time reset
+            Reset = _lastT != null && t < _lastT.Value - 1e-6;
+            if (Reset)   // sim time reset: env.js clearSpray(); foam.clear(); fine.clear(); wake.clear(); hullDry = 0
+            {
+                _ventFlash[0] = _ventFlash[1] = 0; _ventPrev[0] = _ventPrev[1] = false;
+                Foam?.Clear(); Spray?.Clear(); _hullDry[0] = _hullDry[1] = 0;
+            }
             _lastT = t; Time = t; Dt = dt;
 
             // wind -> ripple clock, waves, glint roughness, noise
@@ -245,6 +260,55 @@ namespace FoilLab
 
             WakeCount = 0;
             if (WakeOn) BuildWakeSources(o, boatPos, speed, roll, heading, pitch);
+            FeedTrailsAndSpray(o, t, dt, tws, speed, pStern, sStern);
+        }
+
+        // env.js: long soft foam trails (with or without the field) at wet hull sterns and piercing struts, then the fine
+        // foil spray. Hull keys stand for 'hP' / 'hS', strut keys are the piercing keys.
+        void FeedTrailsAndSpray(SimOutput o, double t, double dt, double tws, double speed, HullE pStern, HullE sStern)
+        {
+            double flight = SimMath.Clamp(double.IsNaN(o.Flight) || double.IsInfinity(o.Flight) ? 0 : o.Flight, 0, 1);
+            // app.js S.velocity: u along the heading, w to starboard (both horizontal)
+            double ch = Math.Cos(o.Heading), sh = Math.Sin(o.Heading);
+            var vel = new V3(ch * o.U + sh * o.W, 0, -sh * o.U + ch * o.W);
+            double vlen = SimMath.Hypot(vel.x, vel.z);
+            double vdx = vlen > 0.2 ? vel.x / vlen : BoatFwdX, vdz = vlen > 0.2 ? vel.z / vlen : BoatFwdZ;
+            if (Foam != null)
+            {
+                double wetFade = 1 - flight;
+                for (int i = 0; i < 2; i++)
+                {
+                    var h = i == 0 ? pStern : sStern;
+                    int key = (4 << 24) | i;
+                    if (!h.set)
+                    {
+                        // a hull that has left the water (no contact deeper than 3 mm for 0.2 s) fades its trail over 0.8 s
+                        _hullDry[i] += dt;
+                        if (_hullDry[i] >= 0.2 && _hullDry[i] - dt < 0.2) Foam.Release(key, t, 0.8);
+                        continue;
+                    }
+                    _hullDry[i] = 0;
+                    if (speed < 0.4) continue;
+                    double a = 0.8 * SimMath.Clamp(h.depth * 5, 0, 1) * Smooth(0.4, 4, speed) * (0.25 + 0.75 * wetFade);
+                    Foam.Feed(key, true, h.pos.x - BoatFwdX * 0.12, h.pos.z - BoatFwdZ * 0.12, vdx, vdz, a, speed, t);
+                }
+                if (speed > 0.8)
+                    foreach (var p in _pierce)
+                    {
+                        double a = (p.station == 'R' ? 0.4 : 0.65) * p.s * Smooth(0.8, 5, speed) * (1 - (1 - EnvLookData.FoamFlyingScale) * flight);
+                        Foam.Feed(KeyOfPierce(p), false, p.pos.x - vdx * 0.05, p.pos.z - vdz * 0.05, vdx, vdz, a, speed, t);
+                    }
+                FoamDriftX = 0; FoamDriftZ = -0.015 * tws;      // app.js: S.wind.trueDir = (0, 0, -1)
+                Foam.Build(t);
+            }
+            if (Spray != null)
+            {
+                var fwd = new V3(BoatFwdX, 0, BoatFwdZ);
+                Spray.Begin(dt, t, speed, flight, CamUnder, fwd, new V3(-fwd.z, 0, fwd.x), vel);
+                foreach (var p in _pierce)
+                    Spray.Pierce(KeyOfPierce(p), p.pos, p.s, p.station == 'R', p.station == 'M' ? _ventFlash[p.side == 'S' ? 1 : 0] : 0);
+                Spray.End();
+            }
         }
 
         // env.js "wakes": the field keeps the churn by the boat (FIELD_FOAM of it); wake.js draws the long foam trail
