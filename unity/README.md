@@ -150,11 +150,9 @@ terrain.js's baked CdA shore field (`Data/Baked/shore-field.png.bytes`, `shore-s
   against `Golden/ShoreFar.txt` from the real shoreFarField (`node --import ./unity/tools/stub/register.mjs
   tests/_unity_shore_golden.mjs`).
 
-**Known divergence from the live web build (a web bug):** terrain.js decodes the PNG through a 2D canvas, which
-premultiplies alpha. 93 % of the field's texels have A = 0 (no beach nearby), and in Chrome every one comes back with
-R = G = B = 0 (checked on the live site: mean R 7.7 against the file's 76.6). The deployed water therefore reads "0 m
-from shore" over most of the lake. The port uses the file's real bytes, which is what the bake intends; fix the web
-by decoding without a canvas round trip (or baking A = 255) and the two will agree.
+**Web bug found here, fixed on main (5b2a679):** terrain.js used to decode this PNG through a 2D canvas, which
+premultiplies alpha, so every texel with A = 0 (93 % of the field) read R = G = B = 0 and the water saw "0 m from
+shore" over most of the lake. It now decodes byte-exact (`decodePngRGBA`), as the port does, so both read the bake.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

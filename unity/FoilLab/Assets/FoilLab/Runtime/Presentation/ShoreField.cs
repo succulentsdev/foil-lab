@@ -4,9 +4,8 @@
 //
 // RGBA8 per texel, row j along +z (texel (i, j) centred at x = cx - size/2 + (i + .5) size/res, likewise z):
 //   R metres offshore (water; 0 on land), G beach mask, B metres inland (land), A beach-ness of the nearest shore.
-// Rgba must be the PNG's own bytes in that row order. Note: the web build decodes the PNG through a 2D canvas,
-// which premultiplies alpha: in Chrome every texel with A = 0 (93 % of this file) comes back with R = G = B = 0, so the
-// live water reads "0 m from shore" almost everywhere. The port uses the file's real bytes (README: known divergence).
+// Rgba must be the PNG's own bytes in that row order, undamaged by premultiplied alpha (93 % of texels have A = 0):
+// terrain.js decodePngRGBA on the web, EnvironmentView.DecodeShorePng here.
 using System;
 
 namespace FoilLab
