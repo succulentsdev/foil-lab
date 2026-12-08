@@ -35,6 +35,8 @@ namespace FoilLab
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
         [Tooltip("Data/Baked/shore-field.png.bytes (terrain.js bake, CdA)")] [SerializeField] TextAsset shoreFieldPng;
         [Tooltip("Data/Baked/shore-sdf.bin.bytes")] [SerializeField] TextAsset shoreSdf;
+        [Tooltip("Data/Baked/terrain-ground.bytes (unity/tools/bake_terrain.mjs)")] [SerializeField] TextAsset terrainGround;
+        [SerializeField] Shader terrainShader;
 
         Material _water, _sky, _atm, _atmBake;
         Transform _skyT, _atmT;
@@ -45,6 +47,7 @@ namespace FoilLab
         FoamSprayView _fx;
         ShoreField _shore;
         Texture2D _shoreTex, _shoreFarTex;
+        TerrainGroundView _ground;
         public ShoreField Shore => _shore;
         bool _appliedDay;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
@@ -82,6 +85,12 @@ namespace FoilLab
                 _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
                 _shoreTex = MakeData(ShoreField.Res, TextureFormat.RGBA32, _shore.Rgba, "FoilLab Shore Field");
                 _shoreFarTex = MakeData(_shore.FarRes, TextureFormat.R8, _shore.Far, "FoilLab Shore Far Field");
+            }
+            if (terrainGround != null)
+            {
+                _ground = new TerrainGroundView(transform, terrainGround.bytes, terrainShader != null ? terrainShader : Shader.Find("FoilLab/TerrainGround"));
+                // terrain.js's far ring reaches 28 km (40 km geo x 0.7); the web draws it in a second, far camera pass
+                if (viewCamera != null && viewCamera.farClipPlane < 42000f) viewCamera.farClipPlane = 42000f;
             }
             var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
             _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
@@ -197,6 +206,9 @@ namespace FoilLab
             Apply(_fx.TrailMaterial, day ? EnvLookData.FoamDayAtm : EnvLookData.FoamNight);
             Apply(_fx.SprayMaterial, day ? EnvLookData.SprayDayAtm : EnvLookData.SprayNight);
             BindShore();
+            // three tone-maps lit materials per material: AgX at the day exposure, ACES at night (LOOK)
+            Shader.SetGlobalFloat("FL_ToneMapKind", day ? (EnvLookData.AtmToneMapAgX ? 2 : 1) : 1);
+            Shader.SetGlobalFloat("toneMappingExposure", day ? EnvLookData.AtmExposure : 1f);
             _appliedDay = day;
             if (day)
             {
@@ -342,6 +354,7 @@ namespace FoilLab
         {
             _wake?.Dispose();
             _fx?.Dispose();
+            _ground?.Dispose();
             if (_shoreTex != null) Destroy(_shoreTex);
             if (_shoreFarTex != null) Destroy(_shoreFarTex);
             if (_water != null) Destroy(_water);

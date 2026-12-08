@@ -1,0 +1,6 @@
+# terrain-ground.bytes per mesh, as Chrome builds it on the live site (terrain.js createTerrain, quality high): name nv ni sum(pos) sum(normal) sum(color) sum(aDetail) indexHash
+terrain.far 104321 571890 16741544.365 102252.633 15247.518 86646.94 30513986
+terrain.mid 146681 757272 8613998.032 144626.088 27947.527 99974.085 491093147
+terrain.near 67073 192804 -70314.134 67592.879 12748.776 23344.582 65308950
+terrain.bed 30887 178836 31547887.613 31214.71 6395.667 0 501349275
+terrain.bedFar 5698 30540 35763337.878 5677.227 1947.323 0 384751003

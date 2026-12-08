@@ -16,7 +16,9 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-2a GPU wake field (V wakes, ripple trains, churn foam and bubbles) | **done, awaiting first compile in Unity** |
 | 3b-2b Foam trails, fine foil spray | **done, awaiting first compile in Unity** |
 | 3b-3a Shore field (water: shoreline swash, beach shallows, depth fall-off) | **done, awaiting first compile in Unity** |
-| 3b-3b Terrain ground, lakebed, trees, town, shore lights | next |
+| 3b-3b-1 Terrain ground geometry (DEM grids, lake bed, far bed), baked from terrain.js | **done, awaiting first compile in Unity** |
+| 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, detail, haze) | next |
+| 3b-3b-3 Trees, ridge forest, town and resort, shore lights, underwater life | |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
@@ -172,6 +174,25 @@ placement), so port it like the shaders: run the real `createTerrain()` in Node 
    MeshStandardMaterial (the same caveat as the boat materials in 3b-4). Ortho albedo JPGs from `assets/baked/`.
 4. Parity tests: mesh checksums against the Node bake; `heightAt` / `distanceToShore` samples against the real module.
 
+### Phase 3b-3b-1 contents: terrain ground geometry
+
+Re-porting terrain.js's 1,200-line builder (DEM decode, chamfer fields, grids with skirts, the bathymetric beds,
+surface colours) would be a second implementation to keep in step. Instead `tools/bake_terrain.mjs` runs the real
+`createTerrain()` in Node (the three stub now has real geometry, transforms and instancing; the browser's image path
+is backed by an exact PNG decoder) and writes the meshes it builds to `Data/Baked/terrain-ground.bytes` (10.7 MB gzip):
+terrain.near / mid / far (with skirts), terrain.bed and terrain.bedFar, 354 K vertices.
+
+- Checked against the live site: the same `createTerrain()` run in Chrome (real three.js, the deployed files) gives
+  identical vertex and index counts, attribute sums and index hashes for all five meshes. `Golden/TerrainGround.txt`
+  keeps those numbers and `Tests/EditMode/TerrainGroundBakeTests.cs` holds the bake to them; rerun the bake (and that
+  check) whenever terrain.js, look.js or the DEM changes: `node --import ./unity/tools/stub/register.mjs
+  unity/tools/bake_terrain.mjs`.
+- `TerrainGroundView.cs` loads it (z mirrored, winding flipped; terrain.js's shadow flags), `TerrainGround.shader`
+  draws it with the MeshStandardMaterial terrain.js starts from (vertex colours, roughness 0.96, env 0.5), URP PBR
+  lighting, then three's tone mapping and fog order. EnvironmentView: assign Terrain Ground; the camera's far plane goes
+  to 42 km (the web draws the far ring in a second camera pass).
+- The branch now tracks main (merged), so every extraction and bake reads the current web code.
+
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
   as separate programs; if your Unity version objects, the fallback is merging the two halves' uniforms
@@ -187,6 +208,8 @@ First-compile risks in this phase (nothing here has been through a shader compil
 - the spray quads: point size comes from `projectionMatrix[1][1]`, which Unity flips when rendering into a texture;
   FineSpray.shader takes the flip out for the converted code and puts it back on the clip position. If droplets are
   all one pixel, that sign is the place to look
+- the 42 km far plane: fine with reversed-Z (D3D11/12, Vulkan, Metal); on WebGL (no reversed-Z) distant ground may
+  z-fight, and the web's two-pass camera (near / far) is the fix to port
 - light units: three r160's lights are physically based (Lambert carries 1/π), URP's aren't, so the sun's intensity
   is set to 3.8/π; its colour and the fog colour are converted to Unity's sRGB-authored colours
 - these shaders are display-referred, like the web's: keep URP tonemapping off. Boat and terrain materials will look
