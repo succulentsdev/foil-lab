@@ -666,6 +666,69 @@
       "bytes": 3448684,
       "tris": 114784,
       "updated": "2026-12-08T03:10:18Z"
+    },
+    "persico-69f": {
+      "slug": "persico-69f",
+      "name": "Persico 69F",
+      "classId": null,
+      "modelPath": "models/boats/persico-69f/model.glb",
+      "blendPath": "models/boats/persico-69f/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "Persico 69F",
+        "classId": null,
+        "type": "foiling_monohull",
+        "loa": 6.9,
+        "beam": 2.1,
+        "hullDepth": 0.72,
+        "mastHeight": 11.0,
+        "draft": 1.7,
+        "waterlineOffsetY": 0.15,
+        "hasFoils": true,
+        "foilType": "v-foil",
+        "rudderCount": 1,
+        "sailType": "square_top_main",
+        "hasJib": true,
+        "rackBeam": 3.58,
+        "slug": "persico-69f",
+        "bowsprit": 1.6
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.27,
+          0.406,
+          0
+        ],
+        "Pivot_Boom": [
+          0.1243,
+          1.4506,
+          0
+        ],
+        "Pivot_Rudder": [
+          -3.48,
+          0.39,
+          0
+        ],
+        "Pivot_Foil_Port": [
+          -0.07,
+          0.02,
+          -0.93
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.07,
+          0.02,
+          0.93
+        ],
+        "Pivot_Centerboard": [
+          -0.22,
+          -0.1496,
+          0
+        ]
+      },
+      "bytes": 1238572,
+      "tris": 51108,
+      "updated": "2026-12-08T04:20:58Z",
+      "buildScript": "scripts/boat-pipeline/build_persico-69f.py"
     }
   }
 }
