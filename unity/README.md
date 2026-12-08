@@ -21,8 +21,10 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, canopy, haze / fog), converted | **done, awaiting first compile in Unity** |
 | 3b-3b-3b Tree / underwater materials (conifer light, haze / fog, kelp sway, moss, caustics), night shore lights | **done, awaiting first compile in Unity** |
 | 3b-4 Refraction / depth water, planar reflection, boat lighting (hemisphere fill, tone mapping) | **done, awaiting first compile in Unity** |
-| 4 Camera, input, HUD, course autopilot | |
-| 5 Wiring guide and parity checklist | |
+| 4a Camera rig, input, manual helm with assists, minimal HUD | **done, awaiting first compile in Unity** |
+| 4b Course autopilot (course.js), UI Toolkit panels and menu (ui.js / menu.js), intro cinematic | next |
+| 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
+| 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -292,6 +294,22 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
 - Setup: URP asset → Opaque Texture on (Opaque Downsampling None), Depth Texture on. Add `FoilLab/BoatLit` and
   `FoilLab/TerrainLights` to Always Included Shaders for builds (they are found by name or assigned at runtime).
 - Runtime asmdef now references `Unity.RenderPipelines.Core.Runtime` and `Unity.RenderPipelines.Universal.Runtime`.
+
+### Phase 4a contents: camera, input, manual helm, HUD
+
+- `CameraRig.cs`: cameras.js's Follow, Foil ('bow'), First person and Orbit presets in the web frame: critStep, the target
+  spring and the (azimuth, elevation, log distance) offset spring (glides arc round the boat), smoothed heading / tack
+  side / true-wind side, the narrow-screen back-off (fitW 5.2 m in 86 % of the width), speed FOV (+4° from ~6 to ~20 kt),
+  water clamp (0.15 / 0.25 / 0.08 m), skim shake, look-at slerp (9 gliding / 16 settled), FOV glide (ω 3.5). Orbit uses a
+  small OrbitControls stand-in (drag, wheel; 2.5–90 m; carried with the boat). C cycles presets. Not ported: playIntro;
+  first person uses cameras.js's crew-station fallback until boat.js's helm station is baked.
+- `ManualHelm.cs`: app.js manualStep / syncSimHelm / manualTrim: tiller steering (A/D; travel 30° at rest shrinking with
+  speed, returns to the Q/E trim at 12°/s) or target-TWA steering (classic yaw), Full / Sport / Sim assists (power vs
+  sheets, auto weight, R/V crew, Z/X rake, the 'late' main dump), the trim table. Writes the runner's control settings.
+- `FoilLabInput.cs`: Input System package when present (asmdef version define FOILLAB_INPUT_SYSTEM), else the legacy
+  Input Manager.
+- `FoilLabHud.cs`: IMGUI stand-in for the HUD (speed, TWA, ride, heel, lift, flight, app.js's manual status line); M
+  manual / autopilot, 1 / 2 / 3 assists, H hide. The UI Toolkit panels replace it in 4b.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

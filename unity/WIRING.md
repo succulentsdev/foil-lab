@@ -1,0 +1,86 @@
+# Foil Lab Unity: scene wiring and parity checklist
+
+Everything on `unity-port` was written without a Unity editor or compiler. This is the one-pass setup for the first open,
+then the checks that say whether the port matches the web build. Details per phase are in [`README.md`](README.md).
+
+## 1. Project
+
+1. Unity 6 LTS, **Universal 3D** template, new project. Copy this repo's `unity/FoilLab/Assets/FoilLab` into its `Assets/`.
+2. Packages: Input System (optional; without it the legacy Input Manager is used). When asked, enable the new input backend
+   or set Active Input Handling to **Both**.
+3. Player → Other Settings: Color Space **Linear**; API Compatibility Level **.NET Standard 2.1**.
+4. URP asset (the template's PC renderer asset):
+   - **Depth Texture** on, **Opaque Texture** on, Opaque Downsampling **None** (water refraction)
+   - HDR on; Main Light shadows on, Soft Shadows on; shadow distance ~1200 m (the web casts tree shadows within ~1.1 km)
+5. Global Volume: **Tonemapping None** (every FoilLab shader tone-maps itself, as three does per material). Bloom may stay.
+6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim` (found by
+   name or assigned at runtime, so a build would strip them otherwise).
+
+## 2. Scene
+
+| Object | Component | Fields |
+|---|---|---|
+| `Sim` | Sim Runner | Settings = a new **Sim Settings** asset (Create → Foil Lab → Sim Settings) |
+| `Boat` | Boat Debug View | Runner = `Sim` (materials may stay empty: BoatLit is used) |
+| `Main Camera` | Camera Rig (add) | Runner = `Sim`, Cam = `Main Camera`, Preset Follow. Camera: Post Processing on, HDR on, Background **Solid Color** |
+| `Directional Light` | — | Soft Shadows. Its rotation and intensity are driven by Environment View |
+| `Environment` | Environment View | Runner = `Sim`, View Camera = `Main Camera`, Main Light = `Directional Light`, Day on, Quality High; shaders: Water, Sky, Atmosphere, WakeSim, FoamTrails, FineSpray, Terrain Shader = `FoilLab/TerrainGround`; Shore Field Png / Shore Sdf = `Data/Baked/shore-field.png.bytes` / `shore-sdf.bin.bytes`; Terrain Ground = `Data/Baked/terrain-ground.bytes`; Ortho Near / Mid = `Data/Baked/cda-near-albedo.jpg.bytes` / `cda-mid-albedo.jpg.bytes`; Refraction on, Planar Reflection on, No Reflect Layer 4 |
+| `Terrain` (at the origin) | Terrain View | Bake = `Data/Baked/terrain/terrain-high.bytes`, Terrain Shader = `FoilLab/Terrain`, Lights Shader = `FoilLab/TerrainLights`, Dem Near / Mid / Far = `Data/Baked/cda-*.png.bytes`, Shore Field Png / Shore Sdf as above, Environment = `Environment`, Draw Ground off |
+| `Helm` | Manual Helm | Runner = `Sim`, Manual on, Assist Full |
+| `HUD` | Foil Lab Hud | Runner = `Sim`, Helm = `Helm`, Rig = `Main Camera` |
+
+Keys: W/A/S/D helm, Q/E tiller trim, R/V crew and Z/X rake (Sim assist), 1/2/3 assists, M manual / autopilot,
+C camera, H hide the HUD.
+
+## 3. Tests
+
+Window → General → Test Runner → EditMode → Run All. Every test replays data recorded from the real web modules:
+
+| Test | Holds |
+|---|---|
+| PhysicsGatesTests, GoldenParityTests | the 40 physics gates and the golden runs (Phase 2) |
+| EnvironmentParityTests | micro-wave table, water grid, look tables, generated HLSL free of GLSL |
+| WakeFieldParityTests, FoamSprayParityTests | wake stepper, foam trails and spray against traces of wake.js / wakefield.js |
+| ShoreFieldParityTests | byte-exact shore field decode and env.js's far field |
+| TerrainGroundBakeTests | the ground bake against what Chrome builds on the live site |
+| TerrainParityTests | every array of the full terrain bake, and 700 heightAt / isWater / distanceToShore / beachAt samples |
+
+A failure names the field and the frame or sample; the README section for that phase says where the data came from.
+
+## 4. Parity checklist (side by side with the live site)
+
+Use the same course start, wind 15 kt, Hobie 14 J foils, Follow camera, then repeat at night (Environment View → Day off,
+Terrain View follows).
+
+**Physics and helm**
+- [ ] Takeoff at about the same speed and time as the web (HUD speed / ride / flight against the web HUD)
+- [ ] A/D on the tiller: the bow turns the same way and as fast; letting go eases back to the trim
+- [ ] Full / Sport / Sim assists: W/S does power vs sheets; Sim's R/V and Z/X act; the crew steps out as she heels
+
+**Camera**
+- [ ] Follow sits off the windward quarter and swings round the stern through a gybe without a cut
+- [ ] Foil preset looks back at the leeward foil from just above the water; Orbit drags and zooms, follows the boat
+
+**Water and sky** (day, then night)
+- [ ] Wave pattern, glitter and fog colour match; no seams in the water grid as the camera moves
+- [ ] Wake V, ripple trains and churn foam behind the boat; foam trails off the sterns; spray at the foils
+- [ ] Refraction: the lake bed shows through the shallows, bends with the waves, darkens with depth (not offset or flipped)
+- [ ] Planar reflection: the shore trees and the boat mirrored, soft with distance; nothing from under the water mirrored
+- [ ] Day sky, clouds and sun disc as the web's; night moon and stars
+
+**Terrain**
+- [ ] Shoreline swash and beach shallows line up with the drawn shore (shore field registration)
+- [ ] Ground: sand, pebbles, berm grass, wet band at the waterline, cliffs on Tubbs Hill, the aerial photo blend
+- [ ] Forest: trees in the same places (lidar), canopy colour and relief on the far ridges, haze toward the horizon
+- [ ] Lake bed: golden shallows to olive silt, weed beds, kelp swaying, mossy boulders with moving caustics by day
+- [ ] Night: shore lights twinkle far out; ground and trees dim to moonlight
+
+**Performance** (the web's 'high' tier as the bar)
+- [ ] Frame time at the course start, Follow camera, day; then with Planar Reflection off and Refraction off for comparison
+
+## 5. Known gaps (not ported yet)
+
+- Course autopilot and course marks (course.js), the UI Toolkit panels and menu (ui.js / menu.js), the intro cinematic.
+- boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
+  fantasy maps (Phase 6).
+- The rock contact-shadow decals under the boulders; env.js's underwater tint on submerged objects seen without refraction.
