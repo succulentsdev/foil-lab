@@ -48,6 +48,12 @@ Shifty (puffs plus slow shifts up to about 10°). URL: `?assist=sim`,
 `?wind=shifty`. The telemetry bar shows rudder angle and the wind at the
 mast (puff / lull / shift); it is hidden on phones.
 
+Six more classes (Dec 8): the F50 (SailGP, T-foils) and AC72 (2013 Cup) wing cats, the AC40 (four-crew AC75),
+the Persico 69F (fixed V foils, crew on racks), Gitana 17 (16 t flying Ultim trimaran) and the Corsair F27 (folding
+trimaran). Trimarans use `hull.springPointsY` (the floats' keel above the main hull's) and a centreline board split
+into half-struts stays down with `foil.cant.fixedLines`; wing-cat builds whose appendages are their `Pivot_*` objects
+opt in with `foil.glbPivots`. Each has gates in `tests/_physics_gates.mjs`.
+
 Boat classes (Dec 2026): the Nacra 17 (foiling Olympic cat), the 49er (twin-trapeze
 skiff), the 18ft skiff (three on the wire), the IMOCA 60 (foiling ocean racer: the
 canting keel is the crew lever, the windward C/J foil retracts) and the J-Class (Rainbow, 40 m, 170 t keelboat) now sail with
@@ -148,4 +154,4 @@ through its wind, and checks that switching maps frees everything.
 physics gates: the steady states, takeoffs, autopilot gybes and AC boards
 of every class, plus the dynamic-yaw gates (classic mode unchanged, turn
 response, helm balance through the takeoff, hard rudder cost, a tiller
-tack, getting out of irons) the wind-field / Sim-assist gates, and float / speed / helm / tack gates for the Nacra 17, 49er, 18ft skiff, IMOCA 60 and J-Class.
+tack, getting out of irons) the wind-field / Sim-assist gates, and float / speed / helm / tack gates for the Nacra 17, 49er, 18ft skiff, IMOCA 60 and J-Class, and speed / flight / board gates for the F50, AC72, AC40, Persico 69F, Gitana 17 and Corsair F27.

@@ -151,8 +151,14 @@ export async function attachClassHulls(ctx = {}) {
       // glb foil arms / boards / rudders (extras.appendage): handed to the class model, whose update() drives them with
       // its cant / board lift and the helm and hides its own drawn foils (classBoats.js glbFoils)
       const part = (n) => b.root.getObjectByName(n), rudders = [];
-      const arms = ['FoilArm_Stbd', 'FoilArm_Port'].map(part), boards = ['Daggerboard_Stbd', 'Daggerboard_Port'].map(part);
-      b.root.traverse((m) => { if (m.userData && m.userData.appendage && /^Rudder_/.test(m.name)) rudders.push(m); });
+      // boards: Daggerboard_*, or for a class whose build names its appendages by their pivots (foil.glbPivots: the F50 and
+      // AC72 builds) the Pivot_Foil_* / Pivot_Rudder_* appendage objects themselves
+      const pv = !!(BOAT_CLASSES[e.classId] && BOAT_CLASSES[e.classId].foil && BOAT_CLASSES[e.classId].foil.glbPivots);
+      const app = (n) => { const o = part(n); return o && o.userData && o.userData.appendage ? o : null; };
+      const arms = ['FoilArm_Stbd', 'FoilArm_Port'].map(part);
+      const boards = pv ? ['Pivot_Foil_Stbd', 'Pivot_Foil_Port'].map(app) : ['Daggerboard_Stbd', 'Daggerboard_Port'].map(part);
+      const rx = pv ? /^Pivot_Rudder_/ : /^Rudder_/;
+      b.root.traverse((m) => { if (m.userData && m.userData.appendage && rx.test(m.name)) rudders.push(m); });
       const main = arms[0] && arms[1] ? arms : boards[0] && boards[1] ? boards : [];
       if (main.length || rudders.length) cls.userData.glbFoils = { main, rudders, kind: main === arms ? 'arm' : 'board' };
       if (ctx.env && typeof ctx.env.tintUnderwater === 'function') { try { ctx.env.tintUnderwater(b.root); } catch (err) { /* keep untinted */ } }

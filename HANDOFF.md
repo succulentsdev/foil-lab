@@ -1,4 +1,8 @@
 # Handoff
+- **Dec 8, six new classes** — f50, ac72, ac40, persico69f, gitana17, corsairF27 in constants.js (sourced specs, glb geometry from the build scripts), buildWingCat (AC50 / F50 / AC72) and buildArmMono (AC75 / AC40) generalised builders (AC50 / AC75 output unchanged), buildSoftMono for 69F / Gitana / F27; HELM stations, toasts, manifest classIds + replace lists
+- **physics.js / foils.js** — hull.springPointsY (trimaran float keels), foil.cant.fixedLines (centreboard halves stay down) · **boatAssetLoader.js** — foil.glbPivots: Pivot_Foil_* / Pivot_Rudder_* drive as boards / rudders (F50, AC72)
+- **tests** — 68/68. Known: passive foilers (69F, as the Nacra) sail upwind on the hull; AC72 upwind mostly displacement at 15 kt; Gitana ~10 % quick in light air
+- **Next:** browser check of the six (glb alignment, wing / flap rotation on the F50 and AC72, crew); menu thumbnails for them (in-game shots, as boat-ac50.jpg)
 - **constants.js** — BOAT_CLASSES '49er', skiff18, jclass (+ BOAT_CLASS_IDS); J: hull.glbWaterlineY 1.30, ceAftX −2.5 (lead), strutSlope 3.2, hullCf 0.0025, cd0 0.006
 - **physics.js** — helmsman rudder capped at stall + r·x/u (heavy boats no longer drag to a halt in a turn)
 - **classBoats.js** — buildSoftMono() + 49er / 18ft / J models (glb Pivot_Boom swings, Pivot_Rudder turns)

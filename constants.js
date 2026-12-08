@@ -180,6 +180,31 @@ export const BOAT_CLASSES = {
       chords: [[0.6, 0.6, 0.6], [0.5, 0.5]], kinds: [['strut', 'strut', 'strut'], ['wing', 'wing']],
       rudder: { x: -10.0, z: 0, yTop: 0.4, tipY: -2.8, chord: 0.45, elevSpan: 2.1, elevChord: 0.28 } },
   },
+  // AC40: the AC75 scaled to 11.8 m for four crew (two helms, two trimmers; Youth / Women's Cups, preliminary regattas).
+  // ~2,000 kg + crew, 3.38 m beam, 17.92 m D-section mast, twin-skin 63 m² main + 32 m² J2 (38 m² J1), canting T-foil
+  // arms (build_ac40.py: cant axis x −0.05, z ±1.17, 0.56 m up; the arm swings ~19° outboard down to a 2.5 m T wing at
+  // 3.35 m depth, chord 0.46 → 0.14) on battery hydraulics with an autopilot holding flight (the flap ride controller);
+  // transom T rudder 2.4 m deep, 1.3 m elevator. Inertia, waterplane, areas and arm mass scaled from the AC75.
+  // Sources: Wikipedia AC40, McConaghy / boats.com (≈2,000 kg, LOA, beam, draft), ETNZ polars via Yachting World
+  // (≈26 kt at 46° upwind in light air), Ancasta (controls).
+  ac40: {
+    id: 'ac40', name: 'AC40', short: 'AC40', sub: 'Four-crew foiling mono', mode: 'active-foil',
+    mass: { total: 2350, crew: 340, Ipitch: 26500, Iroll: 14800 },
+    hull: { count: 1, length: 11.8, halfLength: 5.9, centreZ: 0, beamOverall: 3.38, depth: 1.56, deckY: 1.56, tramY: 1.6,
+      rockerBow: 0.52, rockerStern: 0.07, waterplaneStiffness: 116000, springPointsX: [4.0, 0.0, -4.3],
+      springPointsZ: [-1.18, 0, 1.18], springWeightsZ: [0.15, 0.70, 0.15] },
+    rig: { type: 'double-wing', trim: 'awa', mainArea: 63, jibArea: 32, mainCE: [-0.6, 8.4, 0], jibCE: [3.5, 6.1, 0], mastX: 0.4, mastTopY: 19.1, ceAftX: 0,
+      sailPolar: { clMax: 1.65, alphaPeak: 0.28, cd0: 0.028, kInduced: 0.048, luffAlpha: 0.03 } },
+    crew: { lever: { tramp: 1.0, hike: 1.0, trapeze: 1.0 }, xRange: [-2.0, 0.6], cgBoatX: -0.4, cgBoatY: 1.0 },
+    rudder: { x: -6.02, z: 0, tipY: -2.4, elevatorSpan: 1.3, elevatorChord: 0.15, elevatorRake: 0 },
+    hydro: { hullLatK: 1.0, waveHump: 0.02, waveHumpFr: 0.55, waveHumpW: 0.20, waveBase: 0.0, hullWetAreaPt: 2.2, refDraft: 0.2, buoyZeta: 0.5,
+      platformCdA: 1.7, cd0: 0.0045, kInduced: 0.045, wingCL0: 0.25, autoEaseStartDeg: 3.5, autoEaseDispDeg: 16, twistCE: 0.6, yawRateMax: 0.25, turnHeelGain: 0.3 },
+    foil: { cant: { mode: 'arms', upKt: 12, downKt: 8, travel: 1.5, bothDownT: 2.0, armMass: 400 }, x: -0.05,
+      rideCtl: { target: 1.0, kp: 0.10, kd: 0.08, ki: 0.04, kh: 0, max: 0.14, rake0: 2, heelT: 0, pitchT: 0.8 },
+      main: [[[1.172, 0.56], [1.62, -0.75], [2.07, -2.05], [2.518, -3.35]], [[1.27, -3.35], [2.518, -3.35], [3.77, -3.35]]],
+      chords: [[0.6, 0.57, 0.53], [0.34, 0.34]], kinds: [['strut', 'strut', 'strut'], ['wing', 'wing']],
+      rudder: { x: -6.02, z: 0, yTop: 0.7, tipY: -2.4, chord: 0.3, elevSpan: 1.3, elevChord: 0.15 } },
+  },
   // AC50: foiling wing-sail catamaran. L boards with the windward one retracted 2.4 m up its case, flap ride control.
   ac50: {
     id: 'ac50', name: 'AC50', short: 'AC50', sub: 'Foiling wing cat', mode: 'active-foil',
@@ -197,6 +222,53 @@ export const BOAT_CLASSES = {
       main: [[[3.9, 0.6], [3.9, -0.8], [3.9, -2.2]], [[3.9, -2.2], [2.95, -2.25], [2.0, -2.3]]],
       chords: [[0.42, 0.42], [0.42, 0.42]], kinds: [['strut', 'strut'], ['wing', 'wing']],
       rudder: { x: -7.2, z: 3.9, yTop: 0.3, tipY: -2.2, chord: 0.3, elevSpan: 1.2, elevChord: 0.22 } },
+  },
+  // F50 (SailGP, T-foil era 2025–): the AC50 rebuilt as a strict one-design. 2,400 kg boat + crew to the 438 kg limit,
+  // 15.0 m hulls on 8.8 m beam (centres ±3.94), 24 m all-purpose wing on the AC50 planform (≈100 m²) + 28 m² jib. Since
+  // 2025 the boards are T-foils (case x 1.55, z ±3.84; 0.55 m strut chord, 2.36 m wing at 2.55 m depth, chord 0.64 → 0.30)
+  // and the T rudders hang 2.05 m deep with 1.50 m elevators (build_f50.py). Board and rudder pitch are actively
+  // controlled (flight controller): the AC50's flap ride controller; the windward board lifts clear when flying.
+  // Inertia from the AC50 by mass. Sources: SailGP (F50 explained, T-foils 2025), Rolex SailGP (2,400 kg), Wikipedia.
+  f50: {
+    id: 'f50', name: 'F50 (SailGP)', short: 'F50', sub: 'T-foil wing cat', mode: 'active-foil',
+    mass: { total: 2840, crew: 438, Ipitch: 49700, Iroll: 33100 },
+    hull: { count: 2, length: 15.0, halfLength: 7.5, centreZ: 3.94, beamOverall: 8.8, depth: 1.38, deckY: 1.38, tramY: 1.45,
+      rockerBow: 0.5, rockerStern: 0.1, waterplaneStiffness: 170000, springPointsX: [5.2, 0.0, -5.4] },
+    rig: { type: 'wing', trim: 'awa', mainArea: 100, jibArea: 28, mainCE: [-0.5, 11.8, 0], jibCE: [3.9, 8.0, 0], mastX: 0.55, mastTopY: 25.4, ceAftX: 0,
+      sailPolar: { clMax: 1.75, alphaPeak: 0.28, cd0: 0.025, kInduced: 0.045, luffAlpha: 0.02 } },
+    crew: { lever: { tramp: 3.7, hike: 3.95, trapeze: 4.15 }, xRange: [-2.5, 1.0], cgBoatX: -0.4, cgBoatY: 1.25 },
+    rudder: { x: -7.7, z: 3.94, tipY: -2.05, elevatorSpan: 1.5, elevatorChord: 0.27, elevatorRake: 0 },
+    hydro: { waveHump: 0.02, waveHumpFr: 0.60, waveHumpW: 0.18, waveBase: 0.0, hullWetAreaPt: 9, refDraft: 0.25, buoyZeta: 0.5,
+      platformCdA: 3.2, cd0: 0.0045, kInduced: 0.045, wingCL0: 0.22, autoEaseStartDeg: 5, autoEaseDispDeg: 9, twistCE: 0.6, yawRateMax: 0.25, turnHeelGain: 0.3 },
+    foil: { cant: { mode: 'retract', yOffset: 2.4, upKt: 12, downKt: 9, travel: 1.5, bothDownT: 1.0 }, x: 1.55, glbPivots: true,
+      rideCtl: { target: 1.3, kp: 0.12, kd: 0.08, ki: 0.05, kh: 0, max: 0.14, rake0: 2, heelT: 2, pitchT: 0.8 },
+      main: [[[3.84, 0.6], [3.84, -0.98], [3.84, -2.55]], [[5.02, -2.55], [3.84, -2.55], [2.66, -2.55]]],
+      chords: [[0.55, 0.52], [0.47, 0.47]], kinds: [['strut', 'strut'], ['wing', 'wing']],
+      rudder: { x: -7.7, z: 3.94, yTop: 0.3, tipY: -2.05, chord: 0.37, elevSpan: 1.5, elevChord: 0.27 } },
+  },
+  // AC72 (34th America's Cup, 2013): box-rule wing cat, 22.0 m hulls (LWL) on 14.0 m beam (centres ±6.3), sailing weight
+  // 5,900 kg + 11 crew (~990 kg), a 40 m / 260 m² three-element wing (Pivot_Mast + Mast_Flap_1–4) + ~90 m² jib. L boards
+  // (build_ac72.py: case x −0.75, z ±6.02; 1.0 m chord shaft to a radiused elbow 4.5 m under the waterline, then a 2.9 m
+  // arm inboard rising 8°, chord 0.96 → 0.44) on manual hydraulic rake (the ride controller stands in for the crew's rake
+  // trim); transom-hung T rudders 3.05 m deep, 1.9 m elevators. Physics frame: glb waterline 0.42 m above the keel line.
+  // Inertia, waterplane and areas scaled from the AC50 by mass and length². Sources: AC72 Class Rule (sailing weight,
+  // dimensions), Wikipedia, GGYC / America's Cup press (260 m² wing, 40 m), boats.com.
+  ac72: {
+    id: 'ac72', name: 'AC72', short: 'AC72', sub: '2013 Cup wing cat', mode: 'active-foil',
+    mass: { total: 6900, crew: 990, Ipitch: 260000, Iroll: 210000 },
+    hull: { count: 2, length: 22.0, halfLength: 11.0, centreZ: 6.3, beamOverall: 14.0, depth: 2.06, deckY: 2.06, tramY: 2.1, glbWaterlineY: 0.42,
+      rockerBow: 0.7, rockerStern: 0.15, waterplaneStiffness: 356000, springPointsX: [7.6, 0.0, -7.9] },
+    rig: { type: 'wing', trim: 'awa', mainArea: 260, jibArea: 90, mainCE: [-1.0, 19.5, 0], jibCE: [6.8, 13.0, 0], mastX: 0.7, mastTopY: 40.3, ceAftX: 0,
+      sailPolar: { clMax: 1.75, alphaPeak: 0.28, cd0: 0.025, kInduced: 0.045, luffAlpha: 0.02 } },
+    crew: { lever: { tramp: 5.9, hike: 6.3, trapeze: 6.5 }, xRange: [-4.0, 1.5], cgBoatX: -0.6, cgBoatY: 1.8 },
+    rudder: { x: -11.3, z: 6.3, tipY: -2.63, elevatorSpan: 1.9, elevatorChord: 0.3, elevatorRake: 0 },
+    hydro: { waveHump: 0.02, waveHumpFr: 0.60, waveHumpW: 0.18, waveBase: 0.0, hullWetAreaPt: 14, refDraft: 0.35, buoyZeta: 0.5,
+      platformCdA: 6.0, cd0: 0.0045, kInduced: 0.045, wingCL0: 0.22, autoEaseStartDeg: 5, autoEaseDispDeg: 9, twistCE: 0.6, yawRateMax: 0.2, turnHeelGain: 0.3 },
+    foil: { cant: { mode: 'retract', yOffset: 3.5, upKt: 12, downKt: 9, travel: 2.0, bothDownT: 1.5 }, x: -0.75, glbPivots: true,
+      rideCtl: { target: 1.6, kp: 0.10, kd: 0.08, ki: 0.04, kh: 0, max: 0.14, rake0: 2, heelT: 2, pitchT: 0.8 },
+      main: [[[6.02, 1.0], [6.07, -1.54], [6.12, -4.08]], [[6.12, -4.08], [4.69, -3.88], [3.25, -3.68]]],
+      chords: [[1.0, 0.98], [0.82, 0.58]], kinds: [['strut', 'strut'], ['wing', 'wing']],
+      rudder: { x: -11.3, z: 6.3, yTop: 0.4, tipY: -2.63, chord: 0.37, elevSpan: 1.9, elevChord: 0.3 } },
   },
   // Nacra 17 (MkII, foiling): Olympic mixed foiling cat (Morrelli & Melvin). 141 kg platform + ~130 kg mixed crew on
   // twin trapezes; 14.65 m² main + 4.0 m² jib (no gennaker in the sim); 5.25 m hulls on 2.59 m beam (centres ±1.115).
@@ -217,6 +289,80 @@ export const BOAT_CLASSES = {
       main: [[[1.132, 0.41], [1.132, -0.15], [1.109, -0.335], [1.040, -0.510], [0.930, -0.662], [0.787, -0.781], [0.618, -0.862], [0.434, -0.898]]],
       chords: [[0.15, 0.21, 0.21, 0.21, 0.21, 0.21, 0.21]], kinds: [['strut', 'wing', 'wing', 'wing', 'wing', 'wing', 'wing']],
       rudder: { x: -2.685, z: 1.115, yTop: 0.32, tipY: -0.85, chord: 0.18, elevSpan: 0.80, elevChord: 0.10 } },
+  },
+  // Corsair F27 (Farrier 1985, the folding trimaran): 8.25 m (8.0 m LWL), 5.82 m beam (floats ±2.655), 1,180 kg light +
+  // 2–3 crew, fractional rig on a rotating 11 m spar: 24.45 m² main + 17.18 m² jib. Sails on the main hull and the leeward
+  // float; the floats' keel sits 0.33 m above the main hull's (build_corsair-f27.py AMA / MAIN keel lines). Centreboard to
+  // 1.5 m (x 1.12), kick-up transom rudder with a 1.35 m blade. Glb waterline 0.36 m above the keel. Inertia from her mass
+  // and size. Sources: boat-specs.com (1,180 kg, 24.45 / 17.18 m², 12.5 m masthead), Sailing Magazine (Perry review),
+  // multihulls-world, Farrier Marine.
+  corsairF27: {
+    id: 'corsairF27', name: 'Corsair F27', short: 'F27', sub: 'Folding trimaran', mode: 'displacement',
+    mass: { total: 1400, crew: 225, Ipitch: 3800, Iroll: 3200 },
+    hull: { count: 1, length: 8.0, halfLength: 4.0, centreZ: 0, beamOverall: 5.82, depth: 1.1, deckY: 1.1, tramY: 1.0, glbWaterlineY: 0.36,
+      rockerBow: 0.3, rockerStern: 0.1, waterplaneStiffness: 76000, springPointsX: [2.6, 0.0, -2.8],
+      springPointsZ: [-2.655, 0, 2.655], springPointsY: [0.33, 0, 0.33], springWeightsZ: [0.25, 0.5, 0.25] },
+    rig: { type: 'soft', mainArea: 24.45, jibArea: 17.18, mainCE: [0.3, 5.6, 0], jibCE: [2.9, 4.3, 0], mastX: 1.62, mastBaseY: 1.74, mastTopY: 12.74, ceAftX: 0 },
+    crew: { lever: { tramp: 1.0, hike: 2.0, trapeze: 2.5 }, xRange: [-3.0, 0.5], cgBoatX: -0.3, cgBoatY: 0.6,   // sitting out on the windward net
+      autoHike: { upwindDeg: 10, reachDeg: 6, rate: 0.2, min: 0.2 } },
+    rudder: { x: -4.15, z: 0, tipY: -0.46, elevatorSpan: 0, elevatorChord: 0.1, elevatorRake: 0 },
+    hydro: { hullWetAreaPt: 1.0, platformCdA: 1.8, autoEaseStartDeg: 10, yawRateMax: 0.4, turnHeelGain: 0.3 },   // slender hulls: the cats' wave drag
+    foil: { centre: true, x: 1.12, main: [[[0, 0.4], [0, -1.14]]], chords: [[0.34]], kinds: [['strut']],
+      rudder: { x: -4.15, z: 0, yTop: 0.6, tipY: -0.46, chord: 0.28, elevSpan: 0, elevChord: 0 } },
+  },
+  // Gitana 17 (Maxi Edmond de Rothschild, Verdier 2017): the first Ultim trimaran designed to fly offshore. 32 m, 23 m
+  // beam (floats ±10.35), 15.5 t, 35 m wing mast, 450 m² upwind (≈280 main + 170 J). L foils in the floats (build_gitana-17.py:
+  // case x 2.9, z ±10.1, 0.90 m chord, a 0.55 m radius elbow 2.4 m under the waterline, then 2.45 m inboard at 4° dihedral,
+  // chord 0.85 → 0.52), the windward one raised; central daggerboard to 4.6 m with a 2.6 m skate wing (half-struts per side,
+  // fixedLines: they stay down); T rudders on the floats (x −14.5, 2.7 m blades, 1.7 m elevators; the centre-hull rudder is
+  // not modelled). Glb waterline 0.78 m above the main hull's keel; the floats' buoyancy points sit at the same keel line,
+  // so at rest they carry part of her (a trimaran's floats only just touch). Crew of six in the central cockpit, no
+  // hiking. Inertia from the AC72 by mass × length² / hull spacing². Sources: Guillaume Verdier (15.5 t, 450 / 650 m²,
+  // appendages), Gitana Team, Yachting World / Scuttlebutt (50.7 kt top speed).
+  gitana17: {
+    id: 'gitana17', name: 'Gitana 17 (Ultim)', short: 'G17', sub: 'Flying offshore trimaran', mode: 'active-foil',
+    mass: { total: 16000, crew: 500, Ipitch: 1.28e6, Iroll: 1.32e6 },
+    hull: { count: 1, length: 32.0, halfLength: 16.0, centreZ: 0, beamOverall: 22.8, depth: 3.2, deckY: 3.2, tramY: 3.3, glbWaterlineY: 0.78,
+      rockerBow: 1.6, rockerStern: 0.3, waterplaneStiffness: 4.0e5, springPointsX: [10.0, 0.0, -11.0],
+      springPointsZ: [-10.35, 0, 10.35], springPointsY: [0.5, 0, 0.5], springWeightsZ: [0.25, 0.5, 0.25] },
+    rig: { type: 'double-wing', trim: 'awa', mainArea: 280, jibArea: 170, mainCE: [-0.3, 15.5, 0], jibCE: [9.5, 12.0, 0], mastX: 4.2, mastBaseY: 3.52, mastTopY: 38.5, ceAftX: 0,
+      sailPolar: { clMax: 1.5, alphaPeak: 0.28, cd0: 0.04, kInduced: 0.05, luffAlpha: 0.03 } },   // wing mast + main: a draggier AC75 polar
+    crew: { lever: { tramp: 0.5, hike: 1.0, trapeze: 1.0 }, xRange: [-4.0, 1.0], cgBoatX: -0.5, cgBoatY: 2.5 },
+    rudder: { x: -14.5, z: 10.35, tipY: -1.65, elevatorSpan: 1.7, elevatorChord: 0.3, elevatorRake: 0 },
+    hydro: { waveHump: 0.03, waveHumpFr: 0.55, waveHumpW: 0.18, waveBase: 0.0, hullWetAreaPt: 8, refDraft: 0.5, buoyZeta: 0.5,
+      platformCdA: 10, cd0: 0.006, kInduced: 0.045, wingCL0: 0.22, autoEaseStartDeg: 6, autoEaseDispDeg: 12, twistCE: 0.6, yawRateMax: 0.1, turnHeelGain: 0.3, hullCf: 0.003 },
+    foil: { cant: { mode: 'retract', yOffset: 2.5, upKt: 14, downKt: 10, travel: 4.0, bothDownT: 3.0, fixedLines: [2] }, x: 2.9,
+      rideCtl: { target: 1.8, kp: 0.08, kd: 0.08, ki: 0.03, kh: 0, max: 0.12, rake0: 2, heelT: 2, pitchT: 0.8 },
+      main: [[[10.1, 3.0], [10.1, 0.6], [10.1, -1.07], [9.94, -1.46], [9.55, -1.62]], [[9.55, -1.62], [8.33, -1.53], [7.1, -1.45]],
+        [[0.02, 0.6], [0.02, -3.72], [1.3, -3.84]]],
+      chords: [[0.9, 0.9, 0.88, 0.86], [0.77, 0.6], [0.5, 0.6]], kinds: [['strut', 'strut', 'strut', 'strut'], ['wing', 'wing'], ['strut', 'wing']],
+      rudder: { x: -14.5, z: 10.35, yTop: 2.5, tipY: -1.65, chord: 0.3, elevSpan: 1.7, elevChord: 0.3 } },
+  },
+  // Persico 69F: one-design foiling monohull (Wilson-Marquinez 2017), 6.9 m, 2.1 m beam (3.58 m over the racks),
+  // 380 kg all-up + three crew (~270 kg) sitting out on the racks; square-top main + jib, 39–40 m² upwind. Fixed V foils
+  // (build_persico-69f.py FOIL_CTRL, the class drawing: out of the side deck and the bilge bearing, a V bottoming 1.06 m
+  // below the waterline at 1.85 m out, the tip rising outboard to the surface; 0.22 m chord): both stay in, the leeward
+  // one carrying most of her, with the crew's flap (the rake control) setting the ride. Centreline daggerboard to
+  // 1.70 m draft (a half-chord strut per side), T rudder 1.18 m under the hull with a 1.13 m elevator. Glb waterline
+  // 0.15 m above the keel line. Inertia from the 49er by mass × length² and the rack span². Sources: 69F class (380 kg,
+  // 69 m² / 39 m² upwind, 1.70 m draft, crew of 3), Persico Marine, World Sailing 69F rules, Seahorse.
+  persico69f: {
+    id: 'persico69f', name: 'Persico 69F', short: '69F', sub: 'Foiling one-design mono', mode: 'foil',
+    mass: { total: 650, crew: 270, Ipitch: 2600, Iroll: 700 },
+    hull: { count: 1, length: 6.9, halfLength: 3.45, centreZ: 0, beamOverall: 2.1, depth: 0.72, deckY: 0.6, tramY: 0.65, glbWaterlineY: 0.15,
+      rockerBow: 0.15, rockerStern: 0.04, waterplaneStiffness: 41000, springPointsX: [2.1, 0.0, -2.3],
+      springPointsZ: [-0.74, 0, 0.74], springWeightsZ: [0.16, 0.68, 0.16] },
+    rig: { type: 'soft', mainArea: 25.5, jibArea: 14.0, mainCE: [-0.6, 4.7, 0], jibCE: [1.7, 3.4, 0], mastX: 0.27, mastBaseY: 0.56, mastTopY: 11.55, ceAftX: 0 },
+    crew: { lever: { tramp: 0.9, hike: 1.75, trapeze: 2.0 }, xRange: [-2.0, 0.3], cgBoatX: -0.5, cgBoatY: 0.75,   // trapeze = full hike out on the racks
+      autoHike: { upwindDeg: 8, reachDeg: 4, rate: 0.25, min: 0 } },
+    rudder: { x: -3.48, z: 0, tipY: -1.13, elevatorSpan: 1.13, elevatorChord: 0.13, elevatorRake: -2 * Math.PI / 180 },
+    hydro: { hullWetAreaPt: 0.55, refDraft: 0.08, platformCdA: 1.8, autoEaseStartDeg: 9, yawRateMax: 0.5, turnHeelGain: 0.4 },
+    foil: { x: -0.07,
+      main: [[[0.52, 0.87], [0.70, 0.56], [0.93, 0.17], [1.20, -0.25], [1.43, -0.57], [1.60, -0.77], [1.85, -0.91], [2.11, -0.79], [2.40, -0.55], [2.72, -0.29]],
+        [[0.02, 0.0], [0.02, -1.55]]],
+      chords: [[0.22, 0.22, 0.22, 0.22, 0.22, 0.22, 0.21, 0.19, 0.16], [0.11]],
+      kinds: [['strut', 'strut', 'strut', 'wing', 'wing', 'wing', 'wing', 'wing', 'wing'], ['strut']],
+      rudder: { x: -3.48, z: 0, yTop: 0.3, tipY: -1.13, chord: 0.2, elevSpan: 1.13, elevChord: 0.13 } },
   },
   // IMOCA 60 (foiling): single-handed ocean racer. ~8.5 t sailing, 300 m² upwind (≈170 main + 130 J2), 18.28 m LOA, 5.7 m
   // beam, 4.5 m draft, 27.3 m mast (model imoca, scripts/boat-pipeline/build_imoca.py). Class rule: one-design canting
@@ -314,4 +460,4 @@ export const BOAT_CLASSES = {
       rudder: { x: -8.2, z: 0, yTop: 0.75, tipY: -3.3, chord: 1.6, elevSpan: 0, elevChord: 0 } },
   },
 };
-export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'nacra17', 'ilca', '49er', 'skiff18', 'imoca', 'ac75', 'ac50', 'jclass'];
+export const BOAT_CLASS_IDS = ['hobie', 'hobie16', 'corsairF27', 'nacra17', 'ilca', '49er', 'skiff18', 'persico69f', 'imoca', 'gitana17', 'ac75', 'ac40', 'ac50', 'f50', 'ac72', 'jclass'];

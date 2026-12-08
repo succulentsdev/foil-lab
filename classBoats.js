@@ -212,38 +212,41 @@ function buildIlca(M) {
 }
 
 // ---------------------------------------------------------------- AC75
-function buildAc75(M) {
-  const p = BOAT_CLASSES.ac75, H = p.hull, group = new THREE.Group(); group.name = 'class_ac75';
-  const hull = new THREE.Mesh(hullGeo({ L: H.length, B: H.beamOverall, D: H.depth, rockerBow: 0.9, rockerStern: 0.12, transom: 0.8, sheerBow: 0.25, sheerStern: -0.1, bowP: 1.6, flat: 0.8 }), M.hullDark);
-  hull.name = 'hull_ac75'; group.add(hull);
-  const bustle = new THREE.Mesh(new THREE.BoxGeometry(13, 0.45, 0.7), M.hullDark); bustle.position.set(-2.5, 0.0, 0); bustle.name = 'hull_bustle'; group.add(bustle);
-  const stripe = new THREE.Mesh(new THREE.BoxGeometry(14, 0.18, H.beamOverall * 0.92), M.hullRed); stripe.position.set(-1.5, H.depth - 0.25, 0); stripe.name = 'stripe_ac75'; group.add(stripe);
+// AC75 / AC40 (canting-arm foiling monohulls). o: hull shape and dressing, crew pods, mast, twin-skin main, jib, crew
+// stations (the aft ones are the helms). The glb (manifest classId) replaces the hull; update() cants its FoilArm_*.
+function buildArmMono(M, id, o) {
+  const p = BOAT_CLASSES[id], H = p.hull, group = new THREE.Group(); group.name = 'class_' + id;
+  const hull = new THREE.Mesh(hullGeo({ L: H.length, B: H.beamOverall, D: H.depth, ...o.shape }), M.hullDark);
+  hull.name = 'hull_' + id; group.add(hull);
+  const ks = H.length / 20.7;   // dressing scaled from the AC75's
+  const bustle = new THREE.Mesh(new THREE.BoxGeometry(13 * ks, 0.45 * ks, 0.7 * ks), M.hullDark); bustle.position.set(-2.5 * ks, 0.0, 0); bustle.name = 'hull_bustle'; group.add(bustle);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(14 * ks, 0.18 * ks, H.beamOverall * 0.92), M.hullRed); stripe.position.set(-1.5 * ks, H.depth - 0.25 * ks, 0); stripe.name = 'stripe_' + id; group.add(stripe);
   const deckY = H.depth + 0.04;
-  for (const s of [1, -1]) for (const x of [4.5, 1.5, -1.8, -5.2]) {   // crew cockpit pods
-    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.06, 0.8), M.nonSlip); pod.position.set(x, deckY, s * 1.55); pod.name = 'pad_ac75'; group.add(pod);
+  for (const s of [1, -1]) for (const x of o.pods.x) {   // crew cockpit pods
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8 * ks, 0.06, 0.8 * ks), M.nonSlip); pod.position.set(x, deckY, s * o.pods.z); pod.name = 'pad_' + id; group.add(pod);
   }
   const R = p.rig, mastX = R.mastX;
-  group.add(rod(V(mastX, deckY, 0), V(mastX, R.mastTopY, 0), 0.32, M.carbon, 0.14));
+  group.add(rod(V(mastX, deckY, 0), V(mastX, R.mastTopY, 0), 0.32 * ks, M.carbon, 0.14 * ks));
   const rig = new THREE.Group(); rig.position.set(mastX, 0, 0); group.add(rig);
-  const mainA = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6, 7.6, 1.4, 1.2, 0.075), M.sailGrey);
-  const mainB = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6, 7.4, 1.3, 1.1, 0.075), M.sailDark); mainB.position.z = -0.18;   // twin skin
+  const mainA = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6 * ks, o.main.foot, o.main.top, o.main.roach, 0.075), M.sailGrey);
+  const mainB = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6 * ks, o.main.foot - 0.2 * ks, o.main.top - 0.1 * ks, o.main.roachB ?? o.main.roach * 0.92, 0.075), M.sailDark); mainB.position.z = -0.18 * ks;   // twin skin
   rig.add(mainA, mainB);
-  const jTack = V(12.2, 1.22, 0), jHead = V(mastX + 0.2, 22.5, 0), jClew = V(2.6, deckY + 0.3, 0);
+  const jTack = V(...o.jib.tack), jHead = V(mastX + 0.2 * ks, o.jib.headY, 0), jClew = V(o.jib.clewX, deckY + 0.3 * ks, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
   const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.1), M.sailGrey); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.02, M.carbon));
   const ap = appendages(p, M, group, { pivot: true });
   const crew = new THREE.Group(); group.add(crew);
-  const helmFigures = [];   // the aft pods: the helmsmen
-  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.31, -1.31]) { const s = sailor(M); s.position.set(x, 1.21, z); crew.add(s); if (x === -8.3) helmFigures.push(s); }   // on the drawn hull's trench floors
+  const helmFigures = [], helmX = o.crew.x[o.crew.x.length - 1];   // the aft pods: the helmsmen
+  for (const x of o.crew.x) for (const z of [o.crew.z, -o.crew.z]) { const s = sailor(M); s.position.set(x, o.crew.y, z); crew.add(s); if (x === helmX) helmFigures.push(s); }   // on the drawn hull's trench floors
   // cant: raise the windward arm by rotating it about its pivot so the tip comes up and out (≈20° above horizontal)
   const line = p.foil.main[0], tip = line[line.length - 1], piv = line[0];
   const aDown = Math.atan2(tip[1] - piv[1], tip[0] - piv[0]), raise = (20 * PI / 180) - aDown;
   const st = { up: [1, 0], init: false };      // [stbd, port] raise fraction
   function update(S) {
     rig.rotation.y = S.sail.mainAngle;
-    const sg = Math.sign(S.sail.mainAngle) || 1; mainA.scale.z = mainB.scale.z = sg; mainB.position.z = -0.18 * sg;
+    const sg = Math.sign(S.sail.mainAngle) || 1; mainA.scale.z = mainB.scale.z = sg; mainB.position.z = -0.18 * ks * sg;
     jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.8) : 1; st.init = true;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
@@ -256,50 +259,86 @@ function buildAc75(M) {
   }
   return { group, update, ap, helmFigures };
 }
+const buildAc75 = (M) => buildArmMono(M, 'ac75', { shape: { rockerBow: 0.9, rockerStern: 0.12, transom: 0.8, sheerBow: 0.25, sheerStern: -0.1, bowP: 1.6, flat: 0.8 },
+  pods: { x: [4.5, 1.5, -1.8, -5.2], z: 1.55 }, main: { foot: 7.6, top: 1.4, roach: 1.2, roachB: 1.1 }, jib: { tack: [12.2, 1.22, 0], headY: 22.5, clewX: 2.6 },
+  crew: { x: [-0.2, -2.9, -5.6, -8.3], z: 1.31, y: 1.21 } });
+// AC40: build_ac40.py — two crew pods each side (trimmers forward, helms aft), self-tacking J2 on the bow
+const buildAc40 = (M) => buildArmMono(M, 'ac40', { shape: { rockerBow: 0.52, rockerStern: 0.07, transom: 0.8, sheerBow: 0.14, sheerStern: -0.06, bowP: 1.6, flat: 0.8 },
+  pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.6, top: 0.85, roach: 0.75 }, jib: { tack: [5.7, 0.9, 0], headY: 14.0, clewX: 1.3 },
+  crew: { x: [-1.3, -3.6], z: 0.95, y: 1.0 } });
 
-// ---------------------------------------------------------------- AC50
-function buildAc50(M) {
-  const p = BOAT_CLASSES.ac50, H = p.hull, group = new THREE.Group(); group.name = 'class_ac50';
-  const hg = hullGeo({ L: H.length, B: 0.95, D: H.depth, rockerBow: 0.45, rockerStern: 0.1, transom: 0.55, sheerBow: 0.15, sheerStern: -0.1, bowP: 1.3, flat: 0.4 });
-  for (const s of [1, -1]) { const h = new THREE.Mesh(hg, M.hullW); h.position.z = s * H.centreZ; h.name = 'hull_ac50'; group.add(h); }
+// ---------------------------------------------------------------- AC50 / F50 / AC72 (wing-sail foiling cats)
+// o: drawn hull beam, cross beams, pod, net, wing (front / flap chords), jib corners, crew stations, drawn hull centres
+// (hz), board lift up its case. The glb (manifest classId) replaces the hulls; update() then drives its boards / rudders.
+function buildWingCat(M, id, o) {
+  const p = BOAT_CLASSES[id], H = p.hull, group = new THREE.Group(); group.name = 'class_' + id;
+  const hg = hullGeo({ L: H.length, B: o.hullB, D: H.depth, rockerBow: 0.45, rockerStern: 0.1, transom: 0.55, sheerBow: 0.15, sheerStern: -0.1, bowP: 1.3, flat: 0.4 });
+  for (const s of [1, -1]) { const h = new THREE.Mesh(hg, M.hullW); h.position.z = s * H.centreZ; h.name = 'hull_' + id; group.add(h); }
   const beamY = H.depth + 0.1;
-  for (const x of [2.6, -4.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, H.centreZ * 2), M.carbon); b.position.set(x, beamY, 0); b.name = 'beam_ac50'; group.add(b); }
-  const pod = new THREE.Mesh(hullGeo({ L: 5.5, B: 0.9, D: 0.6, rockerBow: 0.3, rockerStern: 0.05, transom: 0.4, bowP: 1.5, flat: 0.3 }), M.carbon);
-  pod.position.set(3.4, beamY - 0.25, 0); pod.name = 'pod_ac50'; group.add(pod);
-  const net = new THREE.Mesh(new THREE.PlaneGeometry(6.6, H.centreZ * 2 - 1), M.net); net.rotation.x = -HALF_PI; net.position.set(-0.8, beamY + 0.12, 0); net.name = 'net_ac50'; group.add(net);
+  for (const x of o.beams) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.4, H.centreZ * 2), M.carbon); b.position.set(x, beamY, 0); b.name = 'beam_' + id; group.add(b); }
+  if (o.pod) {
+    const pod = new THREE.Mesh(hullGeo({ L: o.pod.L, B: 0.9, D: 0.6, rockerBow: 0.3, rockerStern: 0.05, transom: 0.4, bowP: 1.5, flat: 0.3 }), M.carbon);
+    pod.position.set(o.pod.x, beamY - 0.25, 0); pod.name = 'pod_' + id; group.add(pod);
+  }
+  const net = new THREE.Mesh(new THREE.PlaneGeometry(o.net.len, H.centreZ * 2 - 1), M.net); net.rotation.x = -HALF_PI; net.position.set(o.net.x, beamY + 0.12, 0); net.name = 'net_' + id; group.add(net);
   const R = p.rig, mastX = R.mastX;
-  const wing = new THREE.Group(); wing.position.set(mastX + 0.8, 0, 0); group.add(wing);   // rotates about the main element's pivot
-  const front = new THREE.Mesh(wingGeo(beamY + 0.4, R.mastTopY, 3.2, 1.1, 0.16), M.wing); wing.add(front);
-  const flap = new THREE.Group(); flap.position.set(-1.6, 0, 0); wing.add(flap);   // hinge ≈ mid-chord of the front element
-  const fy0 = beamY + 0.4, fy1 = R.mastTopY - 0.6, frontC = (y) => 3.2 + (1.1 - 3.2) * Math.pow((y - fy0) / (R.mastTopY - fy0), 1.2);
-  const flapMesh = new THREE.Mesh(wingGeo(fy0, fy1, 2.0, 0.7, 0.10, 12, 16, (v) => 1.6 - frontC(fy0 + (fy1 - fy0) * v) * 0.92), M.wing); flap.add(flapMesh);
-  const jTack = V(6.0, beamY + 0.1, 0), jHead = V(mastX + 0.8, 16.5, 0), jClew = V(1.6, beamY + 0.6, 0);
+  const W = o.wing, wing = new THREE.Group(); wing.position.set(mastX + W.pivot, 0, 0); group.add(wing);   // rotates about the main element's pivot
+  const front = new THREE.Mesh(wingGeo(beamY + 0.4, R.mastTopY, W.c0, W.c1, 0.16), M.wing); wing.add(front);
+  const flap = new THREE.Group(); flap.position.set(-W.c0 / 2, 0, 0); wing.add(flap);   // hinge ≈ mid-chord of the front element
+  const fy0 = beamY + 0.4, fy1 = R.mastTopY - 0.6, frontC = (y) => W.c0 + (W.c1 - W.c0) * Math.pow((y - fy0) / (R.mastTopY - fy0), 1.2);
+  const flapMesh = new THREE.Mesh(wingGeo(fy0, fy1, W.f0, W.f1, 0.10, 12, 16, (v) => W.c0 / 2 - frontC(fy0 + (fy1 - fy0) * v) * 0.92), M.wing); flap.add(flapMesh);
+  const jTack = V(o.jib.tackX, beamY + 0.1, 0), jHead = V(mastX + W.pivot, o.jib.headY, 0), jClew = V(o.jib.clewX, beamY + 0.6, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
   const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M.sailW); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.015, M.carbon));
-  const ap = appendages(p, M, group), hz = 3.835;   // hz: drawn hull centres
+  const ap = appendages(p, M, group), hz = o.hz;   // hz: drawn hull centres
   for (const r of ap.rudders) r.position.z = Math.sign(r.position.z) * hz;
   const crew = new THREE.Group(); group.add(crew);
-  const helmFigures = [];
-  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, 0.79, hz); crew.add(s); if (x === -4.9) helmFigures.push(s); }   // on the trench floor (aft: the helmsman)
-  const st = { up: [1, 0], side: 1, init: false };
+  const helmFigures = [], helmX = o.crewX[o.crewX.length - 1];
+  for (const x of o.crewX) { const s = sailor(M); s.position.set(x, o.crewY, hz); crew.add(s); if (x === helmX) helmFigures.push(s); }   // on the trench floor (aft: the helmsman)
+  const st = { up: [1, 0], side: 1, init: false, gw: null, look: 0 };
   function update(S) {
     const a = S.sail.mainAngle, sg = Math.sign(a) || 1;
     wing.rotation.y = a * 0.85; flap.rotation.y = a * 0.25 + sg * 0.12;   // flap cambered to leeward
+    // o.glbWing: the glb carries the wing (Pivot_Mast, its flaps Mast_Flap_*) and the jib; turn its wing the same way
+    if (o.glbWing && !st.gw && st.look++ % 30 === 0) {
+      const pm = group.getObjectByName('Pivot_Mast');
+      if (pm) {
+        const flaps = []; pm.traverse((c) => { if (/^Mast_Flap_/.test(c.name)) flaps.push({ f: c, q: c.quaternion.clone() }); });
+        st.gw = { pm, q: pm.quaternion.clone(), flaps, qa: new THREE.Quaternion() };
+        wing.visible = false; jib.visible = false;
+      }
+    }
+    if (st.gw) {
+      st.gw.pm.quaternion.copy(st.gw.q).multiply(st.gw.qa.setFromAxisAngle(UP, a * 0.85));
+      for (const f of st.gw.flaps) f.f.quaternion.copy(f.q).multiply(st.gw.qa.setFromAxisAngle(UP, a * 0.25 + sg * 0.12));
+    }
     jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
     const side = S.crew.side < 0 ? -1 : 1, dt = S.dt || 0, k = st.init ? 1 - Math.exp(-dt / 0.8) : 1; st.init = true;
     st.side += (side - st.side) * (st.init ? 1 - Math.exp(-dt / 0.5) : 1); crew.scale.z = st.side;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
-    for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].position.y = 2.4 * st.up[i]; }   // board pulled up its case
+    for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].position.y = o.lift * st.up[i]; }   // board pulled up its case
     const gf = glbFoils(group, ap);
     if (gf) {
-      gf.main.forEach((o, i) => { o.position.copy(o.userData.rest).addScaledVector(o.userData.slide, 2.4 * st.up[i]); });
+      gf.main.forEach((b, i) => { b.position.copy(b.userData.rest).addScaledVector(b.userData.slide, o.lift * st.up[i]); });
       for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
     }
   }
   return { group, update, ap, helmFigures };
 }
+const buildAc50 = (M) => buildWingCat(M, 'ac50', { hullB: 0.95, beams: [2.6, -4.2], pod: { L: 5.5, x: 3.4 }, net: { len: 6.6, x: -0.8 },
+  wing: { pivot: 0.8, c0: 3.2, c1: 1.1, f0: 2.0, f1: 0.7 }, jib: { tackX: 6.0, headY: 16.5, clewX: 1.6 },
+  crewX: [0.6, -0.4, -2.1, -3.8, -4.9], crewY: 0.79, hz: 3.835, lift: 2.4 });
+// F50: build_f50.py — beams x 1.55 / −6.35, T-foil boards, crew in the windward hull's recessed pods (driver aft)
+const buildF50 = (M) => buildWingCat(M, 'f50', { hullB: 0.92, beams: [1.55, -6.35], pod: null, net: { len: 7.3, x: -2.4 },
+  wing: { pivot: 0.8, c0: 3.2, c1: 1.1, f0: 2.0, f1: 0.7 }, jib: { tackX: 6.6, headY: 16.8, clewX: 1.9 },
+  crewX: [0.4, -1.2, -2.15, -4.35, -5.4], crewY: 0.79, hz: 3.94, lift: 2.4, glbWing: true });
+// AC72: build_ac72.py — beams x 0.7 / −8.8, L boards at x −0.75, four grinding pedestals per hull (x −7.35 … −3.15),
+// the helmsman aft at the wheel; 40 m wing with an 8.5 m chord
+const buildAc72 = (M) => buildWingCat(M, 'ac72', { hullB: 1.4, beams: [0.7, -8.8], pod: { L: 7.5, x: 4.6 }, net: { len: 8.5, x: -4.0 },
+  wing: { pivot: 1.3, c0: 5.2, c1: 1.8, f0: 3.3, f1: 1.2 }, jib: { tackX: 9.5, headY: 27.0, clewX: 3.0 },
+  crewX: [1.2, -1.6, -3.15, -4.55, -5.95, -7.35, -9.2], crewY: 1.2, hz: 6.3, lift: 3.5, glbWing: true });
 
 // ---------------------------------------------------------------- Hobie 16
 // Procedural stand-in; the glb from scripts/boat-pipeline/build_hobie-16.py (manifest classId 'hobie16') replaces the
@@ -495,6 +534,27 @@ const buildSkiff18 = (M) => buildSoftMono(M, 'skiff18', {
   rack: { x: -0.6, len: 2.6, out: 2.1, net: true }, mastR: 0.045, boomY: 1.05, boomLen: 3.3, headDrop: 0.15, topChord: 1.0, roach: 0.5,
   jib: { tack: [2.65, 0.75, 0], head: [0.32, 7.6, 0], clew: [1.0, 1.05, 0] }, crewN: 3, crewX0: 0.2, crewDX: 0.75,
 });
+// Persico 69F: build_persico-69f.py — racks along the aft 57 % (x −3.23 … 0.50, ±1.79), square-top main on an 11 m
+// mast (gooseneck 1.05 m up, 3.43 m boom), jib tacked at the stem; three crew sitting out on the racks, helm aft
+const buildPersico69f = (M) => buildSoftMono(M, 'persico69f', {
+  loa: 6.9, shape: { rockerBow: 0.15, rockerStern: 0.04, transom: 0.9, sheerBow: 0.12, sheerStern: 0, bowP: 1.4, flat: 0.7 },
+  rack: { x: -1.37, len: 3.73, out: 1.79 }, mastR: 0.06, boomY: 1.61, boomLen: 3.43, headDrop: 0.1, topChord: 1.5, roach: 0.6,
+  jib: { tack: [3.4, 0.75, 0], head: [0.4, 9.1, 0], clew: [1.0, 1.05, 0] }, crewN: 3, crewX0: -0.6, crewDX: 0.8, glbHasKeel: true,   // the glb has its V foils and board
+});
+// Gitana 17: build_gitana-17.py — 35 m wing mast at x 4.2, boom 4.74 m up the mast, J tacked at the main bow; the glb
+// carries the floats, arms, L foils and board (glbHasKeel); six crew in the central cockpit, helm at its aft end
+const buildGitana17 = (M) => buildSoftMono(M, 'gitana17', {
+  loa: 32.0, hullMat: 'hullDark', shape: { rockerBow: 1.6, rockerStern: 0.3, transom: 0.7, sheerBow: 0.4, sheerStern: 0.1, bowP: 1.5, flat: 0.5 },
+  mastR: 0.45, boomY: 5.5, boomLen: 9.0, headDrop: 0.6, topChord: 2.6, roach: 2.0, sailMat: 'sailDark',
+  jib: { tack: [15.6, 3.6, 0], head: [5.0, 33.0, 0], clew: [6.4, 4.6, 0] }, crewN: 6, crewX0: 0.5, crewDX: 1.1, glbHasKeel: true,
+});
+// Corsair F27: build_corsair-f27.py — rotating 11 m spar at x 1.62, gooseneck 0.46 m up, 3.95 m boom, hounds 10.06 m up;
+// the glb carries the floats, akas, nets, board and kick-up rudder (glbHasKeel); two crew, helm at the tiller aft
+const buildCorsairF27 = (M) => buildSoftMono(M, 'corsairF27', {
+  loa: 8.25, shape: { rockerBow: 0.3, rockerStern: 0.1, transom: 0.6, sheerBow: 0.2, sheerStern: 0, bowP: 1.5, flat: 0.4 },
+  mastR: 0.08, boomY: 2.2, boomLen: 3.95, headDrop: 0.15, topChord: 0.6, roach: 0.5,
+  jib: { tack: [4.12, 1.46, 0], head: [1.75, 11.8, 0], clew: [1.25, 1.95, 0] }, crewN: 2, crewX0: -2.2, crewDX: 0.9, glbHasKeel: true,
+});
 const buildJclass = (M) => buildSoftMono(M, 'jclass', {
   loa: 41.2, hullX: 0.0, hullMat: 'hullDark',
   shape: { rockerBow: 3.0, rockerStern: 2.4, transom: 0.2, sheerBow: 0.9, sheerStern: 0.45, bowP: 1.8, flat: 0.35 },
@@ -522,13 +582,19 @@ const buildImoca = (M) => buildSoftMono(M, 'imoca', {
 const HELM = {
   hobie16: { x: -1.15, rail: 1.20, pose: 'sit', wire: true, dip: 7, lee: 10 },
   nacra17: { x: -1.35, rail: 1.30, pose: 'sit', wire: true, dip: 7, lee: 10 },
+  corsairF27: { x: -3.1, rail: 0.62, pose: 'sit', wire: false, dip: 7, lee: 10 },   // windward cockpit edge at the tiller
   ilca: { x: -0.85, rail: 0.64, pose: 'sit', wire: false, dip: 7, lee: 10 },
   '49er': { x: -1.10, rail: 1.42, pose: 'sit', wire: true, dip: 7, lee: 10 },
   skiff18: { x: -1.35, rail: 2.05, pose: 'sit', wire: true, dip: 7, lee: 10 },
-  imoca: { x: -7.8, rail: 1.30, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },   // standing in the aft cockpit, eye over the coachroof
+  persico69f: { x: -2.2, rail: 1.79, pose: 'sit', wire: false, dip: 7, lee: 10 },   // aft end of the windward rack
+  imoca: { x: -7.8, rail: 1.30, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },
+  gitana17: { x: -5.0, rail: 1.0, pose: 'stand', eyeH: 1.55, dip: 4, lee: 6 },   // aft end of the central cockpit   // standing in the aft cockpit, eye over the coachroof
   jclass: { x: -15.5, rail: 0.95, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },
   ac75: { x: -8.3, rail: 1.31, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },
+  ac40: { x: -3.6, rail: 0.95, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },   // helm pod aft (build_ac40.py)
   ac50: { x: -4.7, rail: 3.835, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },
+  f50: { x: -5.2, rail: 3.94, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },   // driver's pod, windward hull aft (build_f50.py)
+  ac72: { x: -9.2, rail: 6.3, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },    // wheel aft of the pedestals, windward hull (build_ac72.py)
 };
 // posture offsets from the deck at the station: [outboard of the rail, above the deck]
 const POSTURE = {
@@ -599,7 +665,7 @@ export function setClassFirstPerson(model, on) {
 // Build them all (cheap) up front so app-level traversals (underwater tint, shadow excludes) see them.
 export function createClassBoats(root) {
   const M = materials(), refractive = [];
-  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac50: buildAc50(M), '49er': build49er(M), skiff18: buildSkiff18(M), jclass: buildJclass(M), nacra17: buildNacra17(M), imoca: buildImoca(M) };
+  const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac40: buildAc40(M), ac50: buildAc50(M), f50: buildF50(M), ac72: buildAc72(M), '49er': build49er(M), skiff18: buildSkiff18(M), persico69f: buildPersico69f(M), jclass: buildJclass(M), nacra17: buildNacra17(M), imoca: buildImoca(M), gitana17: buildGitana17(M), corsairF27: buildCorsairF27(M) };
   for (const m of Object.values(models)) {
     m.group.visible = false;
     m.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.material !== M.net; o.receiveShadow = true; if (/^hull/.test(o.name) || o.userData.isFoil) refractive.push(o); } });
