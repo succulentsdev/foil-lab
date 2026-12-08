@@ -20,25 +20,78 @@ SLUG = "18ft-skiff"
 LOA_HULL = 5.49                          # 18 ft hull
 X_STERN, X_BOW = -LOA_HULL / 2, LOA_HULL / 2
 WING_HALF = 2.125                       # 4.25 m tip to tip across the racks
-N_STATIONS = 64
+N_STATIONS = 110
 N_SIDE = 18                             # points down each side, gunwale -> keel
 N_DECK = 8                              # points across each half deck
 
-# Keel (rocker) z(x): flat run aft, transom just immersed, V forefoot rising to the plumb stem.
-KEEL = [(-2.745, -0.06), (-2.2, -0.10), (-1.4, -0.13), (-0.6, -0.14), (0.2, -0.135),
-        (1.0, -0.12), (1.7, -0.09), (2.2, -0.055), (2.55, -0.02), (2.745, 0.02)]
-# Sheer z(x): low freeboard, rising toward the bow.
-SHEER = [(-2.745, 0.360), (-1.8, 0.372), (-0.8, 0.392), (0.2, 0.420), (1.2, 0.468),
-         (2.0, 0.530), (2.5, 0.580), (2.745, 0.610)]   # deeper topsides, high bow (Grant's photos, Dec 6)
-# Half-breadth at the gunwale: 1.86 m max beam, wide flat stern, fine plumb-stemmed entry.
+# Hull lines are written over t = (x - X_STERN) / LOA_HULL (0 transom, 1 bow tip), sampled densely for interp().
+KEEL_Z, KEEL_AFT_RISE, T_MID = -0.13, 0.04, 0.55
+SHEER_AFT, SHEER_RISE = 0.36, 0.07      # straight sheer, 7 cm rise transom -> bow
+T_FWD = 0.50                            # forefoot starts rising just ahead of the centreboard
+FOREFOOT_A, STEM_N = 0.40, 28          # keel rise aft of T_BOW (unchanged from the previous loft)
+T_BOW = 0.70                            # forward 30 %: straight forefoot run to a crisp corner, straight stem
+STEM_RAKE = math.radians(18.0)          # straight stem, raked aft 18 deg from vertical
+FOREFOOT_Z = 0.10                       # height of the forefoot corner where the keel meets the stem
+T_CHINE_FADE = (0.65, 0.88)             # hard chine aft of 65 %, faded out to a smooth V by 88 %
+CROWN = 0.05                            # foredeck camber at the centreline
+W_PINCH = 0.30                          # gunwale rises into the deck crown where the bow narrows below this
+CHINE_R_BOW = 0.50                      # forward chine height as a fraction of local depth at the stem
+
+
+def _t(x):
+    return min(max((x - X_STERN) / LOA_HULL, 0.0), 1.0)
+
+
+def sheer_line(x):
+    return SHEER_AFT + SHEER_RISE * _t(x)
+
+
+def _keel_aft(t):
+    return KEEL_Z + KEEL_AFT_RISE * (max(T_MID - t, 0.0) / T_MID) ** 2
+
+
+def keel_line(x):
+    """Flat planing run (a hair of rocker toward the transom) to just ahead of the board, a gently
+    rising forefoot, then from a crisp forefoot corner a straight stem raked 18 deg to the deck tip."""
+    t = _t(x)
+    if t <= T_FWD:
+        return _keel_aft(t)                                # locked aft run
+    if t <= T_BOW:
+        return _keel_mid(x)
+    x1, z1, k1, xc, a = _BOW
+    if x < xc:
+        return z1 + k1 * (x - x1) + a * (x - x1) ** 2      # straight-ish rising run, tangent to the loft aft
+    return FOREFOOT_Z + (min(x, X_BOW) - xc) / math.tan(STEM_RAKE)
+
+
+def _keel_mid(x):
+    x0, z0 = X_STERN + T_FWD * LOA_HULL, _keel_aft(T_FWD)
+    s = (x - x0) / (X_BOW - x0)
+    return z0 + (sheer_line(X_BOW) - z0) * ((1 - FOREFOOT_A) * s * s + FOREFOOT_A * s ** STEM_N)
+
+
+def _bow_keel():
+    x1 = X_STERN + T_BOW * LOA_HULL
+    z1, k1 = _keel_mid(x1), (_keel_mid(x1 + 1e-4) - _keel_mid(x1 - 1e-4)) / 2e-4
+    zt = sheer_line(X_BOW) + CROWN                          # stem meets the deck centreline at the tip
+    xc = X_BOW - (zt - FOREFOOT_Z) * math.tan(STEM_RAKE)   # forefoot corner
+    a = (FOREFOOT_Z - z1 - k1 * (xc - x1)) / (xc - x1) ** 2
+    return x1, z1, k1, xc, a
+
+
+_BOW = _bow_keel()
+_XS = [X_STERN + LOA_HULL * (1 - (1 - k / 240) ** 1.6) for k in range(241)]   # denser toward the stem
+KEEL = [(x, keel_line(x)) for x in _XS]
+SHEER = [(x, sheer_line(x)) for x in _XS]
+# Half-breadth at the gunwale: 1.86 m max beam, wide flat stern, fine sharp entry.
 HALF_W = [(-2.745, 0.800), (-2.2, 0.870), (-1.4, 0.920), (-0.6, 0.930), (0.2, 0.900),
-          (0.9, 0.795), (1.5, 0.620), (2.0, 0.420), (2.4, 0.220), (2.65, 0.080), (2.745, 0.010)]
-# Bottom deadrise (deg): sharp V in the forward third, flat planing run aft.
-DEADRISE = [(-2.745, 2.0), (-1.5, 3.0), (-0.4, 6.0), (0.6, 14.0), (1.2, 24.0), (1.8, 34.0),
-            (2.3, 42.0), (2.745, 48.0)]
+          (0.9, 0.795), (1.5, 0.620), (2.0, 0.420), (2.4, 0.220), (2.65, 0.080), (2.745, 0.004)]
+# Bottom deadrise (deg): flat hard-chined run through the aft 65 %, fine V in the forward 35 %.
+DEADRISE = [(X_STERN + LOA_HULL * t,
+             3.0 + 47.0 * (lambda u: u * u * (3 - 2 * u))(min(max((t - T_MID) / (1 - T_MID), 0.0), 1.0)) ** 1.3)
+            for t in np.linspace(0, 1, 41)]
 FLARE_T = [(-2.745, 0.08), (0.0, 0.10), (1.5, 0.16), (2.745, 0.20)]   # topside flare, more in the flared bow
 FLARE = 0.10                            # nominal (strut feet)
-CROWN = 0.05
 KNUCKLE = (0.030, 0.030)                # chine flat (width, height) from the transom to midships
 
 MAST_X = 0.30                           # mast step, 2.45 m aft of the stem (side photos)
@@ -49,7 +102,8 @@ CP_Y = 0.90                             # 1.81 m class max chainplate width
 BOOM_LEN = 3.95
 GOOSENECK_Z = 0.55                      # above the step: boom ~0.6 m above the sheer
 CB_X = -0.25                            # centreboard axis, in the cockpit aft of the mast
-PROD_X0, PROD_LEN = 1.45, 4.40          # spinnaker pole from the foredeck, ~3.1 m beyond the stem (side photo)
+PROD_X0, PROD_LEN = 1.45, 4.40          # pole tip at PROD_X0 + PROD_LEN, ~3.1 m beyond the stem (side photo)
+PROD_TIP_Z = 0.36 + 0.07 + 0.12         # pole nearly level, exiting just over the stem tip
 GANTRY_X = X_STERN - 0.65               # rudder axis 0.65 m aft of the transom
 COCKPIT_FWD, COCKPIT_AFT = MAST_X - 0.25, X_STERN + 0.06
 COCKPIT_D, SIDE_DECK = 0.17, 0.22
@@ -179,6 +233,16 @@ def smooth01(t):
     return t * t * (3 - 2 * t)
 
 
+def crown(x):
+    """Deck camber: constant, so the foredeck centreline runs dead straight to the tip."""
+    return CROWN
+
+
+def gunwale_z(x, w):
+    """Deck edge: on the straight sheer, rising into the crown only where the bow pinches to a point."""
+    return sheer_line(x) + CROWN * (1 - smooth01(w / W_PINCH))
+
+
 def cockpit_depth(x):
     """Recess of the open cockpit below the deck, ramped into the forward and aft bulkheads."""
     return COCKPIT_D * smooth01((COCKPIT_FWD - x) / 0.12)   # floor runs straight out the open transom
@@ -186,18 +250,25 @@ def cockpit_depth(x):
 
 def half_section(x):
     """Port half of a station from deck centreline to keel: [(y, z)], deck flags."""
-    zk, zs, w = interp(KEEL, x), interp(SHEER, x), max(interp(HALF_W, x), 0.004)
+    zs0, w = sheer_line(x), max(interp(HALF_W, x), 0.004)
+    zs = gunwale_z(x, w)
+    zk = min(keel_line(x), zs - 0.002)
     dr = math.radians(interp(DEADRISE, x))
     h = zs - zk
     wc = w * (1 - interp(FLARE_T, x))                      # chine half-breadth
-    zc = min(zk + wc * math.tan(dr), zk + 0.75 * h)        # chine on the straight deadrise line
+    zc = min(zk + wc * math.tan(dr), zk + 0.75 * h)        # chine on the straight deadrise line (aft run)
+    t = _t(x)
+    if t > T_FWD:                                          # forward: chine at a rising fraction of the depth,
+        r0 = _CHINE_R0                                     # so it climbs monotonically into the V bow
+        zc = zk + h * (r0 + (CHINE_R_BOW - r0) * smooth01((t - T_FWD) / (1 - T_FWD)))
     pts, deck = [], []
     # deck: crowned foredeck; aft of the mast the inner part drops into the open cockpit, leaving side decks
     cw = max(w - SIDE_DECK, 0.3 * w)
     d = cockpit_depth(x)
-    ys = [cw * k / 5 for k in range(6)] + [cw + 0.012, cw + 0.5 * (w - cw)]
+    ys = [cw * k / 5 for k in range(6)] + [cw + min(0.012, 0.25 * (w - cw)), cw + 0.5 * (w - cw)]
     for k, y in enumerate(ys[:N_DECK]):
-        pts.append((y, zs + CROWN * (1 - (y / w) ** 2) - (d if k <= 5 else 0.0))); deck.append(True)
+        zd = zs + (zs0 + CROWN - zs) * (1 - min(y / w, 1.0) ** 2)
+        pts.append((y, zd - (d if k <= 5 else 0.0))); deck.append(True)
     # straight flared topside -> crisp chine (a chine flat from midships aft) -> straight V bottom
     kf = smooth01((0.9 - x) / 0.9)                         # 1 aft of midships, 0 at x >= 0.9
     fw, fh = KNUCKLE[0] * kf, KNUCKLE[1] * kf
@@ -209,15 +280,46 @@ def half_section(x):
     for k in range(4):
         pts.append(tuple(T + (R - T) * (k / 4))); deck.append(False)
     pts.append(tuple(R)); deck.append(False)
-    for t in (0.04, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 0.93):
-        pts.append(tuple(R + (K - R) * t)); deck.append(False)
+    for tt in (0.04, 1 / 6, 2 / 6, 3 / 6, 4 / 6, 5 / 6, 0.93):
+        pts.append(tuple(R + (K - R) * tt)); deck.append(False)
+    # forward 35 %: fade the hard chine into a widening round turn between a flat flared topside and a
+    # flat V bottom; the side is resampled evenly along that curve and blended in, so no crease survives
+    b = smooth01((t - T_CHINE_FADE[0]) / (T_CHINE_FADE[1] - T_CHINE_FADE[0]))
+    if b > 0:
+        f = 0.55 * b
+        Pa, Pb = G + (R - G) * (1 - f), R + (K - R) * f     # fillet ends on the topside and the bottom
+        curve = [G + (Pa - G) * v for v in np.linspace(0, 1, 40, endpoint=False)]
+        curve += [(1 - v) ** 2 * Pa + 2 * (1 - v) * v * R + v * v * Pb for v in np.linspace(0, 1, 60, endpoint=False)]
+        Pe = R + (K - R) * 0.93                            # last side point before the keel, as in the hard section
+        curve += [Pb + (Pe - Pb) * v for v in np.linspace(0, 1, 40)]
+        C = np.array(curve)
+        S = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))])
+        side = [np.array(p) for p in pts[N_DECK:]]
+        H = np.concatenate([[0.0], np.cumsum([np.linalg.norm(q - p) for p, q in zip(side[:-1], side[1:])])])
+        u = (1 - b) * H / H[-1] + b * np.linspace(0, 1, len(side))   # even spacing as the chine fades
+        for i, ui in enumerate(u):                         # same arc fraction on the new curve
+            sv = ui * S[-1]
+            k = min(int(np.searchsorted(S, sv)), len(S) - 1)
+            q = C[k] if k == 0 else C[k - 1] + (C[k] - C[k - 1]) * ((sv - S[k - 1]) / max(S[k] - S[k - 1], 1e-9))
+            pts[N_DECK + i] = tuple((1 - b) * side[i] + b * q)
     return pts, deck
+
+
+def _chine_r0():
+    x = X_STERN + T_FWD * LOA_HULL
+    zk, zs, w = keel_line(x), sheer_line(x), interp(HALF_W, x)
+    wc = w * (1 - interp(FLARE_T, x))
+    return wc * math.tan(math.radians(interp(DEADRISE, x))) / (zs - zk)
+
+
+_CHINE_R0 = _chine_r0()
 
 
 def station_xs():
     t = np.linspace(0, 1, N_STATIONS)
-    s = 1 - (1 - t) ** 1.25                                # denser toward the stem
-    return X_STERN + LOA_HULL * s
+    s = 1 - (1 - t) ** 1.7                                 # much denser toward the stem
+    xs = X_STERN + LOA_HULL * s
+    return np.unique(np.append(xs, [_BOW[3]]))            # a station on the forefoot corner keeps it crisp
 
 
 def build_hull(mats, parent):
@@ -226,7 +328,7 @@ def build_hull(mats, parent):
     for x in xs:
         half, flags = half_section(float(x))
         port = [(float(x), y, z) for y, z in half]                     # deck centre -> keel
-        keel = [(float(x), 0.0, interp(KEEL, float(x)))]
+        keel = [(float(x), 0.0, keel_line(float(x)))]
         stbd = [(float(x), -y, z) for y, z in reversed(half[1:])]      # keel -> deck centre (excl. centre)
         rings.append(port + keel + stbd)
         flags_ring = flags + [False] + list(reversed(flags[1:]))
@@ -239,12 +341,15 @@ def build_hull(mats, parent):
     from mathutils.geometry import tessellate_polygon
     for tri in tessellate_polygon([[Vector(p) for p in rings[0]]]):
         f.append(tuple(tri)); mi.append(0)
-    return new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent)
+    ob = new_obj("Hull", v, f, uv, [mats["livery"], mats["deck"]], mi, parent=parent)
+    ob.data.set_sharp_from_angle(angle=math.radians(28))   # crisp chines, stem and deck edge
+    return ob
 
 
 def deck_z(x, y=0.0):
     w = max(interp(HALF_W, x), 0.004)
-    return interp(SHEER, x) + CROWN * (1 - min(abs(y) / w, 1) ** 2)
+    ze = gunwale_z(x, w)
+    return ze + (sheer_line(x) + CROWN - ze) * (1 - min(abs(y) / w, 1) ** 2)
 
 
 # ---------------------------------------------------------------- wings (racks) and trampolines
@@ -270,7 +375,7 @@ def pipe(pts, r, n=10, section=None):
 
 
 def wing_z(x, y):
-    return interp(SHEER, x) + 0.03 + max(abs(y) - CP_Y, 0.0) * math.tan(WING_DIHEDRAL)
+    return sheer_line(x) + 0.03 + max(abs(y) - CP_Y, 0.0) * math.tan(WING_DIHEDRAL)
 
 
 def wing_outline():
@@ -341,17 +446,27 @@ def build_wing_tramps(mats, parent):
 
 
 # ---------------------------------------------------------------- bowsprit, gantry
+def prod_exit():
+    """Pole centreline where it leaves the bow: top of the pole flush with the deck tip."""
+    return (X_BOW - 0.02, 0.0, sheer_line(X_BOW) + CROWN - 0.035)
+
+
 def prod_point(x):
     """Point on top of the spinnaker pole at station x."""
-    z0, tip_x, tip_z = deck_z(PROD_X0) + 0.04, PROD_X0 + PROD_LEN, interp(SHEER, X_BOW) + 0.16
-    return (x, 0.0, z0 + (tip_z - z0) * (x - PROD_X0) / (tip_x - PROD_X0) + 0.035)
+    x0, _, z0 = prod_exit()
+    tip_x = PROD_X0 + PROD_LEN
+    return (x, 0.0, z0 + (PROD_TIP_Z - z0) * (x - x0) / (tip_x - x0) + 0.035)
+
+
+def bobstay_anchor():
+    """At the forefoot corner, where the straight stem meets the keel."""
+    return (_BOW[3] + 0.006, 0.0, FOREFOOT_Z + 0.008)
 
 
 def build_bowsprit(mats, parent):
-    z0 = deck_z(PROD_X0) + 0.04
-    tip = (PROD_X0 + PROD_LEN, 0, interp(SHEER, X_BOW) + 0.16)
-    parts = [tube((PROD_X0, 0, z0), tip, circle(0.035, 14), 6)]
-    parts.append(tube(tip, (X_BOW - 0.01, 0, interp(KEEL, X_BOW) + 0.08), circle(0.005, 6)))   # bobstay
+    tip = (PROD_X0 + PROD_LEN, 0, PROD_TIP_Z)
+    parts = [tube(prod_exit(), tip, circle(0.035, 14), 6)]   # carbon pole straight out of the bow tip
+    parts.append(tube(tip, bobstay_anchor(), circle(0.005, 6)))   # bobstay
     fx = X_BOW + 0.55                                       # forestay tang on the pole
     fp = prod_point(fx)
     parts.append(tube((fx - 0.03, 0, fp[2] - 0.02), (fx + 0.03, 0, fp[2] - 0.02), rounded_rect(0.02, 0.05)))
@@ -360,20 +475,9 @@ def build_bowsprit(mats, parent):
 
 
 def build_foredeck(mats, parent):
-    """Carbon bowsprit housing faired into the foredeck, stem collar, and the recessed spinnaker chute mouth."""
-    rings, x0, x1 = [], PROD_X0 - 0.18, X_BOW + 0.03
-    for k in range(18):
-        x = x0 + (x1 - x0) * k / 17
-        pz = prod_point(x)[2] - 0.035                       # pole centreline
-        dz = deck_z(min(x, X_BOW - 0.01)) - 0.02
-        taper = 0.35 + 0.65 * smooth01((x - x0) / 0.35)
-        h = (pz - dz) + 0.05 * taper
-        rings.append([(x, a * taper, dz + h / 2 + b) for a, b in rounded_rect(0.12, h, 20, 0.35)])
-    parts = [loft(rings)]
-    pz = prod_point(X_BOW)[2] - 0.035
-    parts.append(tube((X_BOW - 0.04, 0, pz), (X_BOW + 0.06, 0, pz), circle(0.055, 16)))   # stem collar
-    mi = [0] * sum(len(pf) for _, pf, _, _ in parts)
-    # chute mouth: carbon lip around a dark opening, just aft of the housing
+    """Recessed spinnaker chute mouth on the clean foredeck (the pole runs inside and exits at the tip)."""
+    parts, mi = [], []
+    # chute mouth: carbon lip around a dark opening on the foredeck
     cx, ax, ay = PROD_X0 - 0.40, 0.17, 0.11
     loop = [(cx + ax * math.cos(a), ay * math.sin(a), deck_z(cx, 0.0) + 0.012)
             for a in np.linspace(0, 2 * math.pi, 41)]
@@ -388,13 +492,13 @@ def build_foredeck(mats, parent):
 
 
 def gantry_head():
-    zt = interp(SHEER, X_STERN)
+    zt = sheer_line(X_STERN)
     return (GANTRY_X + 0.03, 0, zt + 0.04), (GANTRY_X + 0.03, 0, zt - 0.22)
 
 
 def build_gantry(mats, parent):
     """Minimal A-frame: two upper tubes and two lower struts meeting at one vertical rudder-stock tube."""
-    zt = interp(SHEER, X_STERN)
+    zt = sheer_line(X_STERN)
     ht, hb = gantry_head()
     parts = [tube((ht[0], 0, ht[2] + 0.03), (hb[0], 0, hb[2] - 0.03), circle(0.034, 16))]   # rudder-stock tube
     yo = interp(HALF_W, X_STERN) - 0.10                     # on the side decks either side of the open cockpit
@@ -530,7 +634,7 @@ CASE_TOP = 0.20                                             # case height above 
 
 
 def build_centreboard(mats, parent):
-    zk = interp(KEEL, CB_X)
+    zk = keel_line(CB_X)
     bv, bf, buv, _ = blade(0.30, 0.17, 1.40, 0.0, -0.03, 0.09, 0.30)   # high-aspect NACA 0009
     mi = [0] * len(bf)
     top = floor_z(CB_X) + CASE_TOP - zk                     # case top, in board space

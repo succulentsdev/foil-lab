@@ -199,8 +199,9 @@ export async function runGates(base, opts = {}) {
       let minU = 9, ok = true, out = null;
       for (let t = 0; t < 30; t += H) { const o = sim.step(H); minU = Math.min(minU, o.u); if (!Number.isFinite(o.u + o.heading + o.roll + o.w)) ok = false;
         if (t > 4) sim.setControls({ rudder: o.u < 0 ? 25 : -25 }); if (out === null && o.twaTrue > 35) out = t; }
-      gate('Irons: drifts astern (u < 0), out of irons (TWA > 35°) within 12 s, no capsize / NaN',
-        ok && minU < 0 && out !== null && out < 12 && !sim.out.capsized, `min u ${r2(minU)} m/s, out at ${out && r2(out)} s`);
+      // (≈ 13 s since an over-eased main luffs instead of wrongly "backing" and shoving her out)
+      gate('Irons: drifts astern (u < 0), out of irons (TWA > 35°) within 15 s, no capsize / NaN',
+        ok && minU < 0 && out !== null && out < 15 && !sim.out.capsized, `min u ${r2(minU)} m/s, out at ${out && r2(out)} s`);
     }
   }
 
@@ -230,6 +231,70 @@ export async function runGates(base, opts = {}) {
     const sNo = simRun(false), sYes = simRun(true);
     gate('Sim assists: flies at 15 kt on the edge, survives a 21 kt gust, a timely ease cuts the heel peak by ≥ 2°',
       sNo.fly0 > 0.99 && !sNo.cap && !sYes.cap && sNo.peak - sYes.peak >= 2, JSON.stringify({ sNo, sYes }));
+  }
+
+  // ---------------- new boat classes: 49er, 18ft skiff, J-class ----------------
+  {
+    const TT = [[40, 92, 92], [60, 86, 86], [75, 84, 84], [90, 80, 80], [105, 74, 74], [120, 64, 62], [140, 50, 46], [160, 38, 34], [180, 28, 24]];
+    const trimFor = (twa) => { const a = Math.min(Math.max(twa, 40), 180); for (let i = 1; i < TT.length; i++) if (a <= TT[i][0]) { const p = TT[i - 1], q = TT[i], t = (a - p[0]) / (q[0] - p[0]); return [p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; } return [28, 24]; };
+    // mirrors app.js auto-trim: trim to the real TWA, and let the main go when the bow is near the wind
+    const autoTrim = (sim, power = 1) => { const tw = sim.out.twaTrue ?? sim.ctl.twa; let [om, oj] = trimFor(tw); if (tw < 35) om = 20 + (om - 20) * Math.max(0, (tw - 20) / 15); const r = 60 * H;
+      sim.setControls({ mainSheet: sim.ctl.mainSheet + clampN(6 + (om - 6) * power - sim.ctl.mainSheet, -r, r), jibSheet: sim.ctl.jibSheet + clampN(6 + (oj - 6) * power - sim.ctl.jibSheet, -r, r) }); };
+    function clampN(v, a, b) { return v < a ? a : v > b ? b : v; }
+    const WL = { '49er': 0.14, skiff18: 0.13, jclass: 1.30 };
+    const steady = (id, twa, T) => {
+      P.setBoatClass(id); const c = { tws: 15, twa, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', foil: 'J' };
+      const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); let hx = 0;
+      for (let i = 0; i < T / H; i++) { const o = sim.step(H); autoTrim(sim); if (i * H > T - 10) hx = Math.max(hx, -o.roll * o.crew.side * R2D); }
+      const o = sim.out; return { kt: r2(o.speedKt), heel: r2(hx), rud: r2(o.rudderDeg), lee: r2(o.leewayDeg), cap: o.capsized };
+    };
+    const rest = (id) => { P.setBoatClass(id); const c = { tws: 0.01, twa: 90, foil: 'J' }; const sim = P.createSim(c); sim.reset({ ...c, u0: 0 }); for (let i = 0; i < 40 / H; i++) sim.step(H); return r2(-sim.out.ride); };
+    const R = {}; for (const id of ['49er', 'skiff18', 'jclass']) R[id] = rest(id);
+    gate('New classes float at the drawn waterline: skiffs within 4 cm, J-class within 10 cm',
+      Math.abs(R['49er'] - WL['49er']) < 0.04 && Math.abs(R.skiff18 - WL.skiff18) < 0.04 && Math.abs(R.jclass - WL.jclass) < 0.10, JSON.stringify(R));
+    const e49 = [steady('49er', 45, 40), steady('49er', 100, 40)], e18 = [steady('skiff18', 45, 40), steady('skiff18', 100, 40)];
+    gate('49er 15 kt: upwind 45° 8–10.5 kt, two-sail reach 100° 14–19 kt, flat (< 14°), |rudder| < 6°, no capsize',
+      inR(e49[0].kt, 8, 10.5) && inR(e49[1].kt, 14, 19) && e49.every((r) => r.heel < 14 && Math.abs(r.rud) < 6 && !r.cap), JSON.stringify(e49));
+    gate('18ft skiff 15 kt: upwind 45° 9.5–12 kt, two-sail reach 100° 16–21 kt, flat (< 14°), |rudder| < 6°, no capsize',
+      inR(e18[0].kt, 9.5, 12) && inR(e18[1].kt, 16, 21) && e18.every((r) => r.heel < 14 && Math.abs(r.rud) < 6 && !r.cap), JSON.stringify(e18));
+    const ej = [steady('jclass', 45, 120), steady('jclass', 100, 120)];
+    gate('J-Class 15 kt: upwind 45° 8.5–11 kt at 15–25° heel, reach 100° 10–13 kt, light weather helm (0 to 6° upwind)',
+      inR(ej[0].kt, 8.5, 11) && inR(ej[0].heel, 15, 25) && inR(ej[1].kt, 10, 13) && inR(ej[0].rud, 0, 6) && ej.every((r) => !r.cap), JSON.stringify(ej));
+    // autopilot tacks (the shore keeper's manoeuvre) with the trimmers following the real TWA
+    const tack = (id, T, wait) => {
+      P.setBoatClass(id); const c = { tws: 15, twa: 45, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', foil: 'J' };
+      const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); for (let i = 0; i < T / H; i++) { sim.step(H); autoTrim(sim); }
+      const s0 = sim.st.tackSide; sim.setTackSide(-s0); let flip = null, cap = false;
+      for (let i = 0; i < wait / H; i++) { const o = sim.step(H); autoTrim(sim); if (flip === null && sim.st.tackSide !== s0) flip = r2(i * H); if (o.capsized) { cap = true; break; } }
+      return { flip, twa: r2(sim.out.twaTrue), kt: r2(sim.out.speedKt), cap };
+    };
+    const tk = { '49er': tack('49er', 30, 20), skiff18: tack('skiff18', 30, 20), jclass: tack('jclass', 90, 120) };
+    // IMOCA 60: canting keel as the crew lever, retracting C/J foils carrying a third to a half of her on a reach
+    {
+      const WLi = 0.40, rI = rest('imoca');
+      const st = (twa, tws) => { P.setBoatClass('imoca'); const c = { tws, twa, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', foil: 'J', autoRake: true, rake: 4 };
+        const sim = P.createSim(c); sim.reset({ ...c, u0: 4 }); for (let i = 0; i < 90 / H; i++) { sim.step(H); autoTrim(sim); }
+        return { kt: r2(sim.out.speedKt), lift: r2(sim.out.liftPct), rud: r2(sim.out.rudderDeg), cap: sim.out.capsized }; };
+      const im = [st(45, 15), st(100, 15), st(110, 20)], it = tack('imoca', 60, 90);
+      gate('IMOCA 60: floats within 10 cm, upwind 8.5–12 kt, reach 15 kt 19–25 kt, 20 kt 25–32 kt with the foil carrying 35–60 %, light helm, tacks',
+        Math.abs(rI - WLi) < 0.10 && inR(im[0].kt, 8.5, 12) && inR(im[1].kt, 19, 25) && inR(im[2].kt, 25, 32) && inR(im[2].lift, 35, 60)
+          && im.every((r) => Math.abs(r.rud) < 6 && !r.cap) && it.flip !== null && it.flip < 15 && inR(it.twa, 40, 50) && !it.cap, JSON.stringify({ rest: rI, im, tack: it }));
+    }
+    gate('Autopilot tacks: skiffs across in < 4 s, J-Class in < 35 s; all back to 40–50° TWA and moving (skiffs > 7 kt, J > 6 kt)',
+      tk['49er'].flip < 4 && tk.skiff18.flip < 4 && tk.jclass.flip < 35 && Object.values(tk).every((r) => r.flip !== null && inR(r.twa, 40, 50) && !r.cap)
+        && tk['49er'].kt > 7 && tk.skiff18.kt > 7 && tk.jclass.kt > 6, JSON.stringify(tk));
+  }
+
+  // Nacra 17: floats at the drawn waterline, takes off on a 15 kt reach and flies steady (no phugoid)
+  {
+    P.setBoatClass('nacra17');
+    const rs = P.createSim({ tws: 0.01, twa: 90, foil: 'J', crewMode: 'tramp' }); rs.reset({ tws: 0.01, twa: 90, foil: 'J', crewMode: 'tramp', u0: 0 });
+    for (let i = 0; i < 20 / H; i++) rs.step(H);
+    const c = { ...H14, foil: 'J' }; const sim = P.createSim(c); sim.reset({ ...c, u0: 3 }); let tf = null, mn = 9, mx = -9;
+    for (let i = 0; i < 70 / H; i++) { const o = sim.step(H); if (tf === null && o.flight > 0.99) tf = i * H; if (i * H > 40) { mn = Math.min(mn, o.ride); mx = Math.max(mx, o.ride); } }
+    const n = { rest: r2(-rs.out.ride), takeoff: tf && r2(tf), ride: [r2(mn), r2(mx)], kt: r2(sim.out.speedKt), cap: sim.out.capsized };
+    gate('Nacra 17 15 kt/100: floats within 4 cm of 0.12 m, airborne < 12 s, steady ride 0.4–0.95 m (swing < 0.15), 17–23 kt',
+      Math.abs(n.rest - 0.12) < 0.04 && tf !== null && tf < 12 && mn > 0.4 && mx < 0.95 && mx - mn < 0.15 && inR(n.kt, 17, 23) && !n.cap, JSON.stringify(n));
   }
 
   // wave-coupled Hobie / ILCA

@@ -187,13 +187,13 @@
     "49er": {
       "slug": "49er",
       "name": "49er",
-      "classId": null,
+      "classId": "49er",
       "modelPath": "models/boats/49er/model.glb",
       "blendPath": "models/boats/49er/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "49er",
-        "classId": null,
+        "classId": "49er",
         "type": "monohull",
         "loa": 4.99,
         "beam": 1.93,
@@ -295,13 +295,13 @@
     "j-class": {
       "slug": "j-class",
       "name": "J-Class",
-      "classId": null,
+      "classId": "jclass",
       "modelPath": "models/boats/j-class/model.glb",
       "blendPath": "models/boats/j-class/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "J-Class",
-        "classId": null,
+        "classId": "jclass",
         "type": "monohull",
         "loa": 41.22,
         "lwl": 27.4,
@@ -350,22 +350,22 @@
     "18ft-skiff": {
       "slug": "18ft-skiff",
       "name": "18ft Skiff",
-      "classId": null,
+      "classId": "skiff18",
       "modelPath": "models/boats/18ft-skiff/model.glb",
       "blendPath": "models/boats/18ft-skiff/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "18ft Skiff",
-        "classId": null,
+        "classId": "skiff18",
         "type": "skiff",
         "loa": 9.25,
         "hullLength": 5.49,
         "beam": 4.25,
         "hullBeam": 1.86,
-        "hullDepth": 0.75,
+        "hullDepth": 0.58,
         "mastHeight": 10.2,
-        "draft": 1.54,
-        "waterlineOffsetY": 0.14,
+        "draft": 1.53,
+        "waterlineOffsetY": 0.13,
         "hasFoils": false,
         "foilType": "none",
         "rudderCount": 1,
@@ -377,12 +377,12 @@
       "pivots": {
         "Pivot_Mast": [
           0.3,
-          0.494,
+          0.469,
           0.0
         ],
         "Pivot_Boom": [
           0.271,
-          1.043,
+          1.018,
           0.0
         ],
         "Pivot_Rudder": [
@@ -392,25 +392,25 @@
         ],
         "Pivot_Centerboard": [
           -0.25,
-          -0.139,
+          -0.129,
           0.0
         ]
       },
-      "bytes": 744316,
-      "tris": 32438,
-      "updated": "2026-12-06T23:45:01Z",
+      "bytes": 855420,
+      "tris": 36542,
+      "updated": "2026-12-07T04:20:00Z",
       "buildScript": "scripts/boat-pipeline/build_18ft-skiff.py"
     },
     "nacra-17": {
       "slug": "nacra-17",
       "name": "Nacra 17",
-      "classId": null,
+      "classId": "nacra17",
       "modelPath": "models/boats/nacra-17/model.glb",
       "blendPath": "models/boats/nacra-17/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "Nacra 17",
-        "classId": null,
+        "classId": "nacra17",
         "type": "foiling_catamaran",
         "loa": 5.25,
         "beam": 2.59,
@@ -464,6 +464,73 @@
       "updated": "2026-12-06T21:17:20Z",
       "buildScript": "scripts/boat-pipeline/build_nacra-17.py"
     },
+    "imoca": {
+      "slug": "imoca",
+      "name": "IMOCA 60 (foiling)",
+      "classId": "imoca",
+      "modelPath": "models/boats/imoca/model.glb",
+      "blendPath": "models/boats/imoca/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "IMOCA 60 (foiling)",
+        "classId": "imoca",
+        "type": "foiling_monohull",
+        "loa": 18.28,
+        "beam": 5.7,
+        "hullDepth": 2.62,
+        "mastHeight": 27.3,
+        "draft": 4.5,
+        "waterlineOffsetY": 0.0,
+        "hasFoils": true,
+        "foilType": "curved_side_foils",
+        "rudderCount": 2,
+        "keel": "canting",
+        "sailType": "soft_main",
+        "hasJib": true,
+        "slug": "imoca"
+      },
+      "replace": [],
+      "pivots": {
+        "Pivot_Mast": [
+          -0.75,
+          1.9925,
+          0.0
+        ],
+        "Pivot_Boom": [
+          -0.806,
+          2.7906,
+          0.0
+        ],
+        "Pivot_Keel": [
+          -1.6,
+          -0.0479,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          -0.1,
+          0.7126,
+          -2.774
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.1,
+          0.7126,
+          2.774
+        ],
+        "Pivot_Rudder_Port": [
+          -9.3,
+          0.55,
+          -1.55
+        ],
+        "Pivot_Rudder_Stbd": [
+          -9.3,
+          0.55,
+          1.55
+        ]
+      },
+      "bytes": 1415100,
+      "tris": 47239,
+      "updated": "2026-12-07T04:05:00Z"
+    },
     "ac72": {
       "slug": "ac72",
       "name": "AC72",
@@ -471,6 +538,7 @@
       "modelPath": "models/boats/ac72/model.glb",
       "blendPath": "models/boats/ac72/master.blend",
       "meshSource": "parametric",
+      "buildScript": "scripts/boat-pipeline/build_ac72.py",
       "spec": {
         "name": "AC72",
         "classId": null,
