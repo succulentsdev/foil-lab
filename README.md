@@ -37,6 +37,27 @@ in irons and drift astern, and the jib backs to help her across. Crew and
 boards cross when the wind does. Ventilation now ramps instead of
 stepping. `?yaw=classic` brings back the old kinematic heading.
 
+Physics pass 2: tacks carry through (hull lateral grip was ~20× a low-AR
+hull's real lift), and the panel has two new rows. **Assists** (Manual
+only): Full is the old behaviour (W/S = power, the crew trims, hikes,
+sets the rake and dumps the main); Sport hands you the sheets (W/S trim
+in / out); Sim also hands you the crew (R/V out / in) and rake (Z/X),
+and the crew only dumps the main as a last resort. **Wind**: Steady,
+Gusty (seeded puffs about 25 % over the mean, drifting down the lake) or
+Shifty (puffs plus slow shifts up to about 10°). URL: `?assist=sim`,
+`?wind=shifty`. The telemetry bar shows rudder angle and the wind at the
+mast (puff / lull / shift); it is hidden on phones.
+
+Boat classes (Dec 2026): the Nacra 17 (foiling Olympic cat), the 49er (twin-trapeze
+skiff), the 18ft skiff (three on the wire), the IMOCA 60 (foiling ocean racer: the
+canting keel is the crew lever, the windward C/J foil retracts) and the J-Class (Rainbow, 40 m, 170 t keelboat) now sail with
+physics profiles in `constants.js` (BOAT_CLASSES) built from their real specs,
+and are wired to the pipeline's glb models through the manifest's `classId`.
+The J's physics origin is the canoe-body bottom (`hull.glbWaterlineY`), so the
+lead keel rights her like a pendulum. A new model needs a class profile,
+a `classBoats.js` builder (`buildSoftMono` covers soft-rig monohulls) and its
+manifest `classId`.
+
 ## Run it
 
 Serve this folder over http, then open index.html. Do not open it from
@@ -123,8 +144,8 @@ repo. `_terr_test.mjs` and `_sky_test.mjs` need the
 `node tests/_fantasy_maps.mjs` builds each fantasy map, sails the physics
 through its wind, and checks that switching maps frees everything.
 
-`node tests/_physics_gates.mjs` runs headless (no three.js) and holds 30
+`node tests/_physics_gates.mjs` runs headless (no three.js) and holds 40
 physics gates: the steady states, takeoffs, autopilot gybes and AC boards
 of every class, plus the dynamic-yaw gates (classic mode unchanged, turn
 response, helm balance through the takeoff, hard rudder cost, a tiller
-tack, getting out of irons).
+tack, getting out of irons) the wind-field / Sim-assist gates, and float / speed / helm / tack gates for the Nacra 17, 49er, 18ft skiff, IMOCA 60 and J-Class.
