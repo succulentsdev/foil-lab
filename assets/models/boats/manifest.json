@@ -730,6 +730,78 @@
       "updated": "2026-12-08T04:20:58Z",
       "buildScript": "scripts/boat-pipeline/build_persico-69f.py"
     },
+    "gitana-17": {
+      "slug": "gitana-17",
+      "name": "Gitana 17 (Maxi Edmond de Rothschild)",
+      "classId": null,
+      "modelPath": "models/boats/gitana-17/model.glb",
+      "blendPath": "models/boats/gitana-17/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "Gitana 17 (Maxi Edmond de Rothschild)",
+        "classId": null,
+        "type": "trimaran",
+        "loa": 32.0,
+        "beam": 22.8,
+        "hullDepth": 3.2,
+        "mastHeight": 35.0,
+        "draft": 4.65,
+        "waterlineOffsetY": 0.78,
+        "hasFoils": true,
+        "foilType": "L",
+        "rudderCount": 3,
+        "sailType": "wing_mast_main",
+        "hasJib": true,
+        "hullCenterOffset": 10.35,
+        "slug": "gitana-17"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          4.2,
+          2.7388,
+          0.0
+        ],
+        "Pivot_Boom": [
+          4.1128,
+          4.7369,
+          0.0
+        ],
+        "Pivot_Centerboard": [
+          1.6,
+          2.533,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          2.9,
+          2.743,
+          -10.1
+        ],
+        "Pivot_Foil_Stbd": [
+          2.9,
+          2.743,
+          10.1
+        ],
+        "Pivot_Rudder": [
+          -15.2,
+          0.0834,
+          0.0
+        ],
+        "Pivot_Rudder_Port": [
+          -14.5,
+          0.2417,
+          -10.35
+        ],
+        "Pivot_Rudder_Stbd": [
+          -14.5,
+          0.2417,
+          10.35
+        ]
+      },
+      "bytes": 976080,
+      "tris": 43680,
+      "updated": "2026-12-06T21:05:47Z",
+      "buildScript": "scripts/boat-pipeline/build_gitana-17.py"
+    },
     "f50": {
       "slug": "f50",
       "name": "SailGP F50",
