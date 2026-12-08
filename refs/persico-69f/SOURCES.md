@@ -10,5 +10,7 @@ Read in a browser from the class site (69fsailing.com); the PDFs themselves are 
 - 69F Academy "Foiling Basics": cover photo (side 3/4, foiling) and the 1-foil / 2-foil bow-on drawings
   (hull section, V-foil path through the side-deck and bilge bearings, racks dihedral, T-rudder depth).
 
-Model notes: Z = 0 static waterline; foils shown both down (2-foil mode); bowsprit retracted as in the
-cover photo; no sails (to be done in Three.js).
+Dec 8 upgrade (Grant's spec): hull beam 2.10 m, wings 3.58 m wing to wing, draft 1.70 m, bowsprit 1.6 m out,
+hard chine, cockpit over the aft ~53%, tubular wings with curved struts and mesh trampolines.
+
+Model notes: Z = 0 static waterline; foils shown both down (2-foil mode); bowsprit deployed; no sails (to be done in Three.js).
