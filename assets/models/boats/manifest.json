@@ -541,14 +541,14 @@
     "ac72": {
       "slug": "ac72",
       "name": "AC72",
-      "classId": null,
+      "classId": "ac72",
       "modelPath": "models/boats/ac72/model.glb",
       "blendPath": "models/boats/ac72/master.blend",
       "meshSource": "parametric",
       "buildScript": "scripts/boat-pipeline/build_ac72.py",
       "spec": {
         "name": "AC72",
-        "classId": null,
+        "classId": "ac72",
         "type": "foiling_catamaran",
         "loa": 22.0,
         "beam": 14.0,
@@ -614,18 +614,24 @@
       },
       "bytes": 3009720,
       "tris": 123850,
-      "updated": "2026-12-07T07:36:30Z"
+      "updated": "2026-12-07T07:36:30Z",
+      "replace": [
+        "hull_ac72",
+        "beam_ac72",
+        "net_ac72",
+        "pod_ac72"
+      ]
     },
     "ac40": {
       "slug": "ac40",
       "name": "AC40",
-      "classId": null,
+      "classId": "ac40",
       "modelPath": "models/boats/ac40/model.glb",
       "blendPath": "models/boats/ac40/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "AC40",
-        "classId": null,
+        "classId": "ac40",
         "type": "foiling_monohull",
         "loa": 11.8,
         "beam": 3.38,
@@ -640,7 +646,12 @@
         "hasJib": true,
         "slug": "ac40"
       },
-      "replace": [],
+      "replace": [
+        "hull_ac40",
+        "hull_bustle",
+        "stripe_ac40",
+        "pad_ac40"
+      ],
       "pivots": {
         "Pivot_Mast": [
           0.4,
@@ -670,13 +681,13 @@
     "persico-69f": {
       "slug": "persico-69f",
       "name": "Persico 69F",
-      "classId": null,
+      "classId": "persico69f",
       "modelPath": "models/boats/persico-69f/model.glb",
       "blendPath": "models/boats/persico-69f/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "Persico 69F",
-        "classId": null,
+        "classId": "persico69f",
         "type": "foiling_monohull",
         "loa": 6.9,
         "beam": 2.1,
@@ -728,18 +739,22 @@
       "bytes": 1238572,
       "tris": 51108,
       "updated": "2026-12-08T04:20:58Z",
-      "buildScript": "scripts/boat-pipeline/build_persico-69f.py"
+      "buildScript": "scripts/boat-pipeline/build_persico-69f.py",
+      "replace": [
+        "hull_persico69f",
+        "rack_persico69f"
+      ]
     },
     "gitana-17": {
       "slug": "gitana-17",
       "name": "Gitana 17 (Maxi Edmond de Rothschild)",
-      "classId": null,
+      "classId": "gitana17",
       "modelPath": "models/boats/gitana-17/model.glb",
       "blendPath": "models/boats/gitana-17/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "Gitana 17 (Maxi Edmond de Rothschild)",
-        "classId": null,
+        "classId": "gitana17",
         "type": "trimaran",
         "loa": 32.0,
         "beam": 22.8,
@@ -800,18 +815,21 @@
       "bytes": 976080,
       "tris": 43680,
       "updated": "2026-12-06T21:05:47Z",
-      "buildScript": "scripts/boat-pipeline/build_gitana-17.py"
+      "buildScript": "scripts/boat-pipeline/build_gitana-17.py",
+      "replace": [
+        "hull_gitana17"
+      ]
     },
     "f50": {
       "slug": "f50",
       "name": "SailGP F50",
-      "classId": null,
+      "classId": "f50",
       "modelPath": "models/boats/f50/model.glb",
       "blendPath": "models/boats/f50/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "SailGP F50",
-        "classId": null,
+        "classId": "f50",
         "type": "foiling_catamaran",
         "loa": 15.0,
         "beam": 8.8,
@@ -858,18 +876,23 @@
       "bytes": 2689712,
       "tris": 108103,
       "updated": "2026-12-08T04:31:00Z",
-      "buildScript": "scripts/boat-pipeline/build_f50.py"
+      "buildScript": "scripts/boat-pipeline/build_f50.py",
+      "replace": [
+        "hull_f50",
+        "beam_f50",
+        "net_f50"
+      ]
     },
     "corsair-f27": {
       "slug": "corsair-f27",
       "name": "Corsair F27",
-      "classId": null,
+      "classId": "corsairF27",
       "modelPath": "models/boats/corsair-f27/model.glb",
       "blendPath": "models/boats/corsair-f27/master.blend",
       "meshSource": "parametric",
       "spec": {
         "name": "Corsair F27",
-        "classId": null,
+        "classId": "corsairF27",
         "type": "trimaran",
         "loa": 8.25,
         "beam": 5.82,
@@ -926,7 +949,10 @@
       "tris": 90638,
       "updated": "2026-12-08T04:28:18Z",
       "buildScript": "scripts/boat-pipeline/build_corsair-f27.py",
-      "livery": "Mahana (Grant's photo, refs/corsair-f27/mahana_grant.jpg)"
+      "livery": "Mahana (Grant's photo, refs/corsair-f27/mahana_grant.jpg)",
+      "replace": [
+        "hull_corsairF27"
+      ]
     }
   }
 }

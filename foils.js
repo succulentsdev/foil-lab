@@ -121,7 +121,7 @@ export function classFoil(p) {
   F.main.forEach((line, li) => {
     for (let i = 0; i < line.length - 1; i++) {
       const kind = F.kinds[li][i];
-      segs.push({ a: [F.x, line[i][1], line[i][0]], b: [F.x, line[i + 1][1], line[i + 1][0]], chord: F.chords[li][i], kind, flap: kind === 'wing' });
+      segs.push({ a: [F.x, line[i][1], line[i][0]], b: [F.x, line[i + 1][1], line[i + 1][0]], chord: F.chords[li][i], kind, flap: kind === 'wing', line: li });
     }
   });
   const R = F.rudder, rs = [{ a: [R.x, R.yTop, R.z], b: [R.x, R.tipY, R.z], chord: R.chord, kind: 'strut' }];
@@ -131,7 +131,8 @@ export function classFoil(p) {
       { a: [R.x, R.tipY, R.z], b: [R.x, R.tipY, R.z + h], chord: R.elevChord, kind: 'wing', elevator: true });
   }
   // cant: mode 'retract' (AC50: the windward board slides yOffset m up its case) or 'arms' (AC75: the windward arm swings
-  // about its pivot, the first point of main[0], until the tip is 20° above horizontal; the same angle classBoats.js draws)
+  // about its pivot, the first point of main[0], until the tip is 20° above horizontal; the same angle classBoats.js draws).
+  // cant.fixedLines: main lines that stay down on both sides (a centreline board split into half-struts, Gitana 17)
   let cant = null;
   if (F.cant) {
     const line = F.main[0], piv = line[0], tip = line[line.length - 1];

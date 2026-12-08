@@ -169,7 +169,8 @@ function sailCoeffs(alpha, P = SAIL_SOFT) {
 }
 
 // buoyancy points: springPointsX stations × springPointsZ lateral positions (cat: the two hull centrelines; monohull:
-// centreline plus ±0.35·beam points that carry springWeightsZ of the stiffness, for hydrostatic roll stability, GM)
+// centreline plus ±0.35·beam points that carry springWeightsZ of the stiffness, for hydrostatic roll stability, GM;
+// trimaran: main hull plus the floats, springPointsY lifting the floats' keel line above the main hull's)
 const hullZs = () => HULL.springPointsZ || [-HULL.centreZ, HULL.centreZ];
 const hullZw = () => HULL.springWeightsZ || hullZs().map(() => 1 / hullZs().length);
 function hullPointCount() { return HULL.springPointsX.length * hullZs().length; }
@@ -243,6 +244,7 @@ export function createSim(initial = {}) {
       st.cant[side] = dt > 0 ? st.cant[side] + clamp(tgt - st.cant[side], -rate, rate) : st.cant[side];
     }
     for (const s of segsMain) {
+      if (C.fixedLines && C.fixedLines.includes(s.line)) continue;   // centreline board halves stay down
       const c = st.cant[s.side];
       s.a = cantPose(C, s.side, c, s.a0); s.b = cantPose(C, s.side, c, s.b0);
       if (C.mode !== 'retract') { const o = cantPose(C, s.side, c, [0, C.pivot[1], (s.side ? 1 : -1) * C.pivot[0]]), q = cantPose(C, s.side, c, add(s.n0, [0, C.pivot[1], (s.side ? 1 : -1) * C.pivot[0]])); s.n = sub(q, o); }
@@ -425,9 +427,10 @@ export function createSim(initial = {}) {
     let nWet = 0;
     for (let iz = 0; iz < zs.length; iz++) {
       const kPt = kSt * zw[iz], dmp = HYDRO.buoyDamp;   // per-point heave damping (monohull side points too: roll damping)
+      const yOff = HULL.springPointsY ? HULL.springPointsY[iz] : 0;   // trimaran floats: their keel sits above the main hull's
       for (const x of HULL.springPointsX) {
       const xr = x / HULL.halfLength, kx = xr > 0.2 ? 1.45 : xr < -0.2 ? 1.15 : 0.4;
-        const pB = [x, keelY(x), zs[iz]];
+        const pB = [x, keelY(x) + yOff, zs[iz]];
         const pL = add(origin, rot(pB, cth, sth, cph, sph));
         const depth = surf(pL) - pL[1];
         contacts.push({ local: pB, depth });

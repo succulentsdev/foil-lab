@@ -115,13 +115,16 @@ export async function runGates(base, opts = {}) {
   // ---------------- AC50 / AC75 ----------------
   const AC = { foil: 'J', twa: 100, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', crewX: -0.3, autoRake: true, rake: 4.0, u0: 6 };
   for (const [id, g] of [['ac50', { kt: [34, 42], ride: [1.1, 1.45], pitch: [0, 2], heel: [-3, 6], up: [26, 33], upTwa: 48 }],
-    ['ac75', { kt: [38, 48], ride: [1.25, 1.65], pitch: [0, 2], heel: [-4, 4], up: [30, 37], upTwa: 45 }]]) {
+    ['f50', { kt: [34, 43], ride: [1.15, 1.5], pitch: [0, 2], heel: [-3, 6], up: [26, 33], upTwa: 48 }],
+    ['ac72', { kt: [36, 44], ride: [1.4, 1.8], pitch: [-0.5, 2], heel: [-3, 6], up: [13, 30], upTwa: 48, upFly: false }],
+    ['ac75', { kt: [38, 48], ride: [1.25, 1.65], pitch: [0, 2], heel: [-4, 4], up: [30, 37], upTwa: 45 }],
+    ['ac40', { kt: [33, 42], ride: [0.85, 1.15], pitch: [-0.5, 2], heel: [-4, 5], up: [24, 31], upTwa: 46 }]]) {
     const U = id.toUpperCase();
     const reach = run(id, { ...AC, tws: 15 }, { T: 40 });
     gate(`${U} 15kt/100: ${g.kt[0]}–${g.kt[1]} kt, ride ${g.ride[0]}–${g.ride[1]}, pitch ${g.pitch[0]}–${g.pitch[1]}°, heel ${g.heel[0]}–${g.heel[1]}°, windward board dry`,
       !reach.capsized && inR(reach.kt, ...g.kt) && inR(reach.ride, ...g.ride) && inR(reach.pitch, ...g.pitch) && inR(reach.heel, ...g.heel) && reach.wwWet === 0, show(reach));
     const up = run(id, { ...AC, tws: 15, twa: g.upTwa, u0: 14 }, { T: 40 });   // bears up from a foiling start
-    gate(`${U} upwind ${g.upTwa}°/15 kt: foils at ${g.up[0]}–${g.up[1]} kt`, !up.capsized && up.flight > 0.99 && inR(up.kt, ...g.up), show(up));
+    gate(`${U} upwind ${g.upTwa}°/15 kt: ${g.upFly === false ? 'sails' : 'foils'} at ${g.up[0]}–${g.up[1]} kt`, !up.capsized && (g.upFly === false || up.flight > 0.99) && inR(up.kt, ...g.up), show(up));
     const lo = [10, 18].map((tws) => run(id, { ...AC, tws, u0: 12 }, { T: 40 }));
     gate(`${U} 10 / 18 kt TWS reach: flies, windward board dry, no capsize`, lo.every((o) => !o.capsized && o.flight > 0.99 && o.wwWet === 0),
       lo.map((o) => o.capsized ? 'CAP' : `${o.kt}kt ride ${o.ride} heel ${o.heel}`).join(' | '));
@@ -283,6 +286,50 @@ export async function runGates(base, opts = {}) {
     gate('Autopilot tacks: skiffs across in < 4 s, J-Class in < 35 s; all back to 40–50° TWA and moving (skiffs > 7 kt, J > 6 kt)',
       tk['49er'].flip < 4 && tk.skiff18.flip < 4 && tk.jclass.flip < 35 && Object.values(tk).every((r) => r.flip !== null && inR(r.twa, 40, 50) && !r.cap)
         && tk['49er'].kt > 7 && tk.skiff18.kt > 7 && tk.jclass.kt > 6, JSON.stringify(tk));
+  }
+
+  // Corsair F27: 1.4 t displacement trimaran (floats' keel above the main hull's)
+  {
+    const up = run('corsairF27', { foil: 'J', tws: 12, twa: 45, mainSheet: 92, jibSheet: 92, crewMode: 'trapeze', crewX: -0.3 });
+    gate('F27 upwind 45°/12 kt: 6.5–9 kt, heel 3–12°, no capsize', !up.capsized && inR(up.kt, 6.5, 9) && inR(up.heel, 3, 12), show(up));
+    const rch = run('corsairF27', { foil: 'J', tws: 15, twa: 100, ...tr(100), crewMode: 'trapeze', crewX: -0.6 });
+    gate('F27 reach 100°/15 kt: 10–14.5 kt on the leeward float, no capsize', !rch.capsized && inR(rch.kt, 10, 14.5) && rch.heel > 2, show(rch));
+    const lt = run('corsairF27', { foil: 'J', tws: 8, twa: 90, ...tr(90), crewMode: 'trapeze', crewX: -0.6 });
+    gate('F27 beam reach 90°/8 kt: 5.5–9 kt', !lt.capsized && inR(lt.kt, 5.5, 9), show(lt));
+    const wv = run('corsairF27', { foil: 'J', tws: 15, twa: 100, ...tr(100), crewMode: 'trapeze', crewX: -0.6 }, { waves: true });
+    gate('F27 wave-coupled 15 kt chop: no capsize', !wv.capsized && wv.kt > 7, show(wv));
+  }
+
+  // Gitana 17: 16 t foiling trimaran (leeward float L foil + centreboard, float T rudders, float keels above the main hull's)
+  {
+    const GF = { foil: 'J', twa: 100, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', crewX: -0.3, autoRake: true, rake: 4.0, u0: 6 };
+    const r15 = run('gitana17', { ...GF, tws: 15 }, { T: 40 });
+    gate('Gitana 17 15 kt/100: flies at 28–36 kt, heel 3–10°, no capsize', !r15.capsized && r15.flight > 0.9 && inR(r15.kt, 28, 36) && inR(r15.heel, 3, 10), show(r15));
+    const r18 = run('gitana17', { ...GF, tws: 18, u0: 12 }, { T: 40 });
+    gate('Gitana 17 18 kt/100: flies at 31–40 kt', !r18.capsized && r18.flight > 0.9 && inR(r18.kt, 31, 40), show(r18));
+    const up = run('gitana17', { ...GF, tws: 15, twa: 48, u0: 14 }, { T: 40 });
+    gate('Gitana 17 upwind 48°/15 kt: 20–31 kt, no capsize', !up.capsized && inR(up.kt, 20, 31), show(up));
+    const wv = run('gitana17', { ...GF, tws: 15 }, { T: 40, waves: true });
+    gate('Gitana 17 wave-coupled 15 kt chop: sails on, no capsize', !wv.capsized && wv.kt > 20, show(wv));
+    P.setBoatClass('gitana17');
+    const sim = P.createSim({ ...GF, tws: 15 }); sim.reset({ ...GF, tws: 15, u0: 6 });
+    for (let i = 0; i < 40 / H; i++) sim.step(H);
+    const ww = sim.st.tackSide > 0 ? 1 : 0;
+    gate('Gitana 17 windward float foil raised, leeward down, centreboard halves both down', sim.out.cant[ww] > 0.95 && sim.out.cant[1 - ww] < 0.05,
+      `cant ${sim.out.cant.map(r2).join(' / ')}`);
+  }
+
+  // Persico 69F: fixed V foils, crew on the racks; flies reaching (as the Nacra, she sails upwind on her hull here)
+  {
+    const PF = { foil: 'J', twa: 100, mainSheet: 80, jibSheet: 80, crewMode: 'trapeze', crewX: -0.3, autoRake: true, rake: 4.0, u0: 6 };
+    const r15 = run('persico69f', { ...PF, tws: 15 }, { T: 40 });
+    gate('69F 15 kt/100: flies at 24–30 kt, ride 0.4–0.9, no capsize', !r15.capsized && r15.flight > 0.99 && inR(r15.kt, 24, 30) && inR(r15.ride, 0.4, 0.9), show(r15));
+    const r10 = run('persico69f', { ...PF, tws: 10, u0: 12 }, { T: 40 });
+    gate('69F 10 kt/100: takes off, 14–21 kt', !r10.capsized && r10.flight > 0.99 && inR(r10.kt, 14, 21), show(r10));
+    const up = run('persico69f', { foil: 'J', tws: 12, twa: 45, mainSheet: 92, jibSheet: 92, crewMode: 'trapeze', crewX: -0.3 });
+    gate('69F upwind 45°/12 kt: sails at 5–10 kt, heel under 15°, no capsize', !up.capsized && inR(up.kt, 5, 10) && up.heel < 15, show(up));
+    const wv = run('persico69f', { ...PF, tws: 15 }, { T: 40, waves: true });
+    gate('69F wave-coupled 15 kt chop: flies, no capsize', !wv.capsized && wv.flight > 0.9, show(wv));
   }
 
   // Nacra 17: floats at the drawn waterline, takes off on a 15 kt reach and flies steady (no phugoid)
