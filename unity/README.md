@@ -23,7 +23,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-4 Refraction / depth water, planar reflection, boat lighting (hemisphere fill, tone mapping) | **done, awaiting first compile in Unity** |
 | 4a Camera rig, input, manual helm with assists, minimal HUD | **done, awaiting first compile in Unity** |
 | 4b-1 Course autopilot and shore keeper (course.js) on the baked terrain and landmarks | **done, awaiting first compile in Unity** |
-| 4b-2 UI Toolkit panels and menu (ui.js / menu.js), intro cinematic | next |
+| 4b-2 Control panel (ui.js) in UI Toolkit, intro cinematic | **done, awaiting first compile in Unity** |
+| 4b-3 Start menu (menu.js), takeoff demo (demo.js), graphics panel, telemetry strip, sea state / water style / sky / lake pickers | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -333,6 +334,21 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   recordings carry everything it reads. The C# port has not been compiled or run.
 - Scene: add `Course` → Course View (Runner, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`);
   Foil Lab Hud → Course = `Course`.
+
+### Phase 4b-2 contents: control panel, intro
+
+- `FoilLabPanel.cs`: ui.js's "Foil Lab" panel built in code on a UIDocument (collapsible glass card, the web's section
+  names, labels and tooltips): Boat (ten classes), Foil design (J / Z / T / N), Wind & heading (4–22 kt, 40–180° with
+  the point-of-sail name), Conditions (Night / Day, Auto loop / Manual, Full / Sport / Sim, Steady / Gusty / Shifty:
+  gust 0 / 0.25 / 0.25, shift 0 / 0 / 10°), Camera (Follow, Foil, Helm, Orbit, Intro), Trim, Crew weight position
+  (fore / aft, Tramp / Hike / Trapeze), Foil rake (−2…+6°, Auto / Fixed rake), and a toast line with app.js's messages.
+  Sliders follow the sim when the helm or autopilot moves them; helm controls take the boat off the autopilot, as app.js.
+  Setup: GameObject → UI Toolkit → UI Document; give it a Panel Settings asset (Create → UI Toolkit → Panel Settings
+  Asset, which also makes the default runtime theme); add Foil Lab Panel (Runner, Helm, Course, Environment, Rig).
+- `CameraRig.cs`: cameras.js playIntro: wide hold 1.6 s → swoop 10 s → takeoff wait (1.2–12 s, until flight > 0.35) →
+  stern orbit 6.5 s into the Foil pose → hold 2.6 s → bow pass 6.5 s → side arc 5.5 s into Follow (0.8 s hand-off);
+  smootherstep along uniform Catmull-Rom keys in the smoothed-heading frame; a drag over 6 px hands over to Orbit.
+  Plays on start (Intro On Load), or from the panel's Intro button.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

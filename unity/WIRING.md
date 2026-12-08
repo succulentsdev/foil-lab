@@ -28,6 +28,7 @@ then the checks that say whether the port matches the web build. Details per pha
 | `Terrain` (at the origin) | Terrain View | Bake = `Data/Baked/terrain/terrain-high.bytes`, Terrain Shader = `FoilLab/Terrain`, Lights Shader = `FoilLab/TerrainLights`, Dem Near / Mid / Far = `Data/Baked/cda-*.png.bytes`, Shore Field Png / Shore Sdf as above, Environment = `Environment`, Draw Ground off |
 | `Helm` | Manual Helm | Runner = `Sim`, Manual on, Assist Full |
 | `Course` | Course View | Runner = `Sim`, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`, Auto On Load on |
+| `UI` | UI Document + Foil Lab Panel | Panel Settings = a new Panel Settings asset (Create → UI Toolkit → Panel Settings Asset); Runner, Helm, Course, Environment = `Environment`, Rig = `Main Camera` |
 | `HUD` | Foil Lab Hud | Runner = `Sim`, Helm = `Helm`, Rig = `Main Camera`, Course = `Course` |
 
 Keys: M Manual / Auto (the course loop; in Manual the shore keeper), G gybe now, W/A/S/D helm, Q/E tiller trim, R/V crew and Z/X rake (Sim assist), 1/2/3 assists, M manual / autopilot,
@@ -63,6 +64,7 @@ Terrain View follows).
 - [ ] Manual toward the shore: the keeper heads her up or gybes away; straight at the beach, Auto takes over
 
 **Camera**
+- [ ] The intro: wide view, swoop down astern, waits for takeoff, stern orbit to the foil, bow pass, arc into Follow
 - [ ] Follow sits off the windward quarter and swings round the stern through a gybe without a cut
 - [ ] Foil preset looks back at the leeward foil from just above the water; Orbit drags and zooms, follows the boat
 
@@ -85,7 +87,8 @@ Terrain View follows).
 
 ## 5. Known gaps (not ported yet)
 
-- The UI Toolkit panels and menu (ui.js / menu.js), the intro cinematic, the channel buoys (buoys.js) and the landmark
+- The start menu (menu.js), the takeoff demo (demo.js), the graphics panel and telemetry strip, sea state / water style /
+  sky / lake pickers, the channel buoys (buoys.js) and the landmark
   buildings (landmarks.js meshes; their points and obstacles are ported for the course).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).
