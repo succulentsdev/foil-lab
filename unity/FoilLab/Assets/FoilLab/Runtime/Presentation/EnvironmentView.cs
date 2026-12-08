@@ -3,6 +3,8 @@
 //    100 m sky dome that follows the camera
 //  - starts both materials from the web build's own uniform values (EnvLookData, generated from env.js) for night or day
 //  - every frame feeds them from the simulation through WaterUniformDriver (waves, wind, contacts, camera, boat)
+//  - runs wakefield.js's GPU wake field (WakeFieldView) where half-float targets exist, as the web build does: the
+//    water then takes the wake's height, slope and foam, and the shader contacts give way to the field's sources
 //  - points the scene's main directional light along env's moon / sun direction, so URP lighting and the water's
 //    sun shadow agree with the shaders
 //  - by day shows atmosphere.js's sky (three's Preetham Sky patched with clouds and the stylised gradient) on its own dome,
@@ -28,13 +30,14 @@ namespace FoilLab
         [SerializeField] WaterQuality quality = WaterQuality.High;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
-        [SerializeField] Shader waterShader, skyShader, atmosphereShader;
+        [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader;
 
         Material _water, _sky, _atm, _atmBake;
         Transform _skyT, _atmT;
         Renderer _skyR, _atmR;
         float _t0;
         WaterUniformDriver _driver;
+        WakeFieldView _wake;
         bool _appliedDay;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
@@ -54,6 +57,12 @@ namespace FoilLab
             if (quality == WaterQuality.Lite) _water.EnableKeyword("_FL_WATER_LITE");
             _sky = new Material(ss) { name = "FoilLab Sky (runtime)" };
             _driver = new WaterUniformDriver(quality != WaterQuality.High);
+            // wakefield.js 'small': a short screen side under 700 px or at most 4 cores
+            bool smallDevice = Mathf.Min(Screen.width, Screen.height) < 700 || SystemInfo.processorCount <= 4;
+            _wake = new WakeFieldView(smallDevice, wakeShader != null ? wakeShader : Shader.Find("Hidden/FoilLab/WakeSim"));
+            _driver.WakeOn = _wake.Supported;
+            _driver.WakeW = _wake.Stepper.W;
+            if (_wake.Supported) _water.EnableKeyword("_FL_WAKE");
             var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
             _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
             _atmBake = new Material(at) { name = "FoilLab Atmosphere Bake (runtime skybox)" };
@@ -198,6 +207,8 @@ namespace FoilLab
             var camWeb = SimToUnity.ToSim(viewCamera.transform.position);
             _driver.Update(runner.Sim, runner.Waves, camWeb);
             var d = _driver;
+            _wake.Step(d);
+            _wake.Publish(_water);
             for (int i = 0; i < WaterUniformDriver.NW; i++)
             {
                 _waveA[i] = new Vector4(d.WaveA[i * 4], d.WaveA[i * 4 + 1], d.WaveA[i * 4 + 2], d.WaveA[i * 4 + 3]);
@@ -259,6 +270,7 @@ namespace FoilLab
 
         void OnDestroy()
         {
+            _wake?.Dispose();
             if (_water != null) Destroy(_water);
             if (_sky != null) Destroy(_sky);
             if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;

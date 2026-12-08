@@ -13,7 +13,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 2 Core simulation | **done, awaiting first compile in Unity** (written without a C# compiler; see "First open") |
 | 3a Water and sky (shader pipeline) | **done, awaiting first compile in Unity** |
 | 3b-1 Atmosphere (day sky, clouds, environment reflection, sun / fog rig) | **done, awaiting first compile in Unity** |
-| 3b-2 Wake field, foam trails, foil spray | next |
+| 3b-2a GPU wake field (V wakes, ripple trains, churn foam and bubbles) | **done, awaiting first compile in Unity** |
+| 3b-2b Foam trails, foil spray | next |
 | 3b-3 Terrain, lakebed, shore fields | |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
@@ -102,6 +103,22 @@ Not yet: moving the sun or changing cloud cover at run time (the colours come fr
 tone-map inversion, captured for the default sun; port them when a time-of-day control is wanted), the hemisphere
 fill (3b-4, with the boat materials), the night environment probe.
 
+### Phase 3b-2a contents: GPU wake field
+
+wakefield.js's simulation (a damped 2D wave equation driven by moving pressure sources, with foam and bubbles) on a
+64 m / 1024² window (48 m / 512² on small devices) that follows the boat in whole texels, 90 Hz substeps:
+
+- `Shaders/WakeSim.shader` + `Generated/WakeSimFS.hlsl`: the converted SIM_FS. Texels are addressed from the blit's uv,
+  so the ping-pong and the water's sampling agree on every graphics API.
+- `WakeFieldStepper.cs` (plain C#): the window, the substep clock and the sources stamped along their path between
+  frames, as wakefield.js step(). `WakeFieldView.cs`: two ARGBHalf targets, one command buffer per frame.
+- `WaterUniformDriver`: env.js's wake sources (strut piercings with their position keys, every wet hull point, the
+  ventilation bursts) and, with the field on, empty shader contacts (env.js: the field draws that foam).
+- `Water.shader` `_FL_WAKE` turns on env.js's `USE_WAKE` (wake height in the vertex stage, slope and foam in the
+  fragment stage); `EnvironmentView` enables it wherever half-float targets exist, as the web build does.
+- `Tests/EditMode/WakeFieldParityTests.cs` replays `Golden/WakeSteps.txt`, every substep's uniforms recorded from the
+  real wakefield.js (`node --import ./unity/tools/stub/register.mjs tests/_unity_wake_golden.mjs`).
+
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
   as separate programs; if your Unity version objects, the fallback is merging the two halves' uniforms
@@ -111,6 +128,9 @@ First-compile risks in this phase (nothing here has been through a shader compil
   holds for a camera-following mesh and for Unity's skybox cube. If the environment reflection looks wrong, check that
   `DynamicGI.UpdateEnvironment()` re-renders a custom skybox shader on your Unity version (Lighting window → Environment
   → Generate Lighting once is the manual fallback)
+- the wake blit: `CommandBuffer.Blit` with a custom material on URP. If the field stays flat, check the Frame Debugger
+  for the "FoilLab Wake Field" buffer. `Hidden/FoilLab/WakeSim` must ship in builds: assign it on Environment View
+  (Wake Shader) or add it to Always Included Shaders
 - light units: three r160's lights are physically based (Lambert carries 1/π), URP's aren't, so the sun's intensity
   is set to 3.8/π; its colour and the fog colour are converted to Unity's sRGB-authored colours
 - these shaders are display-referred, like the web's: keep URP tonemapping off. Boat and terrain materials will look

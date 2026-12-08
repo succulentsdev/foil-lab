@@ -5,6 +5,8 @@
 // USE_ATM_ENV (Unity's reflection probe stands in for the PMREM). Not defined yet, because their inputs come with later
 // ports: USE_REFR (refraction pre-pass), USE_PLANAR (planar reflection camera), USE_WAKE (GPU wake field). The
 // generated code keeps those blocks; turning one on is a define plus its input textures.
+// _FL_WAKE: the GPU wake field (wakefield.js via WakeFieldView): height in the vertex stage, slope and foam in the
+//   fragment stage.
 // _FL_WATER_LITE: the phone shader (env.js WATER_FS_LITE: one detail layer, simplified main).
 Shader "FoilLab/Water"
 {
@@ -28,12 +30,16 @@ Shader "FoilLab/Water"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma shader_feature_local _ _FL_WATER_LITE
+            #pragma shader_feature_local _ _FL_WAKE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
             #define WATER_SUNSHADOW
             #define USE_ATM_ENV
+            #if defined(_FL_WAKE)
+                #define USE_WAKE        // env.js: set when createWakeField is supported (WakeFieldView supplies uWake*)
+            #endif
             #if defined(_FL_WATER_LITE)
                 #define WATER_LOW
                 #define WATER_LITE

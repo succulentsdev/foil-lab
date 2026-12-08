@@ -18,6 +18,8 @@ conva() { python3 "$here/glsl2hlsl.py" "$out/glsl/$1.glsl" "$gen/$2.hlsl" --pref
 conva ATM_SKY_VS AtmSkyVS atm_vs vertex
 conva ATM_SKY_FS AtmSkyFS atm_fs fragment
 conva ATM_BAKE_FS AtmBakeFS atm_fs fragment
+# wakefield.js simulation pass (fragment only: WakeSim.shader draws a full-screen blit)
+python3 "$here/glsl2hlsl.py" "$out/glsl/WAKE_SIM_FS.glsl" "$gen/WakeSimFS.hlsl" --prefix wake_fs --stage fragment --varyings "$out/WakeSimFS.json" --source-note "wakefield.js SIM_FS"
 python3 "$here/gen_varyings.py" "$out/AtmSkyVS.json" "$out/AtmSkyFS.json" "$gen/AtmSkyVaryings.hlsl" FL_ATM
 python3 "$here/gen_varyings.py" "$out/WaterVS.json" "$out/WaterFS.json" "$gen/WaterVaryings.hlsl" FL_WATER
 python3 "$here/gen_varyings.py" "$out/SkyVS.json" "$out/SkyFS.json" "$gen/SkyVaryings.hlsl" FL_SKY

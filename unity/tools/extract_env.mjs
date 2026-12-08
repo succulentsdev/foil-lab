@@ -24,6 +24,12 @@ const THREE = await import('three');   // the stub (stub/hooks.mjs)
 const m = await import(pathToFileURL(tmp).href);
 for (const [k, v] of Object.entries(m.__GLSL)) writeFileSync(path.join(out, 'glsl', k + '.glsl'), v);
 
+// wakefield.js likewise (its GPU wake simulation pass); WAKE_MAX_SRC is already substituted into the text
+let wsrc = readFileSync(path.join(repo, 'wakefield.js'), 'utf8') + '\nexport const __GLSL = { WAKE_SIM_VS: SIM_VS, WAKE_SIM_FS: SIM_FS };\n';
+writeFileSync(path.join(out, 'wakefield_export.mjs'), wsrc);
+const wm = await import(pathToFileURL(path.join(out, 'wakefield_export.mjs')).href);
+for (const [k, v] of Object.entries(wm.__GLSL)) writeFileSync(path.join(out, 'glsl', k + '.glsl'), v);
+
 // createEnvironment against stand-ins: every ShaderMaterial records its uniforms (stub __materials)
 const chain = () => { const st = new Map(); return new Proxy(function () {}, { get: (t, k) => (st.has(k) ? st.get(k) : k === Symbol.toPrimitive ? () => 0 : k === Symbol.iterator || k === 'then' ? undefined : chain()), set: (t, k, v) => { st.set(k, v); return true; }, defineProperty: (t, k, d) => { st.set(k, d.value); return true; }, apply: () => chain(), construct: () => chain() }); };
 globalThis.window = { innerWidth: 1600, innerHeight: 900 };

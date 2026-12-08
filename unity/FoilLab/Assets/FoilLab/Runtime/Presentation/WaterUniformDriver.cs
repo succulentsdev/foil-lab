@@ -2,8 +2,9 @@
 // (no UnityEngine), in the web build's right-handed frame. EnvironmentView pushes the results to the materials.
 // Ported: clock, wind and ripple clock, Gerstner and micro-wave tables, glint roughness, noise and detail amplitudes,
 // whitecaps, the camera-under-water switch, grid snapping, the boat clear zone and the foam contacts (piercings, hull
-// contacts, ventilation flashes: env's path without a GPU wake field, which is what Unity runs until the wake field is
-// ported). Not here yet: spray, foam trails, collars, the dark patch, nav and shore lights (their own systems).
+// contacts, ventilation flashes) or, with the GPU wake field on (WakeOn), the field's sources instead (env.js: the
+// shader contacts go quiet and the field draws that foam). Not here yet: spray, foam trails, collars, the dark patch,
+// nav and shore lights (their own systems).
 using System;
 using System.Collections.Generic;
 using FoilLab.Sim;
@@ -26,7 +27,17 @@ namespace FoilLab
         public double Time, WindKt = 14, RippleTime, WindDirX = 1, WindDirZ, Crest = 0.12, BaseVar = 0.0126, NoiseAmp = 1, NoiseVar = 0.011;
         public double DetailAmpX = 0.045, DetailAmpY = 0.04, Whitecap, GridOffX, GridOffZ, BoatPosX, BoatPosZ, BoatFwdX = 1, BoatFwdZ;
         public bool CamUnder;
+        /// <summary>This frame's step (sim clock, clamped to 0.1 s), as env.update uses it.</summary>
+        public double Dt;
         public int ContactCount;
+
+        /// <summary>env.js useField (wake.supported): build wake-field sources and leave the shader contacts empty.</summary>
+        public bool WakeOn;
+        /// <summary>Window size of the wake field, m (wake.W): the window centre sits W/4 behind the boat.</summary>
+        public double WakeW = 64;
+        public readonly WakeSource[] WakeSources = new WakeSource[32];   // env.js wakeSrcPool
+        public int WakeCount;
+        public double WakeCentreX, WakeCentreZ;
 
         // env st
         double? _lastT;
@@ -94,7 +105,7 @@ namespace FoilLab
             return new V3(a.x, a.y * c + a.z * s, -a.y * s + a.z * c);
         }
 
-        struct Pierce { public V3 pos; public double s, lz; public char side, station; }
+        struct Pierce { public V3 pos; public double s, lz; public char side, station; public int keyN, keyPlus; }
         struct HullE { public V3 pos; public double depth, lx; public bool set; }
         readonly List<Pierce> _pierce = new List<Pierce>(16);
         readonly double[] _ax = new double[NW], _az = new double[NW], _ak = new double[NW], _aom = new double[NW];
@@ -108,7 +119,7 @@ namespace FoilLab
             double t = o.T;
             double dt = SimMath.Clamp(_lastT == null ? 1.0 / 60 : t - _lastT.Value, 0, 0.1);
             if (_lastT != null && t < _lastT.Value - 1e-6) { _ventFlash[0] = _ventFlash[1] = 0; _ventPrev[0] = _ventPrev[1] = false; }   // sim time reset
-            _lastT = t; Time = t;
+            _lastT = t; Time = t; Dt = dt;
 
             // wind -> ripple clock, waves, glint roughness, noise
             double tws = o.Tws;   // app.js S.wind.tws: the true wind the sim sees (puffs included), m/s
@@ -179,6 +190,19 @@ namespace FoilLab
                 while (j >= 0 && _pierce[j].lz > x.lz) { _pierce[j + 1] = _pierce[j]; j--; }
                 _pierce[j + 1] = x;
             }
+            // keys follow where on the boat a piercing is: 'p' + side + station + round(lz / 0.3), '+' until unique
+            for (int i = 0; i < _pierce.Count; i++)
+            {
+                var p = _pierce[i];
+                p.keyN = (int)Math.Floor(p.lz / 0.3 + 0.5);
+                p.keyPlus = 0;
+                for (int j = 0; j < i; j++)
+                {
+                    var q = _pierce[j];
+                    if (q.side == p.side && q.station == p.station && q.keyN == p.keyN && q.keyPlus == p.keyPlus) { p.keyPlus++; j = -1; }
+                }
+                _pierce[i] = p;
+            }
             // hull contacts: bow-most and stern-most wet point per side
             HullE pBow = default, pStern = default, sBow = default, sStern = default;
             foreach (var c in o.Contacts)
@@ -212,11 +236,86 @@ namespace FoilLab
                     _list.Add((pos.x, pos.z, 0.6 + 1.2 * (1 - _ventFlash[i]), _ventFlash[i]));
                 }
             }
+            int shown = WakeOn ? 0 : _list.Count;   // env.js shaderContacts = useField ? [] : contactList
             for (int i = 0; i < NC; i++)
             {
-                if (i < _list.Count) SetContact(i, _list[i].x, _list[i].z, _list[i].r, _list[i].k); else SetContact(i, 0, 0, 1, 0);
+                if (i < shown) SetContact(i, _list[i].x, _list[i].z, _list[i].r, _list[i].k); else SetContact(i, 0, 0, 1, 0);
             }
-            ContactCount = Math.Min(NC, _list.Count);
+            ContactCount = Math.Min(NC, shown);
+
+            WakeCount = 0;
+            if (WakeOn) BuildWakeSources(o, boatPos, speed, roll, heading, pitch);
+        }
+
+        // env.js "wakes": the field keeps the churn by the boat (FIELD_FOAM of it); wake.js draws the long foam trail
+        void BuildWakeSources(SimOutput o, V3 boatPos, double speed, double roll, double heading, double pitch)
+        {
+            const double FIELD_FOAM = 0.6;
+            double sp = SimMath.Clamp(speed / 4, 0, 1.2), sf = SimMath.Clamp(speed / 8.5, 0, 1.2);
+            Span<char> id = stackalloc char[24];
+            foreach (var p in _pierce)
+            {
+                bool rud = p.station == 'R';
+                int len = PierceId(id, p);
+                AddWakeSource(KeyOfPierce(p), WakeFieldStepper.PhaseOf(id.Slice(0, len)), p.pos.x, p.pos.z, rud ? 0.13 : 0.17,
+                    (rud ? 15 : 24) * p.s * sp, FIELD_FOAM * (rud ? 9 : 22) * p.s * sf, (rud ? 5 : 12) * p.s * sf, 0.65);
+            }
+            int ci = 0;
+            foreach (var c in o.Contacts)
+            {
+                int i = ci++;
+                if (!(c.Depth > 0.004)) continue;
+                var w = Rotate(c.Local, roll, heading, pitch) + boatPos;
+                var loc = RotateInv(w - boatPos, roll, heading, pitch);
+                double dep = SimMath.Clamp(c.Depth * 4, 0, 1);
+                bool stern = loc.x < -1.0, bow = loc.x > 1.0;
+                int len = HullId(id, i + 1);
+                AddWakeSource((2 << 24) | (i + 1), WakeFieldStepper.PhaseOf(id.Slice(0, len)), w.x, w.z, 0.34, 16 * dep * SimMath.Clamp(speed / 3, 0.15, 1.2),
+                    FIELD_FOAM * (stern ? 14 : bow ? 7 : 2) * dep * SimMath.Clamp((speed - 0.6) / 6, 0, 1.2),
+                    (stern ? 8 : 2) * dep * SimMath.Clamp(speed / 6, 0, 1.2), 0.25);
+            }
+            for (int i = 0; i < 2; i++)
+            {
+                if (_ventFlash[i] <= 0) continue;
+                char sideKey = i == 0 ? 'P' : 'S';
+                V3 pos = default; bool found = false;
+                foreach (var q in _pierce) if (q.side == sideKey && q.station == 'M') { pos = q.pos; found = true; break; }
+                if (!found) pos = Rotate(new V3(0.55, 0, sideKey == 'S' ? 0.8 : -0.8), roll, heading, pitch) + boatPos;
+                double fl = _ventFlash[i];
+                id[0] = 'v'; id[1] = (char)('0' + i);
+                AddWakeSource((3 << 24) | i, WakeFieldStepper.PhaseOf(id.Slice(0, 2)), pos.x, pos.z, 0.35 + 0.5 * (1 - fl), 30 * fl, 30 * fl, 22 * fl, 0.2);
+            }
+            double back = WakeW * 0.25;
+            WakeCentreX = boatPos.x - BoatFwdX * back; WakeCentreZ = boatPos.z - BoatFwdZ * back;
+        }
+
+        void AddWakeSource(int key, double phase, double x, double z, double r, double push, double foam, double bub, double osc)
+        {
+            if (WakeCount >= WakeSources.Length) return;
+            WakeSources[WakeCount++] = new WakeSource { Id = key, Phase = phase, X = x, Z = z, R = r, Push = push, Foam = foam, Bub = bub, Osc = osc };
+        }
+
+        static int KeyOfPierce(Pierce p) => (1 << 24) | ((p.side == 'S' ? 1 : 0) << 23) | ((p.station == 'R' ? 1 : 0) << 22) | ((p.keyN & 0x3FFF) << 8) | (p.keyPlus & 0xFF);
+
+        /// <summary>The web build's piercing id: 'p' + side + station + round(lz / 0.3), then a '+' per clash.</summary>
+        static int PierceId(Span<char> id, Pierce p)
+        {
+            int n = 0;
+            id[n++] = 'p'; id[n++] = p.side; id[n++] = p.station;
+            n += WriteInt(id.Slice(n), p.keyN);
+            for (int k = 0; k < p.keyPlus && n < id.Length; k++) id[n++] = '+';
+            return n;
+        }
+
+        static int HullId(Span<char> id, int k) { id[0] = 'h'; return 1 + WriteInt(id.Slice(1), k); }
+
+        static int WriteInt(Span<char> dst, int v)
+        {
+            if (v == 0) { dst[0] = '0'; return 1; }
+            int n = 0, t = v;
+            while (t > 0) { n++; t /= 10; }
+            for (int i = n - 1; i >= 0; i--) { dst[i] = (char)('0' + v % 10); v /= 10; }
+            return n;
         }
 
         void AddHullPoint(HullE e, double speed)
