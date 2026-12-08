@@ -28,10 +28,11 @@ namespace FoilLab
         [Tooltip("Data/Baked/shore-field.png.bytes and shore-sdf.bin.bytes (as on Environment View)")]
         [SerializeField] TextAsset shoreFieldPng, shoreSdf;
 
+        int NoReflectLayer => environment != null ? environment.NoReflectLayer : 4;
         public TerrainQueries Queries { get; private set; }
         public TerrainBake Bake { get; private set; }
 
-        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; }
+        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; }
         readonly List<Batch> _batches = new List<Batch>();
         readonly List<Material> _mats = new List<Material>();
         readonly List<Mesh> _meshes = new List<Mesh>();
@@ -94,7 +95,7 @@ namespace FoilLab
                         var bi = new Bounds(c, Vector3.one * 2 * s);
                         if (i == 0) b = bi; else b.Encapsulate(bi);
                     }
-                    var bt = new Batch { mesh = mesh, mat = Mat(e.Material, true), count = n, bounds = b, mpb = new MaterialPropertyBlock(),
+                    var bt = new Batch { layer = (e.Flags & TerrainBake.Flags.NoReflect) != 0 ? NoReflectLayer : gameObject.layer, mesh = mesh, mat = Mat(e.Material, true), count = n, bounds = b, mpb = new MaterialPropertyBlock(),
                         m = new ComputeBuffer(n, 64), c = new ComputeBuffer(n, 16),
                         cast = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receive = receive };
                     bt.m.SetData(M); bt.c.SetData(C);
@@ -123,6 +124,7 @@ namespace FoilLab
                     mr.shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off;
                     mr.receiveShadows = receive;
                     go.isStatic = true;
+                    if ((e.Flags & TerrainBake.Flags.NoReflect) != 0) go.layer = NoReflectLayer;   // env.js: userData.noReflect
                 }
             }
             if (skipped > 0) Debug.Log($"TerrainView: {skipped} meshes not drawn (rock contact-shadow decals)");
@@ -309,7 +311,7 @@ namespace FoilLab
             }
             foreach (var b in _batches)
             {
-                var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = b.cast, receiveShadows = b.receive, layer = gameObject.layer };
+                var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = b.cast, receiveShadows = b.receive, layer = b.layer };
                 Graphics.RenderMeshPrimitives(rp, b.mesh, 0, b.count);
             }
         }

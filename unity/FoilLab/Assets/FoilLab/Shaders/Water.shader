@@ -2,9 +2,13 @@
 // Same state as three's material: premultiplied alpha, no depth write, both faces, drawn before other transparents.
 //
 // Feature defines, as the web sets them: WATER_SUNSHADOW (URP main-light shadows stand in for three's map) and
-// USE_ATM_ENV (Unity's reflection probe stands in for the PMREM). Not defined yet, because their inputs come with later
-// ports: USE_REFR (refraction pre-pass), USE_PLANAR (planar reflection camera), USE_WAKE (GPU wake field). The
-// generated code keeps those blocks; turning one on is a define plus its input textures.
+// USE_ATM_ENV (Unity's reflection probe stands in for the PMREM).
+// _FL_REFR: USE_REFR, the refraction / depth-water pass. URP's opaque and depth textures stand in for env.js's
+//   pre-pass target (uSceneTex / uSceneDepth): turn on Opaque Texture (no downsampling) and Depth Texture on the URP asset.
+//   gl_FragCoord.xy is fed as GetNormalizedScreenSpaceUV × uBufSize and the fragment stage's projectionMatrix is unflipped
+//   (× _ProjectionParams.x), so every screen uv the GLSL computes lands where Unity's textures keep it. Depth: on reversed-Z
+//   platforms PlanarAndRefraction sets uCamNF = (far, near), which makes dwLinZ() of a raw reversed depth exact.
+// _FL_PLANAR: USE_PLANAR, the half-res planar mirror (PlanarAndRefraction renders it; uPlanarTex / uPlanarMat).
 // _FL_WAKE: the GPU wake field (wakefield.js via WakeFieldView): height in the vertex stage, slope and foam in the
 //   fragment stage.
 // _FL_WATER_LITE: the phone shader (env.js WATER_FS_LITE: one detail layer, simplified main).
@@ -31,6 +35,8 @@ Shader "FoilLab/Water"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma shader_feature_local _ _FL_WATER_LITE
             #pragma shader_feature_local _ _FL_WAKE
+            #pragma multi_compile_local _ _FL_REFR
+            #pragma multi_compile_local _ _FL_PLANAR
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -39,6 +45,16 @@ Shader "FoilLab/Water"
             #define USE_ATM_ENV
             #if defined(_FL_WAKE)
                 #define USE_WAKE        // env.js: set when createWakeField is supported (WakeFieldView supplies uWake*)
+            #endif
+            #if defined(_FL_REFR)
+                #define USE_REFR
+                #define uSceneTex _CameraOpaqueTexture          // URP's copy of the opaques (env.js's pre-pass colour)
+                #define sampler_uSceneTex sampler_CameraOpaqueTexture
+                #define uSceneDepth _CameraDepthTexture         // ... and its depth
+                #define sampler_uSceneDepth sampler_CameraDepthTexture
+            #endif
+            #if defined(_FL_PLANAR)
+                #define USE_PLANAR
             #endif
             #if defined(_FL_WATER_LITE)
                 #define WATER_LOW
@@ -70,6 +86,9 @@ Shader "FoilLab/Water"
                     return o;
                 }
             #else
+                // screen uvs from clip positions: the GL convention (y up), as Unity's screen textures are sampled
+                #undef projectionMatrix
+                #define projectionMatrix mul(float4x4(1, 0, 0, 0, 0, _ProjectionParams.x, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1), UNITY_MATRIX_P)
                 #if defined(_FL_WATER_LITE)
                     #include "Generated/WaterFSLite.hlsl"
                 #else
@@ -80,6 +99,9 @@ Shader "FoilLab/Water"
                 {
                     FL_WATER_Unpack(i);
                     _glFragCoord = i.positionCS;
+                    #if defined(_FL_REFR)
+                        _glFragCoord.xy = GetNormalizedScreenSpaceUV(i.positionCS) * uBufSize;   // xy / uBufSize = Unity's screen uv
+                    #endif
                     _glFragColor = float4(0, 0, 0, 0);
                     water_fs_main();
                     return _glFragColor;

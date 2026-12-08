@@ -20,7 +20,7 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-3b-3a Trees, ridge tree lines, underwater life (full createTerrain bake, instanced); terrain queries | **done, awaiting first compile in Unity** |
 | 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, canopy, haze / fog), converted | **done, awaiting first compile in Unity** |
 | 3b-3b-3b Tree / underwater materials (conifer light, haze / fog, kelp sway, moss, caustics), night shore lights | **done, awaiting first compile in Unity** |
-| 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
+| 3b-4 Refraction / depth water, planar reflection, boat lighting (hemisphere fill, tone mapping) | **done, awaiting first compile in Unity** |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
 
@@ -271,6 +271,27 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   texture).
 - Checked: the tree haze / fog GLSL compiles in headless Chrome; the bake and its golden file were regenerated together
   and the reader mirror still matches.
+
+### Phase 3b-4 contents: refraction, planar reflection, boat lighting
+
+- `Water.shader` `_FL_REFR` (USE_REFR: the refraction / depth-water blocks env.js compiles in): URP's `_CameraOpaqueTexture`
+  and `_CameraDepthTexture` stand in for env.js's pre-pass target, aliased onto `uSceneTex` / `uSceneDepth`. Two
+  frame fixes keep the converted maths as written: `gl_FragCoord.xy` is fed as `GetNormalizedScreenSpaceUV × uBufSize`,
+  and in the fragment stage `projectionMatrix` is `UNITY_MATRIX_P` with its y unflipped by `_ProjectionParams.x`, so
+  every screen uv the GLSL computes is Unity's. On reversed-Z platforms `uCamNF = (far, near)`: then `dwLinZ()` of a raw
+  reversed depth equals three's of a GL depth (1 − d), and so does the `sceneDist` formula.
+- `Water.shader` `_FL_PLANAR` (USE_PLANAR) and `PlanarAndRefraction.cs`: env.js's half-res HDR mirror with mips, from a
+  camera at the mirrored eye / target / up (a real camera, no winding flip), oblique near plane on y = −0.02, cleared to
+  alpha 0, near 0.5 / far 60000 (LOOK.reflection), rendered before the main camera with
+  `RenderPipeline.SubmitRenderRequest`. `uPlanarMat = bias · projection · view · F` (projection before the oblique
+  change, as env.js). Off below 0.02 m eye height.
+- The no-reflect layer (Environment View → No Reflect Layer, default 4 = Unity's built-in "Water"): water, both skies,
+  foam trails, fine spray (env.js PLANAR_HIDE) and the terrain meshes flagged noReflect (lake bed, under-water life).
+- `BoatLit.shader`: URP PBR + env.js's HemisphereLight fill (atmosphere.js's rig by day: sky / ground × 0.3; LOOKS.night:
+  #232a5c / #05070e × 0.5) + three's per-material tone mapping. BoatDebugView's default materials use it.
+- Setup: URP asset → Opaque Texture on (Opaque Downsampling None), Depth Texture on. Add `FoilLab/BoatLit` and
+  `FoilLab/TerrainLights` to Always Included Shaders for builds (they are found by name or assigned at runtime).
+- Runtime asmdef now references `Unity.RenderPipelines.Core.Runtime` and `Unity.RenderPipelines.Universal.Runtime`.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

@@ -29,9 +29,10 @@ namespace FoilLab
         Material Mat(Material m, Color c)
         {
             if (m != null) return m;
-            var sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Standard");
-            var mat = new Material(sh) { color = c };
-            if (mat.HasProperty("_BaseColor")) mat.SetColor("_BaseColor", c);
+            var sh = Shader.Find("FoilLab/BoatLit") ?? Shader.Find("Universal Render Pipeline/Lit");   // three's lighting + tone mapping
+            var mat = new Material(sh);
+            var lc = c.linear;
+            if (mat.HasProperty("_BaseColor")) mat.SetVector("_BaseColor", new Vector4(lc.r, lc.g, lc.b, 1));
             return mat;
         }
 

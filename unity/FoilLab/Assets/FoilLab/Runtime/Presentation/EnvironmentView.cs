@@ -39,6 +39,13 @@ namespace FoilLab
         [SerializeField] Shader terrainShader;
         [Tooltip("Data/Baked/cda-near-albedo.jpg.bytes and cda-mid-albedo.jpg.bytes (terrain.js loadBakedOrtho)")]
         [SerializeField] TextAsset orthoNear, orthoMid;
+        [Tooltip("env.js refraction / depth water (URP asset: Opaque Texture, no downsampling, and Depth Texture on)")]
+        [SerializeField] bool refraction = true;
+        [Tooltip("env.js pass 4: the half-res planar mirror")] [SerializeField] bool planarReflection = true;
+        [Tooltip("Layer left out of the mirror: water, skies, foam, spray, under-water meshes (4 = Unity's built-in 'Water')")]
+        [SerializeField] int noReflectLayer = 4;
+        PlanarAndRefraction _optics;
+        public int NoReflectLayer => noReflectLayer;
 
         Material _water, _sky, _atm, _atmBake;
         Transform _skyT, _atmT;
@@ -82,6 +89,7 @@ namespace FoilLab
                 fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
+            foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
             if (shoreFieldPng != null && shoreSdf != null)
             {
                 _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
@@ -137,8 +145,10 @@ namespace FoilLab
             _atmR.receiveShadows = false;
             _atmT = atm.transform;
 
+            water.layer = sky.layer = atm.layer = noReflectLayer;   // env.js PLANAR_HIDE
             if (viewCamera != null && viewCamera.farClipPlane < 6000f) viewCamera.farClipPlane = 6000f;   // env uCamNF
             ApplyLook();
+            if (viewCamera != null) _optics = new PlanarAndRefraction(viewCamera, _water, refraction, planarReflection, noReflectLayer);
         }
 
         /// <summary>The web build's water grid: positions (x, 0, z) and the local grid spacing in uv.x (env.js aSpacing).</summary>
@@ -213,6 +223,21 @@ namespace FoilLab
             // three tone-maps lit materials per material: AgX at the day exposure, ACES at night (LOOK)
             Shader.SetGlobalFloat("FL_ToneMapKind", day ? (EnvLookData.AtmToneMapAgX ? 2 : 1) : 1);
             Shader.SetGlobalFloat("toneMappingExposure", day ? EnvLookData.AtmExposure : 1f);
+            // env.js HemisphereLight fill for the lit materials (BoatLit): atmosphere.js's rig by day, LOOKS.night at night
+            if (day)
+            {
+                float hi = EnvLookData.AtmHemiIntensity; var hs = EnvLookData.AtmHemiSky; var hg = EnvLookData.AtmHemiGround;
+                Shader.SetGlobalVector("_FlHemiSky", new Vector4(hs[0] * hi, hs[1] * hi, hs[2] * hi, 0));
+                Shader.SetGlobalVector("_FlHemiGround", new Vector4(hg[0] * hi, hg[1] * hi, hg[2] * hi, 0));
+            }
+            else
+            {
+                const float hi = 0.5f;   // env.js LOOKS.night: hemiSky #232a5c, hemiGround #05070e, hemiI 0.5 (sRGB hex -> linear)
+                var hs = new Color32(0x23, 0x2a, 0x5c, 255); var hg = new Color32(0x05, 0x07, 0x0e, 255);
+                Color ls = ((Color)hs).linear, lg = ((Color)hg).linear;
+                Shader.SetGlobalVector("_FlHemiSky", new Vector4(ls.r * hi, ls.g * hi, ls.b * hi, 0));
+                Shader.SetGlobalVector("_FlHemiGround", new Vector4(lg.r * hi, lg.g * hi, lg.b * hi, 0));
+            }
             _appliedDay = day;
             if (day)
             {
@@ -289,6 +314,7 @@ namespace FoilLab
             if (runner == null || runner.Sim == null || viewCamera == null) return;
             if (_appliedDay != day) ApplyLook();
             var camWeb = SimToUnity.ToSim(viewCamera.transform.position);
+            _optics?.Update();
             _driver.Update(runner.Sim, runner.Waves, camWeb);
             var d = _driver;
             if (d.Reset) _wake.Clear();
@@ -360,6 +386,7 @@ namespace FoilLab
             _wake?.Dispose();
             _fx?.Dispose();
             _ground?.Dispose();
+            _optics?.Dispose();
             if (_shoreTex != null) Destroy(_shoreTex);
             if (_shoreFarTex != null) Destroy(_shoreFarTex);
             if (_water != null) Destroy(_water);
