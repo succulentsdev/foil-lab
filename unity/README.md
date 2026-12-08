@@ -15,7 +15,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-1 Atmosphere (day sky, clouds, environment reflection, sun / fog rig) | **done, awaiting first compile in Unity** |
 | 3b-2a GPU wake field (V wakes, ripple trains, churn foam and bubbles) | **done, awaiting first compile in Unity** |
 | 3b-2b Foam trails, fine foil spray | **done, awaiting first compile in Unity** |
-| 3b-3 Terrain, lakebed, shore fields | next |
+| 3b-3a Shore field (water: shoreline swash, beach shallows, depth fall-off) | **done, awaiting first compile in Unity** |
+| 3b-3b Terrain ground, lakebed, trees, town, shore lights | next |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
@@ -135,6 +136,25 @@ wake.js's two effects, fed by `WaterUniformDriver` in env.js's order (after the 
 - `Tests/EditMode/FoamSprayParityTests.cs` replays `Golden/FoamTrails.txt` and `Golden/FoilSpray.txt`, recorded from
   the real wake.js with Math.random swapped for mulberry32 (`node --import ./unity/tools/stub/register.mjs
   tests/_unity_foam_golden.mjs`), so even the random droplets match one for one.
+
+### Phase 3b-3a contents: shore field
+
+terrain.js's baked CdA shore field (`Data/Baked/shore-field.png.bytes`, `shore-sdf.bin.bytes`, copies of
+`assets/baked/`) and env.js's far field, bound to the water the way `env.setShoreField(terrain.shoreField)` does:
+
+- `ShoreField.cs` (plain C#): the 4096 m / 1024² field round (700, -100), the signed distance (int16 / 16 m) and
+  `FarField`, env.js shoreFarField (4×4 block minimum, two-pass 5×5 chamfer, metres / 8 in a 256² R8 texture).
+- `EnvironmentView`: assign the two `.bytes` assets (Shore Field Png, Shore Sdf); it decodes the PNG byte-exact,
+  uploads both textures and sets `uShore`, `uShoreXf`, `uShoreOn`, `uShoreFar`, `uShoreFarOn`.
+- `Tests/EditMode/ShoreFieldParityTests.cs`: Unity's decode against checksums of the file's bytes, and the far field
+  against `Golden/ShoreFar.txt` from the real shoreFarField (`node --import ./unity/tools/stub/register.mjs
+  tests/_unity_shore_golden.mjs`).
+
+**Known divergence from the live web build (a web bug):** terrain.js decodes the PNG through a 2D canvas, which
+premultiplies alpha. 93 % of the field's texels have A = 0 (no beach nearby), and in Chrome every one comes back with
+R = G = B = 0 (checked on the live site: mean R 7.7 against the file's 76.6). The deployed water therefore reads "0 m
+from shore" over most of the lake. The port uses the file's real bytes, which is what the bake intends; fix the web
+by decoding without a canvas round trip (or baking A = 255) and the two will agree.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

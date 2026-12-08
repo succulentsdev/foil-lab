@@ -3,6 +3,8 @@
 //    100 m sky dome that follows the camera
 //  - starts both materials from the web build's own uniform values (EnvLookData, generated from env.js) for night or day
 //  - every frame feeds them from the simulation through WaterUniformDriver (waves, wind, contacts, camera, boat)
+//  - binds terrain.js's baked shore field (CdA) and env.js's far field to the water: shoreline swash, the beach
+//    shallows, the teal -> navy depth fall-off (assign Data/Baked/shore-field.png.bytes and shore-sdf.bin.bytes)
 //  - runs wakefield.js's GPU wake field (WakeFieldView) where half-float targets exist, as the web build does: the
 //    water then takes the wake's height, slope and foam, and the shader contacts give way to the field's sources
 //  - points the scene's main directional light along env's moon / sun direction, so URP lighting and the water's
@@ -31,6 +33,8 @@ namespace FoilLab
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
+        [Tooltip("Data/Baked/shore-field.png.bytes (terrain.js bake, CdA)")] [SerializeField] TextAsset shoreFieldPng;
+        [Tooltip("Data/Baked/shore-sdf.bin.bytes")] [SerializeField] TextAsset shoreSdf;
 
         Material _water, _sky, _atm, _atmBake;
         Transform _skyT, _atmT;
@@ -39,6 +43,9 @@ namespace FoilLab
         WaterUniformDriver _driver;
         WakeFieldView _wake;
         FoamSprayView _fx;
+        ShoreField _shore;
+        Texture2D _shoreTex, _shoreFarTex;
+        public ShoreField Shore => _shore;
         bool _appliedDay;
         readonly Vector4[] _waveA = new Vector4[WaterUniformDriver.NW], _waveB = new Vector4[WaterUniformDriver.NW];
         readonly Vector4[] _microA = new Vector4[WaterUniformDriver.NM], _microB = new Vector4[WaterUniformDriver.NM];
@@ -70,6 +77,12 @@ namespace FoilLab
                 fineSprayShader != null ? fineSprayShader : Shader.Find("FoilLab/FineSpray"), 0x2F6E2B1);
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
+            if (shoreFieldPng != null && shoreSdf != null)
+            {
+                _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));
+                _shoreTex = MakeData(ShoreField.Res, TextureFormat.RGBA32, _shore.Rgba, "FoilLab Shore Field");
+                _shoreFarTex = MakeData(_shore.FarRes, TextureFormat.R8, _shore.Far, "FoilLab Shore Far Field");
+            }
             var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
             _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
             _atmBake = new Material(at) { name = "FoilLab Atmosphere Bake (runtime skybox)" };
@@ -183,6 +196,7 @@ namespace FoilLab
             Apply(_sky, day ? EnvLookData.SkyDay : EnvLookData.SkyNight);
             Apply(_fx.TrailMaterial, day ? EnvLookData.FoamDayAtm : EnvLookData.FoamNight);
             Apply(_fx.SprayMaterial, day ? EnvLookData.SprayDayAtm : EnvLookData.SprayNight);
+            BindShore();
             _appliedDay = day;
             if (day)
             {
@@ -207,6 +221,51 @@ namespace FoilLab
                 RenderSettings.fog = false;
                 if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;
             }
+        }
+
+        // env.js setShoreField / updateShore (terrain shift 0: the field stays in the CdA frame)
+        void BindShore()
+        {
+            if (_shore == null) { _water.SetFloat("uShoreOn", 0); _water.SetFloat("uShoreFarOn", 0); return; }
+            _water.SetTexture("uShore", _shoreTex);
+            _water.SetVector("uShoreXf", new Vector4((float)ShoreField.CentreX, (float)ShoreField.CentreZ, (float)ShoreField.Size, 255));
+            _water.SetFloat("uShoreOn", 1);
+            _water.SetTexture("uShoreFar", _shoreFarTex);
+            _water.SetFloat("uShoreFarOn", (float)(255 * ShoreField.FarScale));
+        }
+
+        /// <summary>The PNG's bytes in the web's row order (row j along +z = the file's j-th row from the top). Exact:
+        /// Unity decodes without premultiplying, unlike the web build's canvas (see ShoreField).</summary>
+        public static byte[] DecodeShorePng(byte[] png)
+        {
+            var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
+            if (!ImageConversion.LoadImage(t, png, false)) { DestroyImmediateSafe(t); throw new System.ArgumentException("shore field PNG did not decode"); }
+            int w = t.width, h = t.height;
+            var px = t.GetPixels32();   // row 0 = the image's bottom row
+            DestroyImmediateSafe(t);
+            var o = new byte[w * h * 4];
+            for (int j = 0; j < h; j++)
+            {
+                int src = (h - 1 - j) * w;
+                for (int i = 0; i < w; i++)
+                {
+                    var c = px[src + i];
+                    int k = (j * w + i) * 4;
+                    o[k] = c.r; o[k + 1] = c.g; o[k + 2] = c.b; o[k + 3] = c.a;
+                }
+            }
+            return o;
+        }
+
+        static void DestroyImmediateSafe(Object o) { if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
+
+        // row-major data with row 0 at v = 0, as three's DataTexture with flipY = false
+        static Texture2D MakeData(int n, TextureFormat fmt, byte[] data, string name)
+        {
+            var t = new Texture2D(n, n, fmt, false, true) { name = name, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            t.LoadRawTextureData(data);
+            t.Apply(false, true);
+            return t;
         }
 
         void LateUpdate()
@@ -283,6 +342,8 @@ namespace FoilLab
         {
             _wake?.Dispose();
             _fx?.Dispose();
+            if (_shoreTex != null) Destroy(_shoreTex);
+            if (_shoreFarTex != null) Destroy(_shoreFarTex);
             if (_water != null) Destroy(_water);
             if (_sky != null) Destroy(_sky);
             if (RenderSettings.skybox == _atmBake) RenderSettings.skybox = null;
