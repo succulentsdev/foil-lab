@@ -29,7 +29,7 @@ N_STATIONS = 72
 
 # ---------------------------------------------------------------- principal dimensions
 BEAM_OA = 5.82
-AMA_Y = 2.535                     # ama centreline (port +, stbd -)
+AMA_Y = 2.655                     # ama centreline (port +, stbd -); AMA_Y + ama half-beam = 5.82 / 2
 X_TRANSOM, X_STEM = -4.05, 4.12
 
 # main hull: narrow V-bottom with a hard flare knuckle and wide flared topsides (folded amas tuck under them)
@@ -37,7 +37,7 @@ MAIN = dict(
     x0=X_TRANSOM, x1=X_STEM,
     keel=[(-4.05, -0.03), (-3.2, -0.17), (-2.0, -0.29), (-0.6, -0.355), (0.6, -0.36), (1.8, -0.31),
           (2.8, -0.20), (3.5, -0.07), (3.85, 0.06), (4.0, 0.25), (4.08, 0.60), (4.12, 1.02)],
-    sheer=[(-4.05, 0.80), (-2.5, 0.85), (-1.0, 0.90), (0.5, 0.95), (2.0, 1.00), (3.3, 1.05), (4.12, 1.10)],
+    sheer=[(-4.05, 0.88), (-3.0, 0.88), (-2.45, 0.87), (-1.0, 0.90), (0.5, 0.95), (2.0, 1.00), (3.3, 1.05), (4.12, 1.10)],
     wd=[(-4.05, 0.92), (-3.0, 1.03), (-1.6, 1.09), (-0.2, 1.11), (1.0, 1.08), (2.2, 0.92), (3.1, 0.64),
         (3.7, 0.36), (4.0, 0.16), (4.12, 0.025)],
     wk=[(-4.05, 0.56), (-3.0, 0.60), (-1.5, 0.62), (0.0, 0.62), (1.2, 0.58), (2.3, 0.45), (3.1, 0.28),
@@ -48,34 +48,37 @@ MAIN = dict(
     dead=[(-4.05, 10.0), (-1.0, 16.0), (1.5, 22.0), (3.0, 32.0), (4.12, 45.0)],
     crown=0.035)
 
-AMA = dict(
-    x0=-2.80, x1=3.95,
-    keel=[(-2.80, 0.30), (-2.2, 0.12), (-1.2, 0.0), (0.2, -0.06), (1.6, -0.05), (2.7, 0.02), (3.4, 0.14),
-          (3.75, 0.30), (3.90, 0.55), (3.95, 0.78)],
-    sheer=[(-2.80, 0.70), (-1.0, 0.73), (1.0, 0.77), (2.8, 0.80), (3.95, 0.83)],
-    wd=[(-2.80, 0.26), (-1.8, 0.34), (-0.4, 0.38), (1.2, 0.37), (2.5, 0.29), (3.3, 0.18), (3.75, 0.08),
-        (3.95, 0.02)],
-    wb=[(-2.80, 0.21), (-1.5, 0.24), (0.2, 0.23), (1.8, 0.18), (2.8, 0.10), (3.5, 0.04), (3.95, 0.01)],
-    dead=[(-2.80, 14.0), (0.0, 22.0), (2.5, 32.0), (3.95, 46.0)],
-    rb=0.16, crown=0.025)
+AMA = dict(                        # slim low-freeboard needles: fine raked bow, tapered tail aft of the aft aka
+    x0=-3.55, x1=4.05,
+    keel=[(-3.55, 0.34), (-3.0, 0.16), (-2.2, 0.04), (-1.0, -0.02), (0.4, -0.03), (1.6, -0.02), (2.4, 0.01),
+          (3.0, 0.08), (3.5, 0.28), (3.8, 0.43), (4.05, 0.57)],
+    sheer=[(-3.55, 0.50), (-2.0, 0.54), (0.0, 0.57), (2.0, 0.60), (4.05, 0.63)],
+    wd=[(-3.55, 0.05), (-3.0, 0.13), (-2.2, 0.21), (-1.0, 0.25), (0.6, 0.255), (1.8, 0.235), (2.8, 0.17),
+        (3.5, 0.09), (3.85, 0.04), (4.05, 0.012)],
+    wb=[(-3.55, 0.03), (-3.0, 0.08), (-2.0, 0.14), (-0.5, 0.16), (1.2, 0.15), (2.4, 0.10), (3.2, 0.05),
+        (3.7, 0.02), (4.05, 0.006)],
+    dead=[(-3.55, 20.0), (-1.0, 24.0), (1.5, 30.0), (3.0, 40.0), (4.05, 50.0)],
+    rb=0.11, crown=0.02)
 
 # akas: x where they leave the main hull and where they land on the ama; chord at hull and ama ends
-FWD_AKA = dict(x_hull=2.00, x_ama=2.05, chord=(0.40, 0.62))
-AFT_AKA = dict(x_hull=-1.35, x_ama=-1.95, chord=(0.40, 0.60))
-AKA_T = 0.11                      # aka thickness
+FWD_AKA = dict(x_hull=2.00, x_ama=2.05, chord=(0.28, 0.30))
+AFT_AKA = dict(x_hull=-1.35, x_ama=-1.95, chord=(0.28, 0.30))
+AKA_T = 0.12                      # aka thickness (oval section)
 TROUGH_D = AKA_T + 0.01           # depth of the deck troughs the aka inner ends sit in
 AKA_Y_IN = 0.74                   # inner end of the akas (in the trough)
 AMA_TROUGH = 0.07                 # socket depth in the ama deck for the aka outer ends
 
-COCKPIT = dict(xa=-3.55, xf=-0.72, wc=0.60, depth=0.42)
-CABIN = dict(xa=-0.72, xf=2.55)
+COCKPIT = dict(xa=-2.45, xf=-0.72, wc=0.60, depth=0.42)   # aft cabin / raised stern deck behind it
+CABIN = dict(xa=-0.72, xf=2.95)
+TRAV_X = -2.62                    # flush mainsheet traveller across the aft deck
 MAST_X = 1.62
-MAST_LEN = 10.55
+MAST_LEN = 11.0
 MAST_RAKE = math.radians(1.5)
-HOUNDS = 9.65                     # forestay / shroud height up the mast
+HOUNDS = 10.06                    # forestay / shroud height up the mast
 BOOM_GZ = 0.46                    # gooseneck height above the step
 BOOM_LEN = 3.95
 BOARD_X = 1.12
+NET_TILE = 0.06                   # trampoline mesh texture repeat (m)
 
 
 def interp(table, x):
@@ -180,6 +183,39 @@ def material(name, rgb, rough=0.5, metal=0.0):
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metal
     m.diffuse_color = (*rgb, 1.0)
+    return m
+
+
+def net_material(name):
+    """Black open-weave trampoline mesh: tiled RGBA texture, alpha through Math Round (exports as MASK)."""
+    import tempfile
+    N = 64
+    img = bpy.data.images.new("net_weave", N, N, alpha=True)
+    px = []
+    for j in range(N):
+        for i in range(N):
+            on = (i % 32) < 7 or (j % 32) < 7                      # two strands each way per tile
+            px += [0.02, 0.02, 0.02, 1.0 if on else 0.0]
+    img.pixels = px
+    path = os.path.join(tempfile.gettempdir(), "net_weave.png")
+    img.filepath_raw = path; img.file_format = 'PNG'; img.save()
+    img.pack()
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    bsdf = nt.nodes.get("Principled BSDF")
+    bsdf.inputs["Base Color"].default_value = (0.02, 0.02, 0.025, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.9
+    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img; tex.interpolation = 'Closest'
+    rnd = nt.nodes.new("ShaderNodeMath"); rnd.operation = 'ROUND'
+    nt.links.new(tex.outputs["Alpha"], rnd.inputs[0])
+    nt.links.new(rnd.outputs[0], bsdf.inputs["Alpha"])
+    m.diffuse_color = (0.02, 0.02, 0.025, 1.0)
+    m.use_backface_culling = False
+    try:
+        m.surface_render_method = 'DITHERED'
+    except Exception:
+        pass
     return m
 
 
@@ -414,7 +450,7 @@ def ama_half(x, inboard):
     zb = min(zk + wb * math.tan(dead), zk + depth * 0.45)
     edge = min(0.03, wd * 0.2, depth * 0.06)
     crown = H["crown"] * min(1.0, wd / 0.35)
-    d = ama_trough_depth(x) if wd > 0.2 else 0.0
+    d = ama_trough_depth(x) if wd > 0.14 else 0.0
     rb = min(H["rb"], depth * 0.35, wb * 0.9)
     if inboard:
         pts = [(0.0, zk), (wb, zb), (wd, zs - d - edge), (wd - edge * 0.8, zs - d), (0.0, zs - d + crown * (d < 1e-3))]
@@ -423,7 +459,7 @@ def ama_half(x, inboard):
         pts = [(0.0, zk), (wb, zb), (wd, zs - edge), (wd - edge * 0.8, zs)]
         rad = [0, rb, edge * 0.8, edge * 0.8]
         if d > 1e-3:
-            pts += [(0.13, zs), (0.115, zs - d), (0.0, zs - d)]
+            pts += [(0.09, zs), (0.075, zs - d), (0.0, zs - d)]
             rad += [0.01, 0.01, 0]
         else:
             pts += [(0.0, zs + crown)]
@@ -442,8 +478,9 @@ def ama_ring(x, side):
     ho, fo = ama_half(x, False)
     ring = [(x, yc - side * y, z) for y, z in hi]            # keel -> inboard topside -> deck centre
     ring += [(x, yc + side * y, z) for y, z in ho[-2:0:-1]]   # deck centre -> outboard topside -> keel
-    fl_i = [k / (N_HALF - 1) > fi + 0.01 for k in range(N_HALF)]
-    fl_o = [k / (N_HALF - 1) > fo + 0.01 for k in range(N_HALF)]
+    ws = 0.62 * max(interp(AMA["wd"], x), 0.01)               # tan non-skid strip, white deck edges
+    fl_i = [k / (N_HALF - 1) > fi + 0.01 and hi[k][0] < ws for k in range(N_HALF)]
+    fl_o = [k / (N_HALF - 1) > fo + 0.01 and ho[k][0] < ws for k in range(N_HALF)]
     return ring, fl_i + fl_o[-2:0:-1]
 
 
@@ -527,14 +564,26 @@ def ama_deck_z(x):
 
 
 def cabin_profile(x):
-    """Coachroof half-width and roof height (absolute z) at x, or None outside the cabin."""
+    """Coachroof half-width and centreline roof height (absolute z) at x, or None outside the cabin.
+    Low and crowned: about 0.46 m above the deck aft, easing down into the foredeck at CABIN xf."""
     C = CABIN
     if x < C["xa"] or x > C["xf"]:
         return None
     t = (x - C["xa"]) / (C["xf"] - C["xa"])              # 0 aft, 1 fwd
-    hw = 0.70 - 0.08 * t - 0.42 * smooth01((t - 0.55) / 0.45) ** 1.2
-    zr = 1.47 + 0.02 * t - 0.42 * smooth01((t - 0.50) / 0.50) ** 1.6
-    return max(hw, 0.04), zr
+    hw = 0.68 - 0.10 * t - 0.30 * smooth01((t - 0.45) / 0.55)
+    h = 0.40 - 0.05 * t - 0.35 * smooth01((t - 0.30) / 0.70) ** 1.3
+    zb = main_deck_z(x) - 0.06
+    return max(hw, 0.12), zb + 0.06 + max(h, 0.0) + CABIN_CROWN
+
+
+CABIN_CROWN = 0.06
+
+
+def cabin_roof_z(x, y):
+    """Roof surface height at (x, y): centreline height less the crown towards the roof edges."""
+    hw, zr = cabin_profile(x)
+    a = min(abs(y) / (hw * 0.9), 1.0)
+    return zr - CABIN_CROWN * a * a
 
 
 # ---------------------------------------------------------------- platform
@@ -550,12 +599,14 @@ def build_main_hull(mats, parent):
     for x in xs:
         hw, zr = cabin_profile(float(x))
         zb = main_deck_z(float(x)) - 0.06
-        h = max(zr - zb, 0.03)
+        h = max(zr - CABIN_CROWN - zb, 0.03)
         sec = []
-        for a, b in superellipse(2.0, 2.0, 2 / 7.0, 40):   # unit square-ish, then shape
+        for a, b in superellipse(2.0, 2.0, 2 / 6.0, 40):   # unit square-ish, then shape
             yy = a * hw * (1.0 - 0.10 * max(b, 0))           # sides lean in (tumblehome)
             zz = zb + (b + 1) / 2 * h
-            if b < 0:
+            if b > 0:
+                zz += CABIN_CROWN * (1 - a * a) * b ** 4     # crowned roof
+            else:
                 zz = zb + (b + 1) / 2 * 0.02
             sec.append((float(x), yy, zz))
         rings.append(sec)
@@ -568,33 +619,35 @@ def build_main_hull(mats, parent):
         zc, xc = sum(zs) / len(zs), sum(xs_) / len(xs_)
         pr = cabin_profile(min(max(xc, C["xa"]), C["xf"]))
         zb = main_deck_z(xc) - 0.06
-        rel = (zc - zb) / max(pr[1] - zb, 0.05)
+        hside = max(pr[1] - CABIN_CROWN - zb, 0.03)
+        rel = (zc - zb) / hside
         yy = max(abs(cv[i][1]) for i in face)
         if rel > 0.93 or (yy < pr[0] * 0.55):
             p.mi.append(1)                                   # roof (non-skid)
-        elif 0.40 < rel < 0.80 and -0.45 < xc < 1.75:
-            p.mi.append(3)                                   # window band
+        elif 0.36 < rel < 0.80 and -0.42 < xc < 2.15 and hside > 0.20:
+            p.mi.append(3)                                   # swept window band (tapers with the roof)
         else:
             p.mi.append(0)
     # companionway: sliding hatch on the roof and a dark washboard on the aft face
     xa = C["xa"]
     zr = cabin_profile(xa + 0.01)[1]
-    p.add(box((xa + 0.42, 0.0, zr + 0.035), (0.80, 0.62, 0.06)), mat=0)
+    p.add(box((xa + 0.42, 0.0, zr + 0.025), (0.80, 0.62, 0.05)), mat=0)
     p.add(box((xa - 0.005, 0.0, (zr + main_deck_z(xa + 0.1)) / 2 - 0.05), (0.03, 0.46, zr - main_deck_z(xa + 0.1) - 0.12)), mat=3)
-    # foredeck hatch
-    xh = 2.95
-    p.add(box((xh, 0.0, main_deck_z(xh) + 0.025), (0.50, 0.50, 0.05)), mat=3)
+    # forward hatch, low on the front of the coachroof (tinted)
+    xh = 2.30
+    p.add(box((xh, 0.0, cabin_roof_z(xh, 0.0) + 0.005), (0.44, 0.44, 0.03), 2 / 8.0), mat=3)
     # daggerboard slot cap on the roof
     p.add(box((BOARD_X, 0.0, cabin_profile(BOARD_X)[1] + 0.012), (0.48, 0.10, 0.03)), mat=4)
-    # traveller bridge across the cockpit (seat height) with its track
-    xt = -2.32
-    zs = interp(MAIN["sheer"], xt)
-    zsole = zs - COCKPIT["depth"]
+    # flush mainsheet traveller track across the raised aft deck, end stops, and the aft cabin hatch
+    zt = interp(MAIN["sheer"], TRAV_X)
+    wt = interp(MAIN["wd"], TRAV_X) - 0.22
+    p.add(box((TRAV_X, 0.0, zt + 0.010), (0.045, 2 * wt, 0.02)), mat=4)
+    for s_ in (1, -1):
+        p.add(box((TRAV_X, s_ * wt, zt + 0.02), (0.06, 0.03, 0.04)), mat=4)
     wc = COCKPIT["wc"]
-    p.add(box((xt, 0.0, zs - 0.10), (0.22, 2 * wc + 0.02, 0.10), 2 / 8.0), mat=1)
-    for y in (-wc + 0.08, wc - 0.08):                       # bridge legs down to the sole
-        p.add(box((xt, y, (zs - 0.15 + zsole) / 2), (0.16, 0.06, zs - 0.15 - zsole)), mat=0)
-    p.add(box((xt, 0.0, zs - 0.04), (0.05, 2 * wc - 0.1, 0.03)), mat=4)
+    xab = COCKPIT["xa"]
+    zsole = interp(MAIN["sheer"], xab + 0.2) - COCKPIT["depth"]
+    p.add(box((xab + 0.012, 0.0, zsole + 0.24), (0.02, 0.50, 0.30), 2 / 8.0), mat=3)
     # cockpit coaming lips along the side decks and a cockpit sole grating line
     for s in (1, -1):
         for x0, x1 in ((COCKPIT["xa"] + 0.05, COCKPIT["xf"] - 0.05),):
@@ -605,7 +658,7 @@ def build_main_hull(mats, parent):
         xw = COCKPIT["xf"] - 0.38
         p.add(winch((xw, sgn * (wc + 0.14), interp(MAIN["sheer"], xw) + 0.005)), mat=4)
         xr = C["xa"] + 0.22
-        p.add(winch((xr, sgn * 0.46, cabin_profile(xr)[1] - 0.005), r=0.055, h=0.10), mat=4)
+        p.add(winch((xr, sgn * 0.46, cabin_roof_z(xr, 0.46) - 0.005), r=0.055, h=0.10), mat=4)
         # jib sheet tracks along the side decks with a car each
         x0, x1 = -0.25, 0.85
         yt = 0.86
@@ -613,28 +666,10 @@ def build_main_hull(mats, parent):
         p.add(box(((x0 + x1) / 2, sgn * yt, (zt0 + zt1) / 2 + 0.012), (x1 - x0, 0.035, 0.024)), mat=4)
         p.add(box((0.30, sgn * yt, main_deck_z(0.30, yt) + 0.035), (0.10, 0.05, 0.03)), mat=4)
         # mainsheet/halyard clutches on the roof ahead of the halyard winches
-        p.add(box((xr + 0.20, sgn * 0.30, cabin_profile(xr + 0.20)[1] + 0.02), (0.12, 0.16, 0.04)), mat=4)
+        p.add(box((xr + 0.20, sgn * 0.30, cabin_roof_z(xr + 0.20, 0.30) + 0.015), (0.12, 0.16, 0.04)), mat=4)
     # stemhead fitting and transom gudgeons
     p.add(box((X_STEM - 0.06, 0.0, interp(MAIN["sheer"], X_STEM) + 0.03), (0.16, 0.05, 0.06)), mat=4)
     return p.obj("Hull", [mats["livery"], mats["deck"], mats["antifoul"], mats["glass"], mats["metal"]], parent)
-
-
-def build_outboard(mats, parent):
-    """Outboard on a transom bracket, port quarter (stern photo)."""
-    p = Parts()
-    y = 0.50
-    x = X_TRANSOM - 0.04
-    zt = interp(MAIN["sheer"], X_TRANSOM)
-    p.add(box((x - 0.04, y, zt - 0.18), (0.10, 0.30, 0.22)), mat=1)                  # bracket
-    p.add(box((x - 0.30, y, zt + 0.05), (0.46, 0.30, 0.38), 2 / 5.0), mat=0)          # powerhead cowl
-    p.add(box((x - 0.27, y, (zt - 0.12 - 0.36) / 2), (0.16, 0.10, zt - 0.12 + 0.36)), mat=1)   # midsection / leg
-    p.add(box((x - 0.26, y, -0.38), (0.30, 0.12, 0.12), 2 / 4.0), mat=1)              # gearcase torpedo
-    p.add(box((x - 0.27, y, -0.29), (0.20, 0.03, 0.14)), mat=1)                       # skeg/cavitation plate
-    for a in range(3):                                                                # propeller
-        ang = a * 2 * math.pi / 3
-        p.add(box((x - 0.44, y + 0.09 * math.cos(ang), -0.38 + 0.09 * math.sin(ang)),
-                  (0.03, 0.06 + 0.04 * abs(math.cos(ang)), 0.06 + 0.04 * abs(math.sin(ang)))), mat=1)
-    return p.obj("Outboard", [mats["livery"], mats["metal"]], parent)
 
 
 def build_pulpits(mats, parent):
@@ -663,7 +698,10 @@ def build_pulpits(mats, parent):
         rail.append([(-3.40, s * wq, za), (-3.92, s * wt, za)])
     p.add(polytube([rail[0][0], rail[0][1], (-3.92, 0.32, za), ], r))
     p.add(polytube([rail[1][0], rail[1][1], (-3.92, -0.32, za)], r))
-    return p.obj("Pulpits", [mats["metal"]], parent)
+    for s in (1, -1):                                         # solar panel brackets on the aft rail
+        p.add(tube((-3.92, s * 0.30, za), (-3.74, s * 0.30, za + 0.03), 0.010, 8))
+    p.add(box((-3.80, 0.0, za + 0.045), (0.30, 0.66, 0.022), 2 / 10.0), mat=1)
+    return p.obj("Pulpits", [mats["metal"], mats["glass"]], parent)
 
 
 def fold_axis(side):
@@ -672,7 +710,7 @@ def fold_axis(side):
     a line just inboard of the ama deck; Pivot_Fold sits on that line (local X fore-aft).
     Fold = rotate local X by -90 deg (port) / +90 deg (starboard)."""
     d = np.array([1.0, 0.0, 0.0])
-    return np.array([FWD_AKA["x_hull"], side * (AMA_Y - 0.545), 0.99]), d
+    return np.array([FWD_AKA["x_hull"], side * (AMA_Y - 0.57), 0.97]), d
 
 
 def aka_path(A, side, n=26):
@@ -682,8 +720,8 @@ def aka_path(A, side, n=26):
     zt = zs - TROUGH_D + AKA_T / 2 + 0.005
     wd = interp(MAIN["wd"], xh)
     za = ama_deck_z(xa) - AMA_TROUGH + AKA_T / 2 + 0.004    # seated in the ama deck socket
-    y1 = AMA_Y + 0.10
-    P0 = (AKA_Y_IN + 0.02, zt); P1 = (wd + 0.55, zt + 0.17); P2 = (y1 - 0.75, za + 0.20); P3 = (y1, za)
+    y1 = AMA_Y + 0.03
+    P0 = (AKA_Y_IN + 0.02, zt); P1 = (wd + 0.55, zt + 0.10); P2 = (y1 - 0.65, za + 0.16); P3 = (y1, za)
     path, chords = [], []
     for k in range(n):
         t = k / (n - 1)
@@ -697,8 +735,8 @@ def aka_path(A, side, n=26):
 
 
 def aka_section(chord, thick):
-    """Flattened elliptic aka section, rounded edges (chord along X, thickness vertical)."""
-    return [(a - 0.05 * chord, b) for a, b in superellipse(chord, thick, 2 / 3.2, 28)]
+    """Oval aero aka section (chord along X, thickness vertical)."""
+    return [(a, b) for a, b in superellipse(chord, thick, 2 / 2.3, 28)]
 
 
 def build_ama_side(side, mats, root):
@@ -730,8 +768,10 @@ def build_ama_side(side, mats, root):
     ama = Parts(); ama.v, ama.f, ama.uv, ama.mi = [to_local(p) for p in v], list(f), list(uv), list(mi)
     # shroud chainplate on the ama deck, inboard edge
     xc = MAST_X - 0.30
-    cp = (xc, side * (AMA_Y - 0.22), ama_deck_z(xc) + 0.03)
+    cp = (xc, side * (AMA_Y - 0.12), ama_deck_z(xc) + 0.03)
     ama.add(localize(box(cp, (0.10, 0.04, 0.07))), mat=3)
+    xe = AMA["x1"] - 0.14                                     # whisker stay eye on the ama bow
+    ama.add(localize(box((xe, side * AMA_Y, ama_deck_z(xe) + 0.015), (0.06, 0.03, 0.04))), mat=3)
     ama.obj(f"Ama_{name}", [mats["livery"], mats["deck"], mats["antifoul"], mats["metal"]], piv)
     # akas
     ak = Parts()
@@ -779,13 +819,42 @@ def build_ama_side(side, mats, root):
             z_in = interp(MAIN["sheer"], x) - 0.03
             z_out = ama_deck_z(x) - 0.01
             z = z_in + (z_out - z_in) * vv - 0.06 * math.sin(math.pi * u) * math.sin(math.pi * vv)
-            verts.append(to_local((x, side * y, z))); uvs.append((u, vv))
+            verts.append(to_local((x, side * y, z))); uvs.append((x / NET_TILE, y / NET_TILE))
     for i in range(nx):
         for j in range(ny):
             a = i * (ny + 1) + j
             fq = (a, a + ny + 1, a + ny + 2, a + 1)
             faces.append(fq if side > 0 else fq[::-1])
     new_obj(f"Trampoline_{name}", verts, faces, uvs, [mats["tramp"]], [0] * len(faces), parent=piv)
+    # triangular bow net forward of the front aka: hull, ama, and an apex on the main hull towards the bow
+    pf, _ = aka_path(FWD_AKA, side, 60)
+    yh = interp(MAIN["wd"], FWD_AKA["x_hull"] + 0.25) - 0.03
+    ya = AMA_Y - interp(AMA["wd"], FWD_AKA["x_ama"] + 0.25) + 0.03
+    def fwd_edge(y):
+        q = min(pf, key=lambda q: abs(abs(q[1]) - y))
+        return q[0] + FWD_AKA["chord"][0] * 0.5 + 0.04
+    xh0, xa0 = fwd_edge(yh), fwd_edge(ya)
+    A = np.array([xh0, yh, interp(MAIN["sheer"], xh0) - 0.03])
+    B = np.array([xa0, ya, ama_deck_z(xa0) - 0.01])
+    xap = 3.45
+    C = np.array([xap, interp(MAIN["wd"], xap) - 0.03, interp(MAIN["sheer"], xap) - 0.03])
+    n = 10
+    verts, uvs, faces, idx = [], [], [], {}
+    for i in range(n + 1):
+        for j in range(n + 1 - i):
+            a_, b_ = i / n, j / n
+            q = A + (B - A) * a_ + (C - A) * b_
+            q[2] -= 0.04 * a_ * b_ * (1 - a_ - b_) * 27 / 4         # slight sag
+            idx[(i, j)] = len(verts)
+            verts.append(to_local((q[0], side * q[1], q[2]))); uvs.append((q[0] / NET_TILE, q[1] / NET_TILE))
+    for i in range(n):
+        for j in range(n - i):
+            tri = [(idx[(i, j)], idx[(i + 1, j)], idx[(i, j + 1)])]
+            if (i + 1, j + 1) in idx and i + j + 2 <= n:
+                tri.append((idx[(i + 1, j)], idx[(i + 1, j + 1)], idx[(i, j + 1)]))
+            for t in tri:
+                faces.append(t if side < 0 else t[::-1])
+    new_obj(f"BowNet_{name}", verts, faces, uvs, [mats["tramp"]], [0] * len(faces), parent=piv)
     return piv
 
 
@@ -810,28 +879,28 @@ def build_rudder(mats, parent):
     xr = X_TRANSOM - 0.10
     piv = empty("Pivot_Rudder", parent, (xr, 0.0, zt - 0.05))
     p = Parts()
-    # cassette (rudder head) from just below deck to above it
-    for z0, z1 in ((-0.65, 0.12),):
-        rings = []
-        for z in np.linspace(z0, z1, 6):
-            rings.append([(a - 0.02, b, z) for a, b in superellipse(0.20, 0.09, 2 / 5.0, 20)])
-        p.add(loft(rings), mat=1)
-    # gudgeon straps to the transom
-    for z in (-0.55, -0.05):
-        p.add(box((0.07, 0.0, z), (0.12, 0.11, 0.035)), mat=2)
-    # tiller: from the head forward and down over the aft deck into the cockpit
-    tz = 0.10
-    path = [(0.0, 0.0, tz), (0.45, 0.0, tz + 0.06), (0.95, 0.0, tz + 0.10), (1.35, 0.0, tz + 0.12)]
+    # compact rudder head (cheeks) hung on two gudgeons
+    rings = []
+    for z in np.linspace(-0.34, 0.10, 6):
+        rings.append([(a - 0.02, b, z) for a, b in superellipse(0.17, 0.075, 2 / 4.0, 20)])
+    p.add(loft(rings), mat=1)
+    for z in (-0.28, -0.02):
+        p.add(box((0.07, 0.0, z), (0.12, 0.10, 0.03)), mat=2)
+    # long, nearly level tiller forward over the raised aft deck into the cockpit
+    tz = 0.13
+    zdeck = interp(MAIN["sheer"], -3.2) - (zt - 0.05)
+    path = [(0.0, 0.0, tz), (0.40, 0.0, max(tz + 0.03, zdeck + 0.14)), (1.10, 0.0, zdeck + 0.17), (1.80, 0.0, zdeck + 0.16)]
     for a, b in zip(path[:-1], path[1:]):
-        p.add(tube(a, b, 0.022, 10), mat=1)
-    p.add(tube(path[-1], (1.95, 0.0, tz + 0.30), 0.012, 8), mat=2)          # tiller extension
+        p.add(tube(a, b, 0.021, 10), mat=1)
+    p.add(box(path[-1], (0.06, 0.05, 0.05)), mat=2)                         # extension joint
+    p.add(tube(path[-1], (2.35, 0.08, path[-1][2] + 0.10), 0.011, 8), mat=2)  # tiller extension
     p.obj("Rudder_Head", [mats["foil"], mats["foil"], mats["metal"]], piv)
-    kick = empty("Pivot_Rudder_Kickup", piv, (-0.02, 0.0, -0.58))
+    kick = empty("Pivot_Rudder_Kickup", piv, (-0.02, 0.0, -0.30))
     b = Parts()
-    span = 1.15
+    span = 1.35
     path = [(0.0, 0.0, z) for z in np.linspace(0.05, -span, 16)]
-    chords = [0.34 - 0.05 * smooth01((k / 15 - 0.6) / 0.4) for k in range(16)]
-    b.add(sweep(path, chords, 0.12))
+    chords = [0.30 - 0.06 * smooth01((k / 15 - 0.6) / 0.4) for k in range(16)]
+    b.add(sweep(path, chords, 0.10))
     b.obj("Rudder_Blade", [mats["foil"]], kick)
     return piv
 
@@ -866,7 +935,7 @@ def build_mast(mats, parent):
     new_obj("Mast", *loft(rings)[:3], mats=[mats["mast"]], parent=piv)
     # diamond spreaders and wires (rotate with the mast)
     rg = Parts()
-    zsp, span = 4.75, 0.58
+    zsp, span = 0.45 * MAST_LEN, 0.58
     for s in (1, -1):
         path = [(-0.01, s * (0.04 + span * t), zsp) for t in np.linspace(0, 1, 5)]
         rg.add(sweep(path, [0.07 - 0.025 * k / 4 for k in range(5)], 0.25))
@@ -913,15 +982,14 @@ def build_rigging(mats, root, mast_piv, boom):
     rg.add(tube(hounds + np.array([0.05, 0, 0]), stem, 0.0045, 6))
     for s in (1, -1):
         xc = MAST_X - 0.30
-        cp = (xc, s * (AMA_Y - 0.22), ama_deck_z(xc) + 0.07)
+        cp = (xc, s * (AMA_Y - 0.12), ama_deck_z(xc) + 0.065)
         rg.add(tube(hounds + np.array([0, s * 0.05, 0]), cp, 0.004, 6))
     new_obj("Rigging_Standing", rg.v, rg.f, rg.uv, [mats["rope_wire"]], [0] * len(rg.f), parent=root)
     # mainsheet: 4-part purchase between a block under the boom end and the traveller car
     ms = Parts()
     end_local = (-0.04 - BOOM_LEN * 0.97, 0.0, -0.10)
     bm_w = world_of(boom, end_local)
-    xt = -2.32
-    car = np.array([xt, 0.0, interp(MAIN["sheer"], xt) - 0.02])
+    car = np.array([TRAV_X, 0.22, interp(MAIN["sheer"], TRAV_X) - 0.02])
     Binv = np.array(boom.matrix_world.inverted())
     loc = lambda q: tuple((Binv @ np.array([q[0], q[1], q[2], 1.0]))[:3])
     for dy in (-0.025, -0.008, 0.008, 0.025):
@@ -948,6 +1016,9 @@ def build_bowsprit(mats, root):
     fore = (hi + 0.01, 0.0, interp(MAIN["keel"], hi) + 0.01)
     p.add(tube(tip, fore, r=0.005, n=6), mat=1)                       # bobstay
     p.add(box(fore, (0.05, 0.03, 0.04)), mat=1)
+    xe = AMA["x1"] - 0.14
+    for s in (1, -1):                                         # whisker stays to the ama bow eyes
+        p.add(tube(tip, (xe, s * AMA_Y, ama_deck_z(xe) + 0.02), r=0.004, n=6), mat=1)
     return p.obj("Bowsprit", [mats["carbon"], mats["metal"]], root)
 
 
@@ -989,14 +1060,14 @@ def build_decals(side, mats):
         p.add((vs, faces, [(0.0, 0.0)] * len(vs), [0] * len(faces)), mat=mat)
 
     zt = ama_deck_z(2.0)
-    tv, tf = _text_mesh("MAHANA", 0.30, bold=0.010)
-    add_flat(tv, tf, 2.10, zt - 0.26, 0, 0.004)
+    tv, tf = _text_mesh("MAHANA", 0.27, bold=0.009)
+    add_flat(tv, tf, 2.10, zt - 0.21, 0, 0.004)
     # sail number: yellow square (subdivided so it hugs the curve) with a black 28
     n = 6; w, h = 0.24, 0.20
     gv = [(-w / 2 + w * i / n, -h / 2 + h * j / n) for j in range(n + 1) for i in range(n + 1)]
     gf = [(j * (n + 1) + i, j * (n + 1) + i + 1, (j + 1) * (n + 1) + i + 1, (j + 1) * (n + 1) + i)
           for j in range(n) for i in range(n)]
-    xs = 3.45; zn = ama_deck_z(xs) - 0.30
+    xs = 3.20; zn = ama_deck_z(xs) - 0.20
     add_flat(gv, gf, xs, zn, 1, 0.003)
     nv, nf = _text_mesh("28", 0.15, bold=0.006)
     add_flat(nv, nf, xs, zn, 0, 0.005)
@@ -1019,7 +1090,7 @@ def main():
         "glass": material("Cabin_Glass", (0.03, 0.04, 0.06), 0.08, 0.2),
         "metal": material("Hardware_Metal", (0.70, 0.72, 0.74), 0.30, 0.9),
         "mast": material("Mast_Alloy", (0.78, 0.79, 0.80), 0.35, 0.8),
-        "tramp": material("Trampoline_Mesh", (0.03, 0.035, 0.04), 0.90),
+        "tramp": net_material("Trampoline_Mesh"),
         "foil": material("Foil_White", (0.88, 0.89, 0.90), 0.35),
         "rope": material("Rope", (0.12, 0.12, 0.14), 0.9),
         "rope_wire": material("Rigging_Wire", (0.55, 0.56, 0.58), 0.35, 0.9),
@@ -1030,7 +1101,6 @@ def main():
     root = bpy.data.objects.new("CorsairF27", None)
     scn.collection.objects.link(root)
     build_main_hull(mats, root)
-    build_outboard(mats, root)
     build_pulpits(mats, root)
     build_ama_side(1, mats, root)
     build_ama_side(-1, mats, root)

@@ -306,7 +306,7 @@
         "loa": 8.25,
         "beam": 5.82,
         "hullDepth": 1.38,
-        "mastHeight": 10.55,
+        "mastHeight": 11.0,
         "draft": 1.5,
         "waterlineOffsetY": 0.36,
         "hasFoils": false,
@@ -314,49 +314,49 @@
         "rudderCount": 1,
         "sailType": "soft_main",
         "hasJib": true,
-        "hullCenterOffset": 2.535,
+        "hullCenterOffset": 2.655,
         "slug": "corsair-f27"
       },
       "pivots": {
-        "Pivot_Mast": [
-          1.62,
-          1.448,
-          0.0
-        ],
         "Pivot_Boom": [
           1.508,
-          1.906,
-          0.0
+          1.835,
+          -0.0
         ],
         "Pivot_Centerboard": [
           1.12,
-          1.498,
-          0.0
-        ],
-        "Pivot_Rudder": [
-          -4.15,
-          0.75,
-          0.0
-        ],
-        "Pivot_Rudder_Kickup": [
-          -4.17,
-          0.17,
-          0.0
+          1.417,
+          -0.0
         ],
         "Pivot_Fold_Port": [
           2.0,
-          0.99,
-          -1.99
+          0.97,
+          -2.085
         ],
         "Pivot_Fold_Stbd": [
           2.0,
-          0.99,
-          1.99
+          0.97,
+          2.085
+        ],
+        "Pivot_Mast": [
+          1.62,
+          1.378,
+          -0.0
+        ],
+        "Pivot_Rudder": [
+          -4.15,
+          0.83,
+          -0.0
+        ],
+        "Pivot_Rudder_Kickup": [
+          -4.17,
+          0.53,
+          -0.0
         ]
       },
-      "bytes": 2145760,
-      "tris": 90950,
-      "updated": "2026-12-08T04:14:22Z",
+      "bytes": 2136624,
+      "tris": 90638,
+      "updated": "2026-12-08T04:28:18Z",
       "buildScript": "scripts/boat-pipeline/build_corsair-f27.py",
       "livery": "Mahana (Grant's photo, refs/corsair-f27/mahana_grant.jpg)"
     }
