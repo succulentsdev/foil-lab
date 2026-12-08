@@ -1,13 +1,17 @@
-// Terrain.shader — first pass at terrain.js's ground / tree / lakebed / underwater materials (MeshStandardMaterial with
-// vertex colours) on URP's PBR lighting, for the meshes TerrainView loads from the createTerrain() bake.
-// Ported from terrain.js now: vertex colour × material colour × instance colour (linear, as three), roughness / metalness,
-// the earth-curvature drop (GLSL_CURVATURE, k = 0.13, applied after the model matrix as VS_PROJECT does), the night
-// light scale (FS_LIGHTSCALE: outgoing light × uLightScale), sun shadows, flat shading for the rocks.
-// Not yet (Phase 3b-3b-2 / 3b-3b-3b, from terrain.js's patch snippets through glsl2hlsl.py): FS_GROUND / FS_DETAIL / FS_ORTHO ground
-// layers, the canopy normals and TREE_LIGHT, FS_HAZE / FS_FOG aerial perspective, kelp / bush sway, rock caustics.
-//
+// Terrain.shader — terrain.js's tree material and underwaterLife.js's rock / kelp / bush materials (MeshStandardMaterial
+// + their onBeforeCompile patches) on URP's PBR lighting, for the meshes TerrainView loads from the createTerrain() bake.
+// Common: vertex × material × instance colour (linear, as three), roughness / metalness, the earth-curvature drop
+// (GLSL_CURVATURE, after the model matrix as VS_PROJECT), sun shadows, three's per-material tone mapping.
+//   _FL_TREE   patchMaterial(treeMat, 'tree') + patchConiferLight: TREE_FS_AO (base→tip gradient, ground AO from the unit
+//              tree's local height), RE_Direct_Tree (wrapped diffuse × uTreeWrap), TREE_FS_RIM (back-lit rim), light scale,
+//              then FS_HAZE / FS_FOG converted from terrain.js (Generated/TerrainTreeFS.hlsl)
+//   _FL_KELP   swayMaterial: root-pinned current sway growing as aH^pw, root colour aKBase → tip instance colour
+//   _FL_MOSS   the boulders: slope-driven two-tone moss (world normal up, world-space patch noise) and the world-space
+//              Worley caustics gated by the direct sun (WATER_OPT 2 'sunGate')
+// Not here: env.js's underwater absorption wrapper on the underwater materials (the water's refraction pass, 3b-4).
 // Instanced meshes (_FL_INSTANCED): TerrainView draws them with Graphics.RenderMeshPrimitives; the instance's Unity-frame
-// object-to-world matrix and colour come from _FlInstMatrix / _FlInstColor[SV_InstanceID] (the group transform folded in).
+// object-to-world matrix and colour come from _FlInstMatrix / _FlInstColor[SV_InstanceID] (the group transform folded
+// in), and the kelp root colour from _FlInstBase.
 Shader "FoilLab/Terrain"
 {
     Properties
@@ -16,8 +20,9 @@ Shader "FoilLab/Terrain"
         _Roughness ("Roughness", Range(0, 1)) = 0.96
         _Metalness ("Metalness", Range(0, 1)) = 0
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 0.5
-        _LightScale ("Light scale (uLightScale: night 0.07, day 1)", Float) = 1
+        _LightScale ("Light scale (non-tree materials)", Float) = 1
         _VertexColors ("Use vertex colours", Float) = 1
+        _Sway ("Kelp sway (ax, az, pw)", Vector) = (0, 0, 1, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (three FrontSide = Back)", Float) = 2
         [Toggle(_FL_INSTANCED)] _Instanced ("Instanced", Float) = 0
         [Toggle(_FL_FLAT)] _Flat ("Flat shading", Float) = 0
@@ -27,21 +32,21 @@ Shader "FoilLab/Terrain"
     #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
     CBUFFER_START(UnityPerMaterial)
-        float4 _BaseColor;
+        float4 _BaseColor, _Sway;
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
         StructuredBuffer<float4x4> _FlInstMatrix;
         StructuredBuffer<float4> _FlInstColor;
+        StructuredBuffer<float4> _FlInstBase;   // kelp / bush root colour (aKBase), else unused
     #endif
 
     // terrain.js GLSL_CURVATURE: EARTH_RADIUS_WORLD = 6371000 × WORLD_SCALE (0.7)
-    #define FL_EARTH_RADIUS_WORLD 4459700.0
     float FL_CurvatureDrop(float3 worldPos, float3 camPos)
     {
         float2 d = worldPos.xz - camPos.xz;
-        return dot(d, d) * (0.87 / (2.0 * FL_EARTH_RADIUS_WORLD));
+        return dot(d, d) * (0.87 / (2.0 * 4459700.0));
     }
 
     struct FL_TerrainAttributes
@@ -49,24 +54,35 @@ Shader "FoilLab/Terrain"
         float3 positionOS : POSITION;
         float3 normalOS : NORMAL;
         float4 color : COLOR;
+        float2 uv1 : TEXCOORD1;   // aH (kelp / bush height along the plant, 0 at the root)
         uint instanceID : SV_InstanceID;
     };
 
-    // object -> world (Unity frame) position, normal and the instance tint
-    void FL_TerrainWorld(FL_TerrainAttributes IN, out float3 posWS, out float3 nrmWS, out float3 tint)
+    float4x4 FL_ObjectToWorld(uint id)
     {
-        tint = 1;
         #if defined(_FL_INSTANCED)
-            float4x4 M = _FlInstMatrix[IN.instanceID];
-            posWS = mul(M, float4(IN.positionOS, 1)).xyz;
-            float3x3 M3 = (float3x3)M;
-            float3 s2 = float3(dot(M3._m00_m10_m20, M3._m00_m10_m20), dot(M3._m01_m11_m21, M3._m01_m11_m21), dot(M3._m02_m12_m22, M3._m02_m12_m22));
-            nrmWS = normalize(mul(M3, IN.normalOS / max(s2, 1e-12)));   // inverse transpose of R·S
-            tint = _FlInstColor[IN.instanceID].rgb;
+            return _FlInstMatrix[id];
         #else
-            posWS = TransformObjectToWorld(IN.positionOS);
-            nrmWS = TransformObjectToWorldNormal(IN.normalOS);
+            return UNITY_MATRIX_M;
         #endif
+    }
+
+    // object -> world (Unity frame) position and normal; kelp sway applied in object space first (web: transformed.x / z)
+    void FL_TerrainWorld(FL_TerrainAttributes IN, out float3 posWS, out float3 nrmWS)
+    {
+        float4x4 M = FL_ObjectToWorld(IN.instanceID);
+        float3 p = IN.positionOS;
+        #if defined(_FL_KELP)
+            float3 kbU = mul(M, float4(0, 0, 0, 1)).xyz;
+            float3 kb = float3(kbU.x, kbU.y, -kbU.z);                          // the root, web world
+            float sway = pow(max(IN.uv1.x, 0.0), _Sway.z), t = _Time.y;
+            p.x += sin(t * 1.4 + kb.x * 0.4 + kb.z * 0.3) * _Sway.x * sway;
+            p.z -= cos(t * 1.1 + kb.z * 0.5) * _Sway.y * sway;                // web +z = Unity -z (object frame mirrored)
+        #endif
+        posWS = mul(M, float4(p, 1)).xyz;
+        float3x3 M3 = (float3x3)M;
+        float3 s2 = float3(dot(M3._m00_m10_m20, M3._m00_m10_m20), dot(M3._m01_m11_m21, M3._m01_m11_m21), dot(M3._m02_m12_m22, M3._m02_m12_m22));
+        nrmWS = normalize(mul(M3, IN.normalOS / max(s2, 1e-12)));   // inverse transpose of R·S
     }
     ENDHLSL
 
@@ -86,60 +102,173 @@ Shader "FoilLab/Terrain"
             #pragma fragment Frag
             #pragma multi_compile_local _ _FL_INSTANCED
             #pragma multi_compile_local _ _FL_FLAT
+            #pragma multi_compile_local _ _FL_TREE _FL_KELP _FL_MOSS
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-            #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping(): three tone-maps per material
+            #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping(), cameraPosition (web), FL_ToWeb
+
+            // terrain.js varyings used by the converted haze / fog (web frame)
+            static float3 vTerWorld;
+            static float2 vTerLocal;
+            static float vTerFogDepth, vTerDetail, vTerH, vTerSlope;
+            #if defined(_FL_TREE) && !defined(SHADER_STAGE_VERTEX)
+                #include "Generated/TerrainTreeFS.hlsl"
+                // TREE_LIGHT (terrain.js; LOOK.firewatch / LOOK.forest), set by TerrainView
+                float3 uTreeSun, uTreeRimCol, uTreeGrad, uTreeTip;
+                float uTreeWrap;
+            #endif
+            #if defined(_FL_MOSS)
+                float3 uMossA, uMossB, uCauT;
+                float4 uCauS;
+                float2 uMossRamp;
+                float uMossCover;
+                // underwaterLife.js RK_LACE
+                float2 rkH(float2 p) { p = float2(dot(p, float2(127.1, 311.7)), dot(p, float2(269.5, 183.3))); return frac(sin(p) * 43758.5453); }
+                float rkLace(float2 p, float t, float w)
+                {
+                    float2 i = floor(p), f = frac(p); float d1 = 8.0, d2 = 8.0;
+                    [unroll] for (int y = -1; y <= 1; y++) [unroll] for (int x = -1; x <= 1; x++)
+                    {
+                        float2 g = float2(x, y); float2 o = 0.5 + 0.5 * sin(t + 6.2831 * rkH(i + g)); float2 r = g + o - f; float d = dot(r, r);
+                        if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d;
+                    }
+                    return 1.0 - smoothstep(0.0, w, sqrt(d2) - sqrt(d1));
+                }
+            #endif
 
             struct V2F
             {
                 float4 positionCS : SV_POSITION;
                 float3 posWS : TEXCOORD0;       // before the curvature drop (lighting and shadows use the true surface)
                 float3 nrmWS : TEXCOORD1;
-                float3 albedo : TEXCOORD2;
+                float3 albedo : TEXCOORD2;      // material × vertex × instance colour (kelp: tip colour)
+                float4 ter : TEXCOORD3;         // vTerWorld (web, dropped), vTerFogDepth
+                float4 aux : TEXCOORD4;         // tree: unit-tree local position (vTreeLoc); kelp: root colour, aH
             };
 
             V2F Vert(FL_TerrainAttributes IN)
             {
                 V2F o;
-                float3 posWS, nrmWS, tint;
-                FL_TerrainWorld(IN, posWS, nrmWS, tint);
+                float3 posWS, nrmWS;
+                FL_TerrainWorld(IN, posWS, nrmWS);
+                float3 tint = 1;
+                #if defined(_FL_INSTANCED)
+                    tint = _FlInstColor[IN.instanceID].rgb;
+                #endif
                 float3 vc = _VertexColors > 0.5 ? IN.color.rgb : 1;
                 o.albedo = _BaseColor.rgb * vc * tint;
+                o.aux = float4(IN.positionOS.x, IN.positionOS.y, -IN.positionOS.z, 0);   // three's position (web object frame)
+                #if defined(_FL_KELP)
+                    float3 kbase = 1;
+                    #if defined(_FL_INSTANCED)
+                        kbase = _FlInstBase[IN.instanceID].rgb;
+                    #endif
+                    o.aux = float4(kbase, IN.uv1.x);
+                #endif
                 o.posWS = posWS; o.nrmWS = nrmWS;
-                float3 drawn = posWS; drawn.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
-                o.positionCS = TransformWorldToHClip(drawn);
+                float drop = FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
+                float3 drawn = posWS; drawn.y -= drop;
+                float3 vpos = TransformWorldToView(drawn);
+                o.ter = float4(FL_ToWeb(drawn), -vpos.z);
+                o.positionCS = TransformWViewToHClip(vpos);
                 return o;
             }
 
+            #if !defined(SHADER_STAGE_VERTEX)
             float4 Frag(V2F i, bool front : SV_IsFrontFace) : SV_Target
             {
+                vTerWorld = i.ter.xyz; vTerFogDepth = i.ter.w;
                 float3 n = normalize(i.nrmWS);
                 #if defined(_FL_FLAT)
                     n = normalize(cross(ddy(i.posWS), ddx(i.posWS)));
                 #else
                     n = front ? n : -n;   // three's DoubleSide flips back-face normals
                 #endif
+                float3 albedo = i.albedo;
+                float3 webPos = FL_ToWeb(i.posWS);
+
+                #if defined(_FL_TREE)
+                {   // TREE_FS_AO (vTreeLoc = the unit tree's position)
+                    float3 tl = i.aux.xyz;
+                    float tH = clamp(tl.y, 0.0, 1.0);
+                    float tR = length(tl.xz);
+                    float rMax = max(0.2 * (1.0 - 0.85 * tH), 0.03);
+                    float ao = lerp(1.0 - uTreeGrad.z, 1.0, smoothstep(0.0, uTreeGrad.y, tH)) * lerp(0.8, 1.0, smoothstep(0.15, 0.85, tR / rMax));
+                    float3 grad = lerp((float3)uTreeGrad.x, (float3)1.0, smoothstep(0.0, 0.55, tH)) * lerp((float3)1.0, uTreeTip, smoothstep(0.55, 1.0, tH));
+                    albedo *= ao * grad;
+                }
+                #elif defined(_FL_KELP)
+                {   // color_fragment replaced: root colour → tip (instance) colour along aH
+                    float kh = i.aux.w;
+                    albedo = _BaseColor.rgb * lerp(i.aux.rgb * (0.75 + 0.25 * smoothstep(0.0, 0.2, kh)), i.albedo / max(_BaseColor.rgb, 1e-5), smoothstep(0.05, 0.95, kh));
+                }
+                #elif defined(_FL_MOSS)
+                {   // world-up faces take the moss (web world position for the patch noise)
+                    float mUp = n.y;
+                    float3 mWp = webPos;
+                    float mN = 0.5 + 0.5 * sin(mWp.x * 3.1 + 1.7 * sin(mWp.z * 2.3)) * sin(mWp.z * 3.7 + 1.3 * sin(mWp.x * 1.9));
+                    float mM = smoothstep(uMossRamp.x, uMossRamp.y, mUp) * smoothstep(1.0 - uMossCover - 0.25, 1.0 - uMossCover + 0.2, mN + 0.4 * mUp);
+                    albedo = lerp(albedo, lerp(uMossB, uMossA, mN), 0.92 * mM);
+                }
+                #endif
+
                 InputData d = (InputData)0;
                 d.positionWS = i.posWS;
                 d.normalWS = n;
                 d.viewDirectionWS = SafeNormalize(GetWorldSpaceViewDir(i.posWS));
                 d.shadowCoord = TransformWorldToShadowCoord(i.posWS);
-                d.bakedGI = SampleSH(n) * _EnvIntensity;
+                d.bakedGI = SampleSH(n);
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = i.albedo;
+                s.albedo = albedo;
                 s.metallic = _Metalness;
                 s.smoothness = 1 - _Roughness;
-                s.occlusion = 1;
+                s.occlusion = _EnvIntensity;   // URP's occlusion scales only the image-based light, as envMapIntensity
                 s.alpha = 1;
-                float4 c = UniversalFragmentPBR(d, s);
-                c.rgb *= _LightScale;   // FS_LIGHTSCALE (no emissive here)
-                return float4(toneMapping(c.rgb), 1);   // <tonemapping_fragment>, as TerrainGround (haze / fog: 3b-3b-3b)
+                float3 c = UniversalFragmentPBR(d, s).rgb;
+
+                // the direct sun's diffuse irradiance × albedo, three's units (URP's light intensity carries three's 1/π)
+                Light L = GetMainLight(d.shadowCoord);
+                float ndl = dot(n, L.direction);
+                float3 sunDiffuse = L.color * L.shadowAttenuation * L.distanceAttenuation * albedo * (1.0 - _Metalness);
+                #if defined(_FL_TREE)
+                    float wrap = max(saturate((ndl + 0.55) / 1.55) - saturate(ndl), 0.0);
+                    c += sunDiffuse * wrap * uTreeWrap;                                  // RE_Direct_Tree
+                    float3 sunW = normalize(float3(uTreeSun.x, uTreeSun.y, -uTreeSun.z)); // web -> Unity
+                    float3 vd = normalize(_WorldSpaceCameraPos - i.posWS);                // vViewPosition = -mvPosition: surface -> camera
+                    float edge = pow(1.0 - saturate(abs(dot(n, -vd))), 3.0);
+                    float back = smoothstep(-0.1, 0.75, dot(vd, sunW));
+                    c += uTreeRimCol * albedo * (1.0 - _Metalness) * edge * back * 2.2;   // TREE_FS_RIM (indirect diffuse)
+                    c *= uLightScale;                                                    // FS_LIGHTSCALE
+                #elif defined(_FL_MOSS)
+                {   // world-space Worley caustics on the boulders, gated by the sun's direct diffuse (WATER_OPT 2)
+                    float3 cWp = webPos;
+                    float cD = max(-cWp.y, 0.0), cT = _Time.y * uCauT.z;
+                    float2 cp = cWp.xz * uCauT.x;
+                    float c1 = rkLace(cp + float2(0.31, -0.17) * cT, cT, uCauT.y);
+                    float2 cp2 = float2(0.8 * cp.x + 0.6 * cp.y, -0.6 * cp.x + 0.8 * cp.y);   // GLSL mat2(0.8, -0.6, 0.6, 0.8) * cp
+                    float c2 = rkLace(cp2 * 1.37 - float2(0.31, -0.17) * cT * 1.1 + 5.3, cT * 1.21, uCauT.y);
+                    float cA = pow(clamp(0.65 * c1 * c2 + 0.18 * (c1 + c2), 0.0, 1.5), 1.35);
+                    float cF = (1.0 + 0.6 * (1.0 - smoothstep(0.0, uCauS.y, cD))) * exp(-cD * uCauS.z) * (1.0 - smoothstep(0.4 * uCauS.w, uCauS.w, cD));
+                    float3 cauLight = albedo * float3(1.0, 0.97, 0.85) * cA * cF * uCauS.x * 0.9;
+                    float sunGate = saturate(dot(sunDiffuse * saturate(ndl), float3(0.3, 0.6, 0.1)) * 1.4);
+                    c += cauLight * sunGate;
+                    c *= _LightScale;
+                }
+                #else
+                    c *= _LightScale;
+                #endif
+
+                _glFragColor = float4(toneMapping(c), 1.0);   // <tonemapping_fragment>
+                #if defined(_FL_TREE)
+                    ter_post();                               // FS_HAZE, then FS_FOG
+                #endif
+                return _glFragColor;
             }
+            #endif
             ENDHLSL
         }
 
@@ -155,14 +284,15 @@ Shader "FoilLab/Terrain"
             #pragma vertex VertShadow
             #pragma fragment FragNull
             #pragma multi_compile_local _ _FL_INSTANCED
+            #pragma multi_compile_local _ _FL_KELP
             #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
             float3 _LightDirection, _LightPosition;
 
             float4 VertShadow(FL_TerrainAttributes IN) : SV_POSITION
             {
-                float3 posWS, nrmWS, tint;
-                FL_TerrainWorld(IN, posWS, nrmWS, tint);
+                float3 posWS, nrmWS;
+                FL_TerrainWorld(IN, posWS, nrmWS);
                 #if defined(_CASTING_PUNCTUAL_LIGHT_SHADOW)
                     float3 L = normalize(_LightPosition - posWS);
                 #else
@@ -192,11 +322,12 @@ Shader "FoilLab/Terrain"
             #pragma vertex VertDepth
             #pragma fragment FragNull
             #pragma multi_compile_local _ _FL_INSTANCED
+            #pragma multi_compile_local _ _FL_KELP
 
             float4 VertDepth(FL_TerrainAttributes IN) : SV_POSITION
             {
-                float3 posWS, nrmWS, tint;
-                FL_TerrainWorld(IN, posWS, nrmWS, tint);
+                float3 posWS, nrmWS;
+                FL_TerrainWorld(IN, posWS, nrmWS);
                 posWS.y -= FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
                 return TransformWorldToHClip(posWS);
             }

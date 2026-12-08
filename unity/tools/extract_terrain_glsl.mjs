@@ -60,6 +60,15 @@ ${G.FS_FOG}
   writeFileSync(path.join(out, file + '.glsl'), glsl);
 }
 
+// the tree material (patchMaterial(treeMat, U, 'tree'): no TERRAIN_DETAIL / GROUND) only keeps the haze and fog
+writeFileSync(path.join(out, 'TERRAIN_TREE_FS.glsl'), `// terrain.js patchMaterial(treeMat, U, 'tree'): the haze / fog after tone mapping
+${G.FS_DECL}
+void ter_post() {
+${G.FS_HAZE}
+${G.FS_FOG}
+}
+`);
+
 // ---- uniforms ---------------------------------------------------------------------------------------------------
 const THREE = await import('three');
 // createTerrain with no DEM data (no createImageBitmap here) leaves the grids unbuilt; the uniforms object U is complete

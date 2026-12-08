@@ -10,4 +10,5 @@ mkdir -p "$gen"
 conv() { python3 "$here/glsl2hlsl.py" "$out/$1.glsl" "$gen/$2.hlsl" --prefix ter_fs --stage fragment --varyings "$out/$2.json" --source-note "terrain.js $1 (patchMaterial 'ground' snippets)"; }
 conv TERRAIN_GROUND_FS TerrainGroundFS
 conv TERRAIN_GROUND_FS_LITE TerrainGroundFSLite
+conv TERRAIN_TREE_FS TerrainTreeFS
 echo "build_terrain_shaders: wrote $gen/TerrainGroundFS*.hlsl and Runtime/Presentation/Generated/TerrainLookData.cs"

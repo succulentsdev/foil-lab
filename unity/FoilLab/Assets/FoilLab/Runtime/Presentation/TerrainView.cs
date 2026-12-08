@@ -5,7 +5,8 @@
 // Frames: the bake is in the web frame. Vertices and normals are mirrored in z with the winding reversed, and every
 // matrix M becomes F·M·F (F = diag(1, 1, -1)), so world = F·(web world) as SimToUnity. Put this on an object at the
 // origin (terrain.js's group sits at the slide shift, 0 for the CdA course).
-// Not drawn yet: terrain.lights (night Points shader) and terrain.uwRockShadows (needs its generated texture): 3b-3b-3b.
+// Night shore lights: FoilLab/TerrainLights. Not drawn: terrain.uwRockShadows (soft contact decals under the boulders,
+// a generated texture on a MeshBasicMaterial; the boulders' own shading carries them).
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -16,9 +17,12 @@ namespace FoilLab
     {
         [Tooltip("Data/Baked/terrain/terrain-high.bytes (unity/tools/extract_terrain.mjs)")] [SerializeField] TextAsset bake;
         [SerializeField] Shader terrainShader;
+        [Tooltip("FoilLab/TerrainLights (night shore lights)")] [SerializeField] Shader lightsShader;
         [SerializeField] bool day = true;
         [Tooltip("Also draw the DEM grids and lake beds (off: TerrainGroundView / Environment View's Terrain Ground draws them)")]
         [SerializeField] bool drawGround;
+        [Tooltip("Optional: follow its Day switch and the sun direction (TREE_LIGHT.uTreeSun / uFogSunDir)")]
+        [SerializeField] EnvironmentView environment;
         [Tooltip("Data/Baked/cda-near.png.bytes, cda-mid, cda-far (copies of assets/cda-*.png)")]
         [SerializeField] TextAsset demNear, demMid, demFar;
         [Tooltip("Data/Baked/shore-field.png.bytes and shore-sdf.bin.bytes (as on Environment View)")]
@@ -27,15 +31,16 @@ namespace FoilLab
         public TerrainQueries Queries { get; private set; }
         public TerrainBake Bake { get; private set; }
 
-        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; }
+        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; }
         readonly List<Batch> _batches = new List<Batch>();
         readonly List<Material> _mats = new List<Material>();
         readonly List<Mesh> _meshes = new List<Mesh>();
         Material[] _plain, _inst;
         bool _appliedDay;
+        Material _lightsMat; ComputeBuffer _lights; int _lightCount; Bounds _lightBounds;
 
         static readonly Matrix4x4 F = Matrix4x4.Scale(new Vector3(1, 1, -1));
-        static readonly int IdInstM = Shader.PropertyToID("_FlInstMatrix"), IdInstC = Shader.PropertyToID("_FlInstColor");
+        static readonly int IdInstM = Shader.PropertyToID("_FlInstMatrix"), IdInstC = Shader.PropertyToID("_FlInstColor"), IdInstK = Shader.PropertyToID("_FlInstBase");
 
         void Awake()
         {
@@ -68,7 +73,8 @@ namespace FoilLab
             foreach (var e in Bake.Meshes)
             {
                 if (!drawGround && IsGround(e.Name)) continue;
-                if (e.Kind == TerrainBake.Kind.Points || e.Name == "terrain.uwRockShadows") { skipped++; continue; }
+                if (e.Kind == TerrainBake.Kind.Points) { if (e.Name == "terrain.lights") BuildLights(e); else skipped++; continue; }
+                if (e.Name == "terrain.uwRockShadows") { skipped++; continue; }
                 var info = Bake.Materials[e.Material];
                 if (info.type == "MeshBasicMaterial" || info.type == "ShaderMaterial") { skipped++; continue; }
                 var mesh = GetMesh(e, meshCache);
@@ -92,7 +98,17 @@ namespace FoilLab
                         m = new ComputeBuffer(n, 64), c = new ComputeBuffer(n, 16),
                         cast = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receive = receive };
                     bt.m.SetData(M); bt.c.SetData(C);
-                    bt.mpb.SetBuffer(IdInstM, bt.m); bt.mpb.SetBuffer(IdInstC, bt.c);
+                    // aKBase (InstancedBufferAttribute, kelp / bush root colour); a 1-element stand-in elsewhere
+                    var kb = e.Get("aKBase");
+                    bt.k = new ComputeBuffer(kb != null && kb.MeshPerAttribute > 0 ? n : 1, 16);
+                    if (kb != null && kb.MeshPerAttribute > 0)
+                    {
+                        var K = new Vector4[n]; var kf = kb.Floats;
+                        for (int i = 0; i < n; i++) K[i] = new Vector4(kf[i * 3], kf[i * 3 + 1], kf[i * 3 + 2], 1);
+                        bt.k.SetData(K);
+                    }
+                    else bt.k.SetData(new[] { Vector4.one });
+                    bt.mpb.SetBuffer(IdInstM, bt.m); bt.mpb.SetBuffer(IdInstC, bt.c); bt.mpb.SetBuffer(IdInstK, bt.k);
                     _batches.Add(bt);
                 }
                 else
@@ -109,7 +125,33 @@ namespace FoilLab
                     go.isStatic = true;
                 }
             }
-            if (skipped > 0) Debug.Log($"TerrainView: {skipped} meshes left for 3b-3b-3b (night lights, rock shadow decals)");
+            if (skipped > 0) Debug.Log($"TerrainView: {skipped} meshes not drawn (rock contact-shadow decals)");
+        }
+
+        // terrain.lights (LIGHT_VS / LIGHT_FS): position, aColor, aSize, aPhase per light -> _FlLights
+        void BuildLights(TerrainBake.MeshEntry e)
+        {
+            if (lightsShader == null) return;
+            var P = e.Get("position")?.Floats; var C = e.Get("aColor")?.Floats; var S = e.Get("aSize")?.Floats; var Ph = e.Get("aPhase")?.Floats;
+            if (P == null || C == null || S == null || Ph == null) return;
+            int n = P.Length / 3; if (n == 0) return;
+            var M = transform.localToWorldMatrix * F * ToUnity(e.Matrix) * F;
+            var data = new float[n * 8];
+            for (int i = 0; i < n; i++)
+            {
+                var w = M.MultiplyPoint3x4(new Vector3(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]));
+                if (i == 0) _lightBounds = new Bounds(w, Vector3.one); else _lightBounds.Encapsulate(w);
+                data[i * 8] = w.x; data[i * 8 + 1] = w.y; data[i * 8 + 2] = w.z; data[i * 8 + 3] = S[i];
+                data[i * 8 + 4] = C[i * 3]; data[i * 8 + 5] = C[i * 3 + 1]; data[i * 8 + 6] = C[i * 3 + 2]; data[i * 8 + 7] = Ph[i];
+            }
+            _lightBounds.Expand(100f);
+            _lights = new ComputeBuffer(n, 32); _lights.SetData(data); _lightCount = n;
+            _lightsMat = new Material(lightsShader) { name = "terrain lights" };
+            _lightsMat.SetBuffer("_FlLights", _lights);
+            var info = Bake.Materials[e.Material];
+            var it = PatchVal(info.json, "uIntensity");
+            _lightsMat.SetFloat("uIntensity", it != null ? it[0] : 1.6f);
+            _mats.Add(_lightsMat);
         }
 
         static bool IsGround(string n) => n == "terrain.near" || n == "terrain.mid" || n == "terrain.far" || n == "terrain.bed" || n == "terrain.bedFar";
@@ -132,6 +174,13 @@ namespace FoilLab
             for (int i = 0; i < n; i++) v[i] = new Vector3(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]);
             var mesh = new Mesh { name = e.Name, indexFormat = n > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
             mesh.vertices = v;
+            var aH = e.Get("aH");   // kelp / bush: height along the plant (sway weight, colour ramp) -> uv1.x
+            if (aH != null && aH.MeshPerAttribute == 0 && aH.Count == n)
+            {
+                var hv = new Vector2[n]; var hf = aH.Floats;
+                for (int i = 0; i < n; i++) hv[i] = new Vector2(hf[i], 0);
+                mesh.SetUVs(1, hv);
+            }
             if (nrm != null)
             {
                 var N = nrm.Floats; var nv = new Vector3[n];
@@ -168,15 +217,50 @@ namespace FoilLab
             m.SetFloat("_Cull", (float)(info.side == 2 ? CullMode.Off : info.side == 1 ? CullMode.Front : CullMode.Back));
             if (instanced) { m.EnableKeyword("_FL_INSTANCED"); m.SetFloat("_Instanced", 1); }
             if (info.flatShading) { m.EnableKeyword("_FL_FLAT"); m.SetFloat("_Flat", 1); }
+            var j = info.json;
+            if (j.Contains("\"treeLight\":true"))
+            {
+                m.EnableKeyword("_FL_TREE");   // patchMaterial 'tree' + patchConiferLight
+                foreach (var u in new[] { "uTreeSun", "uTreeRimCol", "uTreeGrad", "uTreeTip" }) { var v = PatchVal(j, u); if (v != null) m.SetVector(u, new Vector4(v[0], v[1], v[2], 0)); }
+                var w = PatchVal(j, "uTreeWrap"); if (w != null) m.SetFloat("uTreeWrap", w[0]);
+            }
+            else if (PatchVal(j, "sway") is float[] sw)
+            {
+                m.EnableKeyword("_FL_KELP");
+                m.SetVector("_Sway", new Vector4(sw[0], sw[1], sw[2], 0));
+            }
+            else if (j.Contains("\"caustics\":"))
+            {
+                m.EnableKeyword("_FL_MOSS");
+                foreach (var u in new[] { "uMossA", "uMossB", "uCauT", "uCauS", "uMossRamp" })
+                {
+                    var v = PatchVal(j, u); if (v == null) continue;
+                    m.SetVector(u, new Vector4(v[0], v[1], v.Length > 2 ? v[2] : 0, v.Length > 3 ? v[3] : 0));
+                }
+                var c = PatchVal(j, "uMossCover"); if (c != null) m.SetFloat("uMossCover", c[0]);
+            }
             arr[index] = m; _mats.Add(m);
             return m;
         }
 
-        /// <summary>terrain.js applyMode: ground and tree colour tint (night 0.8, 0.9, 1.05; day white) and uLightScale
-        /// (night 0.07, day 1). The bake was taken at night, so other materials keep their baked colour.</summary>
+        /// <summary>A number or array from the material's bake JSON (its patch uniforms, sway); null when absent.</summary>
+        static float[] PatchVal(string json, string name)
+        {
+            var mt = System.Text.RegularExpressions.Regex.Match(json, "\"" + name + "\":(\\[[^\\]]*\\]|-?[0-9.eE+-]+)");
+            if (!mt.Success) return null;
+            var parts = mt.Groups[1].Value.Trim('[', ']').Split(',');
+            var f = new float[parts.Length];
+            for (int i = 0; i < parts.Length; i++) f[i] = float.Parse(parts[i], System.Globalization.CultureInfo.InvariantCulture);
+            return f;
+        }
+
+        /// <summary>terrain.js applyMode + app.js setTimeOfDay: ground / tree colour tint (night 0.8, 0.9, 1.05; day
+        /// white); the tree's haze / fog / light-scale uniforms per mode (TerrainLookData, atmosphere.js's fog by day).
+        /// Underwater materials are not patchMaterial'd: no tint, no light scale.</summary>
         void ApplyMode()
         {
             _appliedDay = day;
+            var table = day ? TerrainLookData.GroundDay : TerrainLookData.GroundNight;
             for (int i = 0; i < Bake.Materials.Count; i++)
             {
                 var info = Bake.Materials[i];
@@ -186,7 +270,19 @@ namespace FoilLab
                 {
                     if (m == null) continue;
                     m.SetVector("_BaseColor", new Vector4(c.r, c.g, c.b, 1));   // linear already: SetColor would linearise again
-                    m.SetFloat("_LightScale", day ? 1f : 0.07f);
+                    m.SetFloat("_LightScale", 1f);
+                    if (!tinted) continue;
+                    foreach (var e in table)
+                    {
+                        if (e.Kind == EnvLookData.K.Float) m.SetFloat(e.Name, e.V[0]);
+                        else if (e.Kind == EnvLookData.K.Vector) m.SetVector(e.Name, new Vector4(e.V[0], e.V[1], e.V[2], e.V[3]));
+                    }
+                    if (day)
+                    {
+                        var fc = EnvLookData.AtmFogColor;
+                        m.SetVector("uFogColor", new Vector4(fc[0], fc[1], fc[2], 0));
+                        m.SetFloat("uFogDensity", EnvLookData.AtmFogDensity);
+                    }
                 }
             }
         }
@@ -194,7 +290,23 @@ namespace FoilLab
         void Update()
         {
             if (Bake == null) return;
+            if (environment != null)
+            {
+                day = environment.Day;
+                if (environment.WaterMaterial != null)
+                {
+                    var md = environment.WaterMaterial.GetVector("uMoonDir");   // env's moon / sun direction (web frame)
+                    var sun = new Vector4(md.x, md.y, md.z, 0).normalized;
+                    foreach (var m in _mats) { m.SetVector("uTreeSun", sun); m.SetVector("uFogSunDir", sun); }
+                }
+            }
             if (_appliedDay != day) ApplyMode();
+            if (!day && _lightsMat != null)   // applyMode: lightsPoints.visible = night
+            {
+                foreach (var e in TerrainLookData.GroundNight) if (e.Name == "uHazeDensity") _lightsMat.SetFloat("uHazeDensity", e.V[0]);   // shares U.uHazeDensity
+                var lp = new RenderParams(_lightsMat) { worldBounds = _lightBounds, layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                Graphics.RenderPrimitives(lp, MeshTopology.Triangles, _lightCount * 6);
+            }
             foreach (var b in _batches)
             {
                 var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = b.cast, receiveShadows = b.receive, layer = gameObject.layer };
@@ -204,7 +316,8 @@ namespace FoilLab
 
         void OnDestroy()
         {
-            foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); }
+            foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); b.k?.Release(); }
+            _lights?.Release();
             foreach (var m in _mats) Destroy(m);
             foreach (var m in _meshes) Destroy(m);
         }

@@ -19,7 +19,7 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-3b-1 Terrain ground geometry (DEM grids, lake bed, far bed), baked from terrain.js | **done, awaiting first compile in Unity** |
 | 3b-3b-3a Trees, ridge tree lines, underwater life (full createTerrain bake, instanced); terrain queries | **done, awaiting first compile in Unity** |
 | 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, canopy, haze / fog), converted | **done, awaiting first compile in Unity** |
-| 3b-3b-3b Tree / underwater materials (canopy light, kelp sway, caustics), night shore lights; the town is off in app.js | next |
+| 3b-3b-3b Tree / underwater materials (conifer light, haze / fog, kelp sway, moss, caustics), night shore lights | **done, awaiting first compile in Unity** |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
@@ -251,6 +251,26 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
 - Known difference: the converter samples every texture at mip 0, so the ortho albedo will shimmer at a distance where
   three uses mipmaps with anisotropy. If it is visible, the fix is a SAMPLE_TEXTURE2D (with derivatives) for these two.
 - Trees (Terrain.shader) are now tone-mapped like the ground; their haze / fog and canopy light are 3b-3b-3b.
+
+### Phase 3b-3b-3b contents: tree and underwater materials, night lights
+
+- The bake now records each material's patch parameters (extract_terrain.mjs runs its onBeforeCompile on a stand-in
+  shader with three's chunk markers): TREE_LIGHT for the trees, the sway amplitudes for kelp (0.28 / 0.20, aH^1.6) and
+  bushes (0.07 / 0.05, aH^1.3), moss and caustic uniforms for the boulders (cover 0.82, ramp 0.3–0.78, caustic strength
+  1.65, the 'sunGate' variant).
+- `Terrain.shader` variants: `_FL_TREE` (TREE_FS_AO gradient, RE_Direct_Tree wrap 0.4, TREE_FS_RIM, uLightScale, then
+  FS_HAZE / FS_FOG converted as `Generated/TerrainTreeFS.hlsl`), `_FL_KELP` (root-pinned sway in the shadow and depth
+  passes too; root colour aKBase → tip instance colour), `_FL_MOSS` (moss on up-facing faces, Worley caustics gated by
+  the sun's direct diffuse). Ported by hand where they hook three's lighting internals; same formulas.
+- `TerrainLights.shader`: the 2,340 night lights as screen quads (point size, sub-pixel dimming, twinkle beyond 700 m,
+  haze extinction with the ground's night uHazeDensity), additive, night only.
+- `TerrainView`: kelp aH -> uv1, aKBase -> a per-instance buffer; tree uniforms per mode (as the ground); optional
+  Environment reference to follow its Day switch and the sun direction. Assign Lights Shader = `FoilLab/TerrainLights`.
+- Underwater materials get no light scale and no tint (the web does not patch them); env.js's underwater absorption on
+  them belongs to the refraction pass (3b-4). Not drawn: `terrain.uwRockShadows` (contact decals from a generated
+  texture).
+- Checked: the tree haze / fog GLSL compiles in headless Chrome; the bake and its golden file were regenerated together
+  and the reader mirror still matches.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

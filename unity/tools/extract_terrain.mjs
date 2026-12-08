@@ -132,6 +132,21 @@ for (const m of mats) {
     color: m.color ? [m.color.r, m.color.g, m.color.b] : [1, 1, 1], roughness: m.roughness ?? 1, metalness: m.metalness ?? 0,
     envMapIntensity: m.envMapIntensity ?? 1, side: m.side, vertexColors: !!m.vertexColors, flatShading: !!m.flatShading,
     transparent: !!m.transparent, opacity: m.opacity, depthWrite: m.depthWrite !== false, blending: m.blending };
+  // the onBeforeCompile patch's own parameters: run it on a stand-in shader with three's chunk markers and keep the
+  // numeric uniforms it binds, plus the numbers it bakes into the text (kelp sway amplitudes, caustic variant)
+  if (!m.isShaderMaterial && typeof m.onBeforeCompile === 'function' && Object.hasOwn(m, 'onBeforeCompile')) {
+    const marks = ['common', 'begin_vertex', 'project_vertex', 'color_fragment', 'normal_fragment_begin', 'normal_fragment_maps', 'roughnessmap_fragment',
+      'lights_physical_pars_fragment', 'lights_fragment_maps', 'lights_fragment_end', 'emissivemap_fragment', 'opaque_fragment', 'tonemapping_fragment', 'colorspace_fragment'];
+    const sh = { uniforms: {}, vertexShader: marks.map((k) => `#include <${k}>`).join('\n'), fragmentShader: marks.map((k) => `#include <${k}>`).join('\n') };
+    m.onBeforeCompile(sh, {});
+    const pu = Object.fromEntries(Object.entries(sh.uniforms).map(([k, u]) => [k, num(u && u.value)]).filter(([, v]) => v !== undefined));
+    const patch = { uniforms: pu };
+    const sx = sh.vertexShader.match(/transformed\.x \+= sin\([^;]*\) \* ([\d.]+) \* sway/), sz = sh.vertexShader.match(/transformed\.z \+= cos\([^;]*\) \* ([\d.]+) \* sway/), sp = sh.vertexShader.match(/pow\(aH, ([\d.]+)\)/);
+    if (sx && sz && sp) patch.sway = [Number(sx[1]), Number(sz[1]), Number(sp[1])];
+    if (sh.fragmentShader.includes('rkLace')) patch.caustics = sh.fragmentShader.includes('sunGate') ? 'sunGate' : 'emissive';
+    if (sh.fragmentShader.includes('RE_Direct_Tree')) patch.treeLight = true;
+    j.patch = patch;
+  }
   if (m.isShaderMaterial) j.uniforms = Object.fromEntries(Object.entries(m.uniforms).map(([k, u]) => [k, num(u.value)]).filter(([, v]) => v !== undefined));
   str(JSON.stringify(j));
   golden.push(`material ${JSON.stringify(j)}`);
