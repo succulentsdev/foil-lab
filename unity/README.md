@@ -154,6 +154,24 @@ terrain.js's baked CdA shore field (`Data/Baked/shore-field.png.bytes`, `shore-s
 premultiplies alpha, so every texel with A = 0 (93 % of the field) read R = G = B = 0 and the water saw "0 m from
 shore" over most of the lake. It now decodes byte-exact (`decodePngRGBA`), as the port does, so both read the bake.
 
+### Phase 3b-3b plan: terrain (not started)
+
+terrain.js's ground is mostly data (DEM decode, masks, palettes, noise, LOOK values feeding vertex colours and tree
+placement), so port it like the shaders: run the real `createTerrain()` in Node and bake what it builds.
+
+1. `tools/extract_terrain.mjs`: emulate the browser loaders terrain.js uses (`fetch` on `file:` URLs, `createImageBitmap`
+   + `OffscreenCanvas` decoding the 8-bit RGB DEMs; the shore bake already goes through `decodePngRGBA`), let the async
+   path run (baked shore field, lidar trees), then write every mesh: name, material kind, attributes, index, and for
+   InstancedMesh the instance matrices and colours, as binary files under `Data/Baked/terrain/`.
+2. The stub needs three r160's real maths for the tree / rock geometry (Vector3, Quaternion, Euler, Matrix4.compose,
+   Color, MathUtils) and a real BufferGeometry (attributes, index, `computeVertexNormals`): vendor those source files
+   verbatim from cdn.jsdelivr.net/npm/three@0.160.0/src/math/ (MIT), as `stub/vendor/Sky.js` was.
+3. Unity: load the baked meshes (web frame -> Unity via the z mirror), and write the ground / tree materials as URP PBR
+   shaders whose albedo, roughness and normal come from terrain.js's patch snippets (FS_GROUND, FS_DETAIL, FS_HAZE,
+   FS_FOG, curvature in VS_PROJECT), converted with glsl2hlsl.py. Lighting will be URP's, not three's
+   MeshStandardMaterial (the same caveat as the boat materials in 3b-4). Ortho albedo JPGs from `assets/baked/`.
+4. Parity tests: mesh checksums against the Node bake; `heightAt` / `distanceToShore` samples against the real module.
+
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them
   as separate programs; if your Unity version objects, the fallback is merging the two halves' uniforms
