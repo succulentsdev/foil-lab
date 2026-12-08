@@ -23,7 +23,7 @@ namespace FoilLab
 
         void Update()
         {
-            if (FoilLabInput.Pressed(FoilLabInput.K.M) && helm != null) helm.Manual = !helm.Manual;
+            if (FoilLabInput.Pressed(FoilLabInput.K.M) && helm != null && !FoilLabMenu.Present) helm.Manual = !helm.Manual;   // with the menu, M opens it (menu.js)
 #if FOILLAB_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
             var kb = UnityEngine.InputSystem.Keyboard.current;
             if (kb != null && helm != null)

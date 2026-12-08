@@ -24,7 +24,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4a Camera rig, input, manual helm with assists, minimal HUD | **done, awaiting first compile in Unity** |
 | 4b-1 Course autopilot and shore keeper (course.js) on the baked terrain and landmarks | **done, awaiting first compile in Unity** |
 | 4b-2 Control panel (ui.js) in UI Toolkit, intro cinematic | **done, awaiting first compile in Unity** |
-| 4b-3 Start menu (menu.js), graphics panel, telemetry strip, sea state / water style / sky / lake pickers | next |
+| 4b-3 Start menu (menu.js), graphics panel, telemetry strip, sea state and water size pickers | **done, awaiting first compile in Unity** |
+| 4c Firewatch art layer (palette.js presets, sky.js, clouds.js, fog.js, firewatchAtmosphere.js): sky picker, water colours, Firewatch / Classic water | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -334,6 +335,30 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   recordings carry everything it reads. The C# port has not been compiled or run.
 - Scene: add `Course` → Course View (Runner, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`);
   Foil Lab Hud → Course = `Course`.
+
+### Phase 4b-3 contents: start menu, telemetry, graphics panel, sea pickers
+
+- `FoilLabMenu.cs`: menu.js on its own UIDocument. Fresh start = title (Lake Sim | Fantasy Voyages) → setup (Boat, Lake,
+  Graphics Firewatch / Lite with "Best here" from quality.js detectTier, the Sail bar with the summary), sim paused behind.
+  Sail writes `FoilLabLaunch` (the web's address) and PlayerPrefs `foillab.menu.*` / `foillab.quality` (its localStorage),
+  then reloads the scene; a reload with picks goes straight in. In game: Menu button and M open the side panel (boat live,
+  lake and graphics reload, Fine-tune graphics, Back to title), Esc closes. `EnvironmentView` reads `FoilLabLaunch.Gfx`
+  in Awake (mobile → Lite water). Only Coeur d'Alene is baked, so the other four lakes and Fantasy Voyages show disabled
+  ("Phase 6"). Menu art copied to `Assets/FoilLab/Resources/FoilLabMenu/` (21 jpgs; boats without art show plain cards,
+  as on the web). The web's Water lab row is left out (a web debug mode). With the menu present, M opens it (the 4a HUD's
+  M manual toggle steps aside, as on the web, where M is the menu); `FoilLabInput` gains Esc.
+- `FoilLabTelemetry.cs`: ui.js's strip fed as app.js does every 100 ms: speed, ride with the in water / skimming / flying
+  chip (out.flight), pitch / roll (+ = to leeward), lift / weight with the 150 % bar, the 100 % mark and leeward "vent",
+  rake in use with "auto", rudder / wind with puff / lull / shift, the 10 s ride sparkline (Painter2D, ~15 Hz, dashed
+  calm-water line). JS rounding and U+2212 minus kept; culture-invariant number formatting.
+- `FoilLabGraphicsPanel.cs`: ui.js's Graphics dialog (labels, ranges, defaults, hints, Reset). Each slider writes the
+  water uniform component env.refreshLook writes (uLkWave2.w sky tint, uSSSIntensity, uLkGlit.xy, uLkRefl.xyw,
+  uLkRefl2.w, uLkRefl3.y, uLkFoam.xw); exposure is the day toneMappingExposure; bloom and threshold go to the URP Volume's
+  Bloom (threshold spaces differ slightly). Re-applied after Day / Night. God rays left out (no godrays pass yet).
+- `FoilLabPanel.cs`: Conditions gains Calm / Chop (waves.setMode, app.js's per-spectrum toasts); a Scene section with the
+  Water picker, which sets the sea size (WATER_LOOKS amp) only. Its builders are now `internal` for the new components.
+- Not done, and why: the sky picker and the water colours drive palette.js through the Firewatch pass, which is on by
+  default on the web but not in this port (the Unity day look is atmosphere.js's). That is phase 4c.
 
 ### Phase 4b-2 contents: control panel, intro
 

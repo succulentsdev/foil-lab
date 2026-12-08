@@ -70,6 +70,7 @@ namespace FoilLab
         void Awake()
         {
             if (viewCamera == null) viewCamera = Camera.main;
+            if (FoilLabLaunch.Gfx != null) quality = FoilLabLaunch.Gfx == "mobile" ? WaterQuality.Lite : WaterQuality.High;   // menu.js: graphics is baked in at start
             if (mainLight == null) mainLight = RenderSettings.sun;
             var ws = waterShader != null ? waterShader : Shader.Find("FoilLab/Water");
             var ss = skyShader != null ? skyShader : Shader.Find("FoilLab/Sky");

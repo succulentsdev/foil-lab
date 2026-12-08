@@ -5,8 +5,9 @@
 // (−2…+6°, Auto / Fixed rake) — plus the camera buttons and a toast line. Every control writes the runner's control
 // settings (the web's ui.setControls → sim.setControls), and the sliders follow the sim while the helm or the autopilot
 // moves them. As in app.js, touching the helm controls (point of sail, sheets, crew position) takes the boat off the
-// autopilot. Not here yet: water style / sea state, sky and lake pickers, the graphics panel, the
-// start menu (menu.js) and the telemetry strip.
+// autopilot. Also the sea state (Calm / Chop) and the water picker (sea size only). The lake, boat and graphics picks
+// live in FoilLabMenu (as menu.js moves them out of the panel); the graphics panel and the telemetry strip are their own
+// components. Not here yet: the sky picker and the water colours (the Firewatch palette layer, palette.js, unported).
 // Setup: a UIDocument with a Panel Settings asset (Create → UI Toolkit → Panel Settings Asset, which also makes the
 // default runtime theme), then this component on the same object.
 using System;
@@ -26,7 +27,13 @@ namespace FoilLab
         [SerializeField] EnvironmentView environment;
         [SerializeField] CameraRig rig;
 
-        static readonly Color Glass = new Color(0.06f, 0.09f, 0.13f, 0.72f), Ink = new Color(0.93f, 0.95f, 0.97f), Dim = new Color(0.62f, 0.68f, 0.75f), Accent = new Color(0.36f, 0.78f, 0.93f);
+        internal static readonly Color Glass = new Color(0.06f, 0.09f, 0.13f, 0.72f), Ink = new Color(0.93f, 0.95f, 0.97f), Dim = new Color(0.62f, 0.68f, 0.75f), Accent = new Color(0.36f, 0.78f, 0.93f);
+        // app.js WATER_LOOKS (amp; colours not yet ported)
+        static readonly (string id, string label, double amp)[] WaterLooks =
+        {
+            ("lake", "Lake (default)", 1), ("glass", "Glassy", 0.2), ("mirror", "Mirror calm", 0.04), ("alpine", "Alpine clear", 0.7), ("lagoon", "Tropical lagoon", 0.6),
+            ("emerald", "Emerald", 1), ("glacial", "Glacial milk", 0.8), ("tannin", "Tannin / bog", 0.8), ("ocean", "Deep ocean", 2.2), ("rough", "Rough & grey", 3.0),
+        };
         // app.js WINDS
         static readonly (string id, string label, double gust, double shift)[] Winds = { ("steady", "Steady", 0, 0), ("gusty", "Gusty", 0.25, 0), ("shifty", "Shifty", 0.25, 10) };
 
@@ -108,6 +115,23 @@ namespace FoilLab
                     Toast(ww.id == "steady" ? "Steady wind." : ww.id == "gusty" ? "Gusty: puffs about a quarter over the mean wind roll down the lake." : "Shifty: puffs plus slow shifts of up to about 10°.");
                 });
             }
+            // Sea state (waves.setMode) and the water picker (app.js WATER_LOOKS: the sea's size now; its colours wait for the
+            // Firewatch palette port, which the sky picker needs too)
+            var sea = Seg(cond);
+            SegBtn(sea, "Calm", () => runner == null || runner.Settings.waveMode == WaveMode.Calm, () => SetSea(WaveMode.Calm));
+            SegBtn(sea, "Chop", () => runner != null && runner.Settings.waveMode == WaveMode.Chop, () => SetSea(WaveMode.Chop));
+            var scene = Section(scroll, "Scene");
+            var waterNames = new List<string>(WaterLooks.Length);
+            foreach (var w in WaterLooks) waterNames.Add(w.label);
+            var water = new DropdownField("Water", waterNames, 0); water.style.color = Ink;
+            water.tooltip = "Sets the sea's size (app.js WATER_LOOKS amp); the water colours arrive with the Firewatch palette port";
+            water.RegisterValueChangedCallback(_ =>
+            {
+                int i = water.index; if (i < 0 || runner == null) return;
+                runner.Settings.waveAmplitude = (float)WaterLooks[i].amp;
+                runner.Waves?.SetAmpScale(WaterLooks[i].amp);
+            });
+            scene.Add(water);
             // Camera
             var camS = Section(scroll, "Camera");
             var camSeg = Seg(camS);
@@ -154,6 +178,19 @@ namespace FoilLab
                 : "Sim: W/S sheets, R/V crew out / in, Z/X rake. The crew only dumps the main as a last resort.");
         }
 
+        // app.js onSea: waves.setMode and the spectrum's message
+        void SetSea(WaveMode m)
+        {
+            if (runner == null) return;
+            runner.Settings.waveMode = m;
+            runner.Waves?.SetMode(m);
+            bool chop = m == WaveMode.Chop;
+            var sp = runner.Settings.spectrum;
+            Toast(sp == WaveSpectrum.Jonswap ? (chop ? "Chop on: the wind sea builds about a third steeper over a few seconds." : "Calm: the 10 kt NW lake chop, sized by the wind.")
+                : sp == WaveSpectrum.Gerstner4 ? (chop ? "Chop on: short wind chop on top of the swell. It builds over a few seconds." : "Swell only: four lake swells, sized by the wind.")
+                : chop ? "Chop on: the short, steep wind waves that 10 to 15 kt raises on the lake. It builds over a few seconds." : "Calm water: just the breeze ripple.");
+        }
+
         // app.js: only the helm (heading, sheets, crew mode) takes the boat off the autopilot
         void TakeHelm() { if (helm != null && !helm.Manual) { helm.Manual = true; Toast("You have the helm (Manual)."); } }
 
@@ -173,26 +210,26 @@ namespace FoilLab
         }
 
         // ---- builders ----
-        static void Style(VisualElement e, Action<IStyle> f) => f(e.style);
-        static VisualElement Row() { var r = new VisualElement(); r.style.flexDirection = FlexDirection.Row; return r; }
-        static Label Text(string t, int size, Color c, string cls = null)
+        internal static void Style(VisualElement e, Action<IStyle> f) => f(e.style);
+        internal static VisualElement Row() { var r = new VisualElement(); r.style.flexDirection = FlexDirection.Row; return r; }
+        internal static Label Text(string t, int size, Color c, string cls = null)
         {
             var l = new Label(t); l.style.fontSize = size; l.style.color = c; if (cls != null) l.AddToClassList(cls);
             return l;
         }
-        static Button Btn(string t, Action a)
+        internal static Button Btn(string t, Action a)
         {
             var b = new Button(a) { text = t };
             b.style.backgroundColor = new Color(1, 1, 1, 0.08f); b.style.color = Ink; b.style.SetRadius(8); b.style.SetBorder(0);
             return b;
         }
-        static VisualElement Section(VisualElement parent, string title)
+        internal static VisualElement Section(VisualElement parent, string title)
         {
             var s = new VisualElement(); s.style.marginTop = 10; parent.Add(s);
             var h = Text(title.ToUpperInvariant(), 11, Dim); h.style.marginBottom = 4; h.style.unityFontStyleAndWeight = FontStyle.Bold; s.Add(h);
             return s;
         }
-        static VisualElement Seg(VisualElement parent)
+        internal static VisualElement Seg(VisualElement parent)
         {
             var r = Row(); r.style.flexWrap = Wrap.Wrap; r.style.marginBottom = 4; parent.Add(r);
             return r;
@@ -230,7 +267,7 @@ namespace FoilLab
         }
     }
 
-    static class FlStyleExt
+    internal static class FlStyleExt
     {
         public static void SetRadius(this IStyle s, float r) { s.borderTopLeftRadius = r; s.borderTopRightRadius = r; s.borderBottomLeftRadius = r; s.borderBottomRightRadius = r; }
         public static void SetPadding(this IStyle s, float v, float h) { s.paddingTop = v; s.paddingBottom = v; s.paddingLeft = h; s.paddingRight = h; }

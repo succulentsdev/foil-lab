@@ -30,6 +30,9 @@ then the checks that say whether the port matches the web build. Details per pha
 | `Course` | Course View | Runner = `Sim`, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`, Auto On Load on |
 | `UI` | UI Document + Foil Lab Panel | Panel Settings = a new Panel Settings asset (Create → UI Toolkit → Panel Settings Asset); Runner, Helm, Course, Environment = `Environment`, Rig = `Main Camera` |
 | `HUD` | Foil Lab Hud | Runner = `Sim`, Helm = `Helm`, Rig = `Main Camera`, Course = `Course` |
+| `Menu` | UI Document + Foil Lab Menu | Same Panel Settings, **Sort Order 10** (above the panel); Runner = `Sim`, Panel = `UI`, Graphics = `Graphics`, Title On Start on. Add the scene to Build Settings (Sail reloads it) |
+| `Telemetry` | UI Document + Foil Lab Telemetry | Same Panel Settings; Runner = `Sim` |
+| `Graphics` | UI Document + Foil Lab Graphics Panel | Same Panel Settings; Environment = `Environment`, Volume = the Global Volume (needs a Bloom override for the Bloom rows) |
 
 Keys: M Manual / Auto (the course loop; in Manual the shore keeper), G gybe now, W/A/S/D helm, Q/E tiller trim, R/V crew and Z/X rake (Sim assist), 1/2/3 assists, M manual / autopilot,
 C camera, H hide the HUD.
@@ -82,13 +85,19 @@ Terrain View follows).
 - [ ] Lake bed: golden shallows to olive silt, weed beds, kelp swaying, mossy boulders with moving caustics by day
 - [ ] Night: shore lights twinkle far out; ground and trees dim to moonlight
 
+**Menu and HUD**
+- [ ] Title → Lake Sim → setup: boat, lake (only Coeur d'Alene live), graphics; Sail reloads into the sim with those picks
+- [ ] In game: Menu / M opens the side panel; boat switches in place; Lite / Firewatch reloads; Back to title; Esc closes
+- [ ] Telemetry reads as the web's at the same moment (speed, ride chip, lift bar and vent, rudder / wind, sparkline)
+- [ ] Graphics sliders move the same things as the web's (glitter radius, reflection blur, foam); Calm / Chop builds the sea
+
 **Performance** (the web's 'high' tier as the bar)
 - [ ] Frame time at the course start, Follow camera, day; then with Planar Reflection off and Refraction off for comparison
 
 ## 5. Known gaps (not ported yet)
 
-- The start menu (menu.js), the graphics panel and telemetry strip, sea state / water style /
-  sky / lake pickers, the channel buoys (buoys.js) and the landmark
+- The Firewatch art layer (phase 4c): the sky picker, the water colours and the Firewatch / Classic water switch; the
+  God rays slider. The channel buoys (buoys.js) and the landmark
   buildings (landmarks.js meshes; their points and obstacles are ported for the course).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).
