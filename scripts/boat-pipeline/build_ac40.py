@@ -176,7 +176,7 @@ LOA = 11.80                      # hull length (Grant, Dec 7: keep 11.8 m)
 SX = LOA / 11.80                 # lines below are drawn on an 11.80 m grid
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
-R_FORE = 0.22                    # profile radius where the stem turns into the knife forefoot
+R_FORE = 0.10                    # profile radius where the stem turns into the knife forefoot
 RF = 0.02                        # fillet round the thin ducktail transom edge
 
 
@@ -214,6 +214,28 @@ SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.05), (-4.40, 0.16), (-3.50, 0.22), (-1.0
                (3.00, 0.10), (4.20, 0.0), (5.90, 0.0)])
 # deck crown: gentle aft, a full convex crown on the foredeck running into the bow tip
 CROWN = _sx([(-5.90, 0.03), (0.00, 0.05), (1.50, 0.08), (3.00, 0.15), (4.50, 0.15), (5.90, 0.10)])
+# Lean forward hull (Grant, Dec 8): forward 35 % about 20-25 % shallower, a finer knife V-entry and a
+# lower foredeck crown. Each table takes over from the one above only forward of the foil pockets and
+# mast, so everything aft of x = 0.9 is unchanged.
+KEEL_F = _sx([(0.90, -0.269), (1.60, -0.235), (2.40, -0.150), (3.20, -0.040), (4.00, 0.070), (4.70, 0.175),
+              (5.20, 0.255), (5.55, 0.315), (5.78, 0.380), (5.90, 0.450)])
+HB_F = _sx([(1.00, 1.67), (1.80, 1.585), (2.60, 1.43), (3.40, 1.21), (4.10, 0.95), (4.70, 0.70), (5.20, 0.48),
+            (5.50, 0.29), (5.70, 0.155), (5.85, 0.04), (5.90, 0.004)])
+FLANK_P_F = _sx([(1.60, 0.55), (2.40, 0.55), (3.40, 0.56), (4.40, 0.58), (5.20, 0.62), (5.90, 0.70)])
+BUSTLE_F = _sx([(1.60, 0.31), (2.80, 0.18), (3.80, 0.07), (4.60, 0.02), (5.20, 0.0), (5.90, 0.0)])
+BUSTLE_W_F = _sx([(1.60, 0.31), (2.50, 0.24), (3.80, 0.12), (4.60, 0.05), (5.20, 0.02), (5.90, 0.01)])
+
+
+def _fwd(old, new, x, a, b):
+    w = min(max((x - a * SX) / ((b - a) * SX), 0.0), 1.0)
+    w = w * w * (3 - 2 * w)
+    return interp(old, x) if w == 0 else (1 - w) * interp(old, x) + w * interp(new, x)
+
+
+def keel_z(x):
+    return _fwd(KEEL, KEEL_F, x, 0.9, 1.6)
+
+
 LIV_BELOW = 0.08                 # side band UVs run this far onto the flank below the chine
 
 # Twin crew pods either side of the spine, each split by a low seat back into trimmer (fwd) and helm
@@ -250,7 +272,7 @@ RUD_TIP_Z = -2.40
 
 # ---------------------------------------------------------------- hull
 def edge_hb(x):
-    return max(interp(HB, x), 0.004)
+    return max(_fwd(HB, HB_F, x, 1.0, 1.6), 0.004)
 
 
 def radii(x):
@@ -276,7 +298,7 @@ def deck_z(x, y=0.0):
     c = interp(CROWN, x) * min(1.0, yd / 0.8) * (1 - min(abs(y) / max(yd, 1e-6), 1.0) ** 2)
     q = abs(y) / spine_w(x)
     sp = interp(SPINE_H, x) * math.cos(0.5 * math.pi * q) ** 2 if q < 1 else 0.0
-    return interp(SHEER, x) + c + sp
+    return interp(SHEER, x) + (c + sp) * (1 - 0.40 * ramp(x, 1.2 * SX, 3.0 * SX) ** 2 * (3 - 2 * ramp(x, 1.2 * SX, 3.0 * SX)))
 
 
 def ramp(v, a, b):
@@ -322,8 +344,9 @@ _FP = {}
 def _fp(x):
     k = round(float(x), 6)
     if k not in _FP:
-        _FP[k] = (chine_z(x), interp(BUSTLE, x), interp(KEEL, x), edge_hb(x), interp(BUSTLE_W, x),
-                  interp(FLANK_P, x))
+        _FP[k] = (chine_z(x), _fwd(BUSTLE, BUSTLE_F, x, 1.6, 2.4), keel_z(x), edge_hb(x),
+                  _fwd(BUSTLE_W, BUSTLE_W_F, x, 1.6, 2.4),
+                  _fwd(FLANK_P, FLANK_P_F, x, 1.6, 2.4))
     return _FP[k]
 
 
@@ -427,7 +450,7 @@ def raw_half(x, pocket=True):
         p = (1 - t) ** 2 * P0 + 2 * (1 - t) * t * K + t * t * P2
         pts.append((x, p[0], p[1]))
     s0 = flank_s_at(x, P2[1])
-    zb = max(zc - LIV_BELOW, interp(KEEL, x) + 0.35 * (zc - interp(KEEL, x)))
+    zb = max(zc - LIV_BELOW, keel_z(x) + 0.35 * (zc - keel_z(x)))
     sb = flank_s_at(x, zb)
     for s in np.linspace(s0, sb, 6):                     # upper flank (side band)
         p = fpt(s)
@@ -754,8 +777,8 @@ def build_rudder(mats, parent):
 
 # ---------------------------------------------------------------- rig and deck gear
 def stem_head():
-    x, y, z = half_section(X_BOW - 0.03)[0]
-    return (x - 0.02, 0.0, z - 0.02)
+    # forestay tack and bowsprit pinned where they were before the Dec 8 bow rework (rig locked)
+    return (5.802469 * SX, 0.0, 1.082882)
 
 
 def build_mast(mats, parent):
