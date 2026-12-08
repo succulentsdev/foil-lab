@@ -673,9 +673,9 @@
         "type": "foiling_catamaran",
         "loa": 15.0,
         "beam": 8.8,
-        "hullDepth": 1.27,
+        "hullDepth": 1.38,
         "mastHeight": 24.0,
-        "draft": 2.93,
+        "draft": 2.64,
         "waterlineOffsetY": 0.0,
         "hasFoils": true,
         "foilType": "t-foil",
@@ -688,34 +688,34 @@
       },
       "pivots": {
         "Pivot_Mast": [
-          -0.58,
-          1.42,
-          0
+          0.55,
+          1.72,
+          0.0
         ],
         "Pivot_Rudder_Port": [
-          -7.15,
-          0.0517,
+          -7.7,
+          0.0,
           -3.94
         ],
         "Pivot_Rudder_Stbd": [
-          -7.15,
-          0.0517,
+          -7.7,
+          0.0,
           3.94
         ],
         "Pivot_Foil_Port": [
-          0.4,
-          1.0391,
-          -3.94
+          1.55,
+          1.1466,
+          -3.84
         ],
         "Pivot_Foil_Stbd": [
-          0.4,
-          1.0391,
-          3.94
+          1.55,
+          1.1466,
+          3.84
         ]
       },
-      "bytes": 1845248,
-      "tris": 84932,
-      "updated": "2026-12-07T00:00:08Z",
+      "bytes": 2689712,
+      "tris": 108103,
+      "updated": "2026-12-08T04:31:00Z",
       "buildScript": "scripts/boat-pipeline/build_f50.py"
     }
   }
