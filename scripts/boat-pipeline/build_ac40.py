@@ -176,7 +176,7 @@ LOA = 11.80                      # hull length (Grant, Dec 7: keep 11.8 m)
 SX = LOA / 11.80                 # lines below are drawn on an 11.80 m grid
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
-R_FORE = 0.12                    # profile radius where the stem turns into the knife forefoot
+R_FORE = 0.22                    # profile radius where the stem turns into the knife forefoot
 RF = 0.02                        # fillet round the thin ducktail transom edge
 
 
@@ -186,26 +186,29 @@ def _sx(tbl):
 
 # Half-breadth at the high hard chine (the widest point): fine ogive entry over the forward 35 %
 # closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
-HB = _sx([(-5.90, 1.02), (-5.30, 1.24), (-4.50, 1.44), (-3.50, 1.57), (-2.50, 1.65), (-0.50, 1.69),
+HB = _sx([(-5.90, 1.12), (-5.30, 1.30), (-4.50, 1.47), (-3.50, 1.58), (-2.50, 1.65), (-0.50, 1.69),
           (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
           (5.72, 0.18), (5.90, 0.004)])
 # tall forward freeboard curving smoothly down to the low aft deck
-SHEER = _sx([(-5.90, 0.60), (-4.80, 0.66), (-3.00, 0.77), (-1.00, 0.87), (1.50, 0.97), (3.50, 1.04),
+SHEER = _sx([(-5.90, 0.66), (-4.80, 0.70), (-3.00, 0.79), (-1.00, 0.88), (1.50, 0.97), (3.50, 1.04),
              (5.90, 1.10)])
-# depth of the high chine (aero shoulder) below the sheer; it closes up into the thin ducktail
-CHINE_DROP = _sx([(-5.90, 0.055), (-5.30, 0.13), (-4.50, 0.23), (-3.50, 0.28), (-2.00, 0.30),
-                  (1.50, 0.31), (4.00, 0.33), (5.90, 0.36)])
-# centreline keel line: bustle deepest under the cockpits, running forward into a deep V forefoot and
-# sweeping up aft into the overhanging ducktail shelf
-KEEL = _sx([(-5.90, 0.50), (-5.40, 0.40), (-4.90, 0.22), (-4.40, 0.04), (-3.50, -0.10), (-2.00, -0.22),
-            (-0.50, -0.27), (1.50, -0.27), (3.00, -0.23), (4.30, -0.15), (5.20, -0.07), (5.90, 0.00)])
-# bell (bustle) depth below the flank's base, and its half-width; it fades into the V near the bow
-BUSTLE = _sx([(-5.90, 0.00), (-5.00, 0.02), (-4.20, 0.09), (-3.00, 0.17), (-1.00, 0.25), (1.50, 0.25),
-              (3.00, 0.18), (4.30, 0.08), (5.20, 0.02), (5.90, 0.00)])
-BUSTLE_W = _sx([(-5.90, 0.20), (-4.50, 0.30), (-2.00, 0.38), (0.00, 0.40), (3.00, 0.36), (4.50, 0.28),
-                (5.90, 0.10)])
-# flank shape exponent: steep undercut just below the chine, a plain deep V at the bow, flat aft
-FLANK_P = _sx([(-5.90, 1.40), (-4.50, 2.00), (0.00, 2.40), (3.00, 1.80), (4.80, 1.20), (5.90, 1.00)])
+# depth of the high chine (aero shoulder) below the sheer: max beam sits high, just under the deck edge
+CHINE_DROP = _sx([(-5.90, 0.12), (-5.30, 0.18), (-4.50, 0.23), (-2.00, 0.25), (1.50, 0.26), (4.00, 0.28),
+                  (5.90, 0.30)])
+# centreline keel line (bottom of the bustle): deepest under the cockpits, curving smoothly up through
+# a long forefoot into the tall stem, and rising aft to a transom with real structural depth
+KEEL = _sx([(-5.90, 0.36), (-5.30, 0.25), (-4.60, 0.08), (-3.80, -0.06), (-2.50, -0.19), (-0.80, -0.26),
+            (1.20, -0.27), (2.80, -0.23), (3.90, -0.16), (4.60, -0.08), (5.20, 0.00), (5.55, 0.07),
+            (5.78, 0.17), (5.90, 0.30)])
+# height of the rounded central bustle (skeg) above the keel line, and its half-width
+BUSTLE = _sx([(-5.90, 0.05), (-4.80, 0.12), (-3.50, 0.26), (-1.50, 0.34), (1.00, 0.34), (2.80, 0.26),
+              (3.80, 0.14), (4.60, 0.05), (5.20, 0.01), (5.90, 0.00)])
+BUSTLE_W = _sx([(-5.90, 0.22), (-4.50, 0.28), (-2.00, 0.33), (0.00, 0.34), (2.50, 0.29), (3.80, 0.18),
+                (4.60, 0.09), (5.20, 0.04), (5.90, 0.02)])
+# flank exponent below the chine: < 1 tucks the side deeply inward (concave undercut) into the bustle,
+# easing to a plain V at the bow
+FLANK_P = _sx([(-5.90, 0.80), (-4.50, 0.58), (-1.00, 0.50), (2.00, 0.56), (3.60, 0.72), (4.60, 0.88),
+               (5.90, 0.95)])
 SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
 SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.05), (-4.40, 0.16), (-3.50, 0.22), (-1.00, 0.24), (1.50, 0.22),
                (3.00, 0.10), (4.20, 0.0), (5.90, 0.0)])
@@ -228,22 +231,21 @@ DECK_N = [0.0, 0.10, 0.18, 0.25, 0.31, 0.37, 0.50, 0.62, 0.74, 0.86, 0.96, 1.04,
 POD_DISH = [0.22, 0.62, 0.92, 1.0, 0.70, 0.22]   # floor depth factor per pod column: rounded pod
 ND = len(DECK_N)
 POD_COLS = range(6, 12)
-NU = 24
+NU = 36
 
 # Appendage / rig stations
 X_FOIL = -0.05 * SX              # cant axis just aft of the mast
-ARM_ANG = math.radians(35)       # deployed arm angle from vertical (pivot to wing junction)
-FOIL_TIP_Z = -3.34               # wing junction: 3.50 m draft to the wing tips
+FOIL_TIP_Z = -3.35               # wing root: 3.50 m draft to the drooped wing tips
 X_MAST = 0.40 * SX
-MAST_LEN = 18.00
+MAST_LEN = 17.92
 MAST_RAKE = math.radians(3.0)
-SPREADER_H = 9.35
+SPREADER_H = 9.30
 SPREADER_L = 1.00
 SPREADER_SWEEP = math.radians(25)
-X_RUD = X_STERN + 0.30           # rudder stock axis, through the ducktail shelf
+X_RUD = X_STERN - 0.12           # rudder stock axis, hung on the transom
 # recessed pocket round each foil arm's exit just under the chine (ellipse half-axes, depth)
 PK_X, PK_Z, PK_D = 0.80, 0.22, 0.05
-RUD_TIP_Z = -2.45
+RUD_TIP_Z = -2.40
 
 
 # ---------------------------------------------------------------- hull
@@ -254,7 +256,7 @@ def edge_hb(x):
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
     dr = min(1.0, interp(CHINE_DROP, x) / 0.22)          # the shoulder closes up into the ducktail
-    return 0.045 * s * max(dr, 0.35), 0.025 * s * max(dr, 0.4), 0.07 * s * dr   # deck-edge r, chine r, flare
+    return 0.045 * s * max(dr, 0.35), 0.025 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
 
 
 def deck_hb(x):
@@ -314,17 +316,34 @@ def deck_cols(x, k):
     return ys
 
 
-def flank(x, s):
-    """Point (y, z) on the undercut flank at parameter s (1 at the chine .. 0 on the keel line):
-    the side tucks in steeply under the chine and sweeps down into the centreline bustle."""
-    zc, D, kl = chine_z(x), interp(BUSTLE, x), interp(KEEL, x)
-    yu = edge_hb(x)
-    wb = min(interp(BUSTLE_W, x), 0.75 * yu)
-    zfl = kl + D
+_FP = {}
+
+
+def _fp(x):
+    k = round(float(x), 6)
+    if k not in _FP:
+        _FP[k] = (chine_z(x), interp(BUSTLE, x), interp(KEEL, x), edge_hb(x), interp(BUSTLE_W, x),
+                  interp(FLANK_P, x))
+    return _FP[k]
+
+
+def flank_arr(x, s):
+    """Points (y, z) on the underbody at parameters s (1 at the chine .. 0 on the keel line): the side
+    tucks deeply inward under the chine (concave undercut) and runs into a rounded central bustle."""
+    zc, D, kl, yu, bw, P = _fp(x)
+    wb = min(bw, 0.6 * yu)
+    s = np.asarray(s, float)
     y = yu * s
-    q = y / wb
-    bell = (1 - q * q) ** 2 if q < 1 else 0.0
-    return y, zfl + (zc - zfl) * s ** interp(FLANK_P, x) - D * bell
+    q = np.clip(y / max(wb, 1e-6), 0, 1)
+    zb_ = kl + D * (1 - np.sqrt(np.maximum(1 - q * q, 0)))          # rounded elliptical bustle
+    t = np.clip((y - wb) / max(yu - wb, 1e-6), 0, 1)
+    zf = kl + D + (zc - kl - D) * t ** P                            # concave undercut flank
+    return y, np.where(y < wb, zb_, zf)
+
+
+def flank(x, s):
+    y, z = flank_arr(x, s)
+    return float(y), float(z)
 
 
 def under_z(x, y):
@@ -413,10 +432,10 @@ def raw_half(x, pocket=True):
     for s in np.linspace(s0, sb, 6):                     # upper flank (side band)
         p = fpt(s)
         pts.append((x, p[0], p[1]))
-    for i in range(1, NU + 1):                           # undercut flank sweeping into the bustle
-        s = sb * (1 + math.cos(math.pi * i / NU)) / 2
-        p = fpt(s)
-        pts.append((x, p[0], p[1]))
+    fy, fz = flank_arr(x, np.linspace(sb, 0, 1500))      # undercut flank sweeping into the bustle,
+    arc = np.concatenate([[0], np.cumsum(np.hypot(np.diff(fy), np.diff(fz)))])   # even by arc length
+    for u in np.linspace(0, arc[-1], NU + 1)[1:]:
+        pts.append((x, float(np.interp(u, arc, fy)), float(np.interp(u, arc, fz))))
     if pocket and abs(x - X_FOIL) < PK_X:                # recessed pocket round the foil-arm exit
         for i in range(I_LIP + 1, len(pts) - 1):
             px, py, pz = pts[i]
@@ -505,8 +524,13 @@ def build_hull(mats, parent):
     base = full_section(xs[0])
     rings, xr = [], []
     for th in np.radians([90.0, 67.5, 45.0, 22.5]):      # rounded transom edge, sternmost first
-        rings.append([(X_STERN + RF - RF * math.sin(th), py, pz)
-                      for _, py, pz in offset_ring(base, RF * (1 - math.cos(th)))])
+        r = [[X_STERN + RF - RF * math.sin(th), py, pz] for _, py, pz in offset_ring(base, RF * (1 - math.cos(th)))]
+        hn = len(r) // 2 + 1
+        for k in range(1, hn):                           # no fold where the offset pinches the chine
+            r[k][2] = min(r[k][2], r[k - 1][2])
+            if k < hn - 1:
+                r[len(r) - k][2] = r[k][2]
+        rings.append([tuple(p) for p in r])
         xr.append(X_STERN + RF - RF * math.sin(th))
     rings += [full_section(x) for x in xs]
     xr += xs
@@ -660,69 +684,64 @@ def merge_mi(parts):
     return v, f, uv, mi
 
 
-def build_foil(side, mats, parent):
-    """Curved AC40 canting arm: it leaves the hull pocket heading well outboard, then curves down
-    into a near-vertical lower leg (wing junction 35 deg from vertical, pivot to junction). Gloss white
-    over the upper arm, matte carbon on the lower leg, bulb and wings. Slender torpedo bulb, thin
-    high-aspect T wing with gentle sweep and anhedral. Pivot_Foil_* sits on the longitudinal cant axis;
-    FoilArm_* is its mesh."""
-    name = "Port" if side > 0 else "Stbd"
-    piv = pivot_empty(f"Pivot_Foil_{name}", foil_pivot(side), parent)
-    L = (foil_pivot(side)[2] - FOIL_TIP_Z) / math.cos(ARM_ANG)
-    dvec = lambda ang: np.array([0.0, side * math.sin(math.radians(ang)), -math.cos(math.radians(ang))])
-    tip = dvec(35) * L
-    c1, c2 = dvec(56) * 1.2, tip - dvec(24) * 1.8
-    path = [dvec(56) * t for t in (-0.38, -0.25, -0.12)]
-    for t in np.linspace(0, 1, 40):
-        path.append((1 - t) ** 3 * np.zeros(3) + 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t * t * c2 + t ** 3 * tip)
-    frac = np.linspace(0, 1, len(path))
-    n_sec = 36
-    arm = sweep(path, list(0.56 - 0.20 * frac), 0.12, le_frac=0.40, n=n_sec // 2)
-    k_white = int(0.70 * (len(path) - 1))                # white above, carbon below this ring
-    arm_mi = lambda k: (2 if k // n_sec < k_white else 0) if k < (len(path) - 1) * n_sec else (2 if k < (len(path) - 1) * n_sec + n_sec else 0)
-    W, span = 44, 3.90                                   # thin high-aspect T wing, gentle sweep, anhedral
+def t_wing(x, y, z, span, c_root, c_tip, thick, droop_deg, W=40):
+    """Straight tapered NACA T wing along y, chord parallel to +X, elliptically rounded tips and a
+    gentle anhedral droop toward the tips."""
+    td = math.tan(math.radians(droop_deg))
     wp, wc = [], []
     for i in range(W + 1):
         q = 2 * i / W - 1; a = abs(q)
-        wp.append((tip[0] + 0.05 - 0.22 * a ** 1.3, tip[1] + q * span / 2, tip[2] - 0.06 * a ** 1.6))
-        c = 0.36 - 0.25 * a
-        if a > 0.88:
-            c *= math.sqrt(max(1 - ((a - 0.88) / 0.12) ** 2, 0.03))
+        wp.append((x, y + q * span / 2, z - td * (a * span / 2) * (0.6 + 0.4 * a)))
+        c = c_root - (c_root - c_tip) * a
+        if a > 0.90:
+            c *= math.sqrt(max(1 - ((a - 0.90) / 0.10) ** 2, 0.06))
         wc.append(c)
-    wing = sweep(wp, wc, 0.075, le_frac=0.30, n=16)
-    v, f, uv, mi = merge_mi([(arm, arm_mi), (wing, 0), (bulb(0.42, tip[1], tip[2], 1.00, 0.050), 0)])
-    new_obj(f"FoilArm_{name}", v, f, uv, [mats["foil"], mats["hardware"], mats["foil_white"]], mi,
-            parent=piv, sharp_deg=60)
+    return sweep(wp, wc, thick, le_frac=0.30, n=18)
+
+
+def build_foil(side, mats, parent):
+    """AC40 canting arm: it sweeps out of the hull pocket in a sculpted outboard arch (the knee, in
+    the upper third), then runs cleanly down to the wing about 18 deg off vertical, about 22 deg
+    outboard overall. Uniform satin carbon. Slim torpedo bulb and a 2.5 m tapered T wing (12 % NACA)
+    parallel to the hull centreline with a gentle anhedral. Pivot_Foil_* sits on the longitudinal
+    cant axis; FoilArm_* is its mesh."""
+    name = "Port" if side > 0 else "Stbd"
+    piv = pivot_empty(f"Pivot_Foil_{name}", foil_pivot(side), parent)
+    pz = foil_pivot(side)[2]
+    dvec = lambda ang: np.array([0.0, side * math.sin(math.radians(ang)), -math.cos(math.radians(ang))])
+    tz = FOIL_TIP_Z - pz
+    tip = np.array([0.0, side * abs(tz) * math.tan(math.radians(23)), tz])
+    kz = -1.25                                           # knee height below the pivot
+    Pk = tip - dvec(18) * ((kz - tz) / math.cos(math.radians(18)))
+    c1, c2 = dvec(78) * 0.80, Pk - dvec(18) * 0.75
+    path = [dvec(78) * t for t in (-0.38, -0.25, -0.12)]
+    for t in np.linspace(0, 1, 30):                      # arched upper arm / knee
+        path.append((1 - t) ** 3 * np.zeros(3) + 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t * t * c2 + t ** 3 * Pk)
+    for t in np.linspace(0, 1, 14)[1:]:                  # clean lower leg to the wing
+        path.append(Pk + (tip - Pk) * t)
+    frac = np.linspace(0, 1, len(path))
+    arm = sweep(path, list(0.52 - 0.16 * frac), 0.12, le_frac=0.40, n=18)
+    wing = t_wing(tip[0] + 0.02, tip[1], tip[2], 2.50, 0.32, 0.10, 0.12, 6.5)
+    v, f, uv, mi = merge_mi([(arm, 0), (wing, 0), (bulb(tip[0] + 0.45, tip[1], tip[2], 1.00, 0.055), 0)])
+    new_obj(f"FoilArm_{name}", v, f, uv, [mats["foil"]], mi, parent=piv, sharp_deg=60)
     return piv
 
 
 def build_rudder(mats, parent):
-    """Centreline T rudder through the ducktail shelf. Pivot_Rudder sits on the vertical stock axis
-    (left unrotated: the sim turns its children about it); Rudder_Pivot holds the slim raked carbon
-    blade, the slim aero fairing standing on the aft deck, and the thin swept T elevator."""
-    zd = deck_z(X_RUD)
+    """Compact transom-hung T rudder. Pivot_Rudder sits on the vertical stock axis just aft of the
+    transom (left unrotated: the sim turns its children about it); Rudder_Pivot holds the slightly
+    raked 12 % NACA carbon blade, a small stock cap and the T elevator with a slim bulb."""
+    zd = deck_z(X_STERN + RF)
     piv = pivot_empty("Pivot_Rudder", (X_RUD, 0, zd), parent)
-    zr = under_z(X_RUD, 0.0) - zd + 0.02                 # blade root, just inside the shelf (local)
-    zt = RUD_TIP_Z - zd + 0.05
+    zt = RUD_TIP_Z - zd
     rk = math.tan(math.radians(3.0))                     # tip raked slightly aft
-    path = [(-rk * (zr - z), 0, z) for z in np.linspace(zr + 0.10, RUD_TIP_Z - zd, 24)]
+    path = [(-rk * (0.06 - z), 0, z) for z in np.linspace(0.06, zt, 28)]
     t = np.linspace(0, 1, len(path))
-    blade = sweep(path, list(0.27 - 0.06 * t), 0.10, le_frac=0.33, n=16)
+    blade = sweep(path, list(0.26 - 0.06 * t), 0.12, le_frac=0.30, n=16)
     xt = path[-1][0]
-    # slim aero fairing on the deck round the stock head, tapering up and aft
-    fp = [(-0.04 * u, 0, -0.01 + 0.13 * u) for u in np.linspace(0, 1, 8)]
-    fair = sweep(fp, [0.34 - 0.16 * u ** 1.5 for u in np.linspace(0, 1, 8)], 0.24, le_frac=0.40, n=14)
-    W, span = 32, 1.70
-    wp, wc = [], []
-    for i in range(W + 1):
-        q = 2 * i / W - 1; a = abs(q)
-        wp.append((xt + 0.06 - 0.12 * a ** 1.3, q * span / 2, zt - 0.03 * a ** 1.6))
-        c = 0.25 - 0.17 * a
-        if a > 0.88:
-            c *= math.sqrt(max(1 - ((a - 0.88) / 0.12) ** 2, 0.03))
-        wc.append(c)
-    elev = sweep(wp, wc, 0.08, le_frac=0.30, n=14)
-    v, f, uv, mi = merge([(blade, 0), (fair, 1), (elev, 0), (bulb(xt + 0.22, 0.0, zt, 0.55, 0.032, 30, 16), 0)])
+    cap = tube((0, 0, 0.04), (0, 0, 0.11), 0.035, 0.028, 16)
+    elev = t_wing(xt + 0.02, 0.0, zt, 1.30, 0.22, 0.08, 0.12, 3.0, W=32)
+    v, f, uv, mi = merge([(blade, 0), (cap, 1), (elev, 0), (bulb(xt + 0.24, 0.0, zt, 0.58, 0.034, 30, 16), 0)])
     new_obj("Rudder_Pivot", v, f, uv, [mats["foil"], mats["hardware"]], mi, parent=piv, sharp_deg=60)
     return piv
 
@@ -795,7 +814,7 @@ def deck_track(xc, bow, half, w=0.07, h=0.007, arch=0.0):
 def build_deck_gear(mats, parent):
     parts = []
     parts.append((deck_track(1.40 * SX, -0.22, 0.85), 0))   # self-tacking jib track, curved aft
-    xt = X_RUD + 0.45                                    # low mainsheet traveller arch, fwd of the rudder
+    xt = X_STERN + 0.75                                  # low mainsheet traveller arch, fwd of the transom
     half = deck_hb(xt) - 0.22
     parts.append((deck_track(xt, 0.10, half, w=0.09, h=0.020, arch=0.030), 0))
     for side in (1, -1):                                 # flush end fittings
@@ -958,8 +977,7 @@ def main():
         "trim": material("Trim_DeckEdge", (0.02, 0.02, 0.022), 0.32),
         "cockpit": material("Cockpit_Carbon", (0.022, 0.022, 0.025), 0.75),   # matte dark carbon
         "hardware": material("Satin_Carbon", (0.03, 0.03, 0.033), 0.40),       # satin carbon
-        "foil": material("Foil_Carbon", (0.028, 0.028, 0.031), 0.48),        # matte carbon
-        "foil_white": coat_material("Foil_White", (0.90, 0.905, 0.90), 0.12, 0.9),
+        "foil": material("Foil_Carbon", (0.028, 0.028, 0.031), 0.38),        # satin carbon
         "window": material("Window_Tint", (0.02, 0.025, 0.03), 0.06, 0.3),
     }
     root = bpy.data.objects.new("AC40", None)
@@ -979,6 +997,10 @@ def main():
         if ob.type == 'MESH':
             bm = bmesh.new(); bm.from_mesh(ob.data)
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            vol = sum(f.verts[0].co.dot(f.verts[i].co.cross(f.verts[i + 1].co))
+                      for f in bm.faces for i in range(1, len(f.verts) - 1))
+            if vol < 0:                                  # recalc can pick inward on the closed hull
+                bmesh.ops.reverse_faces(bm, faces=bm.faces)
             bm.to_mesh(ob.data); bm.free()
     os.makedirs(os.path.join(ROOT, "build"), exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(ROOT, "build", f"{SLUG}.blend"))
