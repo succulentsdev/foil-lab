@@ -103,13 +103,13 @@
         ],
         "Pivot_Foil_Port": [
           0.4968,
-          0.65,
-          -1.4
+          0.7,
+          -2.2
         ],
         "Pivot_Foil_Stbd": [
           0.4968,
-          0.65,
-          1.4
+          0.7,
+          2.2
         ]
       },
       "materials": {
@@ -119,9 +119,9 @@
           "clearcoatRoughness": 0.05
         }
       },
-      "bytes": 79504,
-      "tris": 22702,
-      "updated": "2026-12-08T02:55:07Z"
+      "bytes": 86096,
+      "tris": 19204,
+      "updated": "2026-12-08T04:08:28Z"
     },
     "ac50": {
       "slug": "ac50",
