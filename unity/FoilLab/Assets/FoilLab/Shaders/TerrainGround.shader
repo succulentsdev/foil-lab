@@ -8,6 +8,10 @@
 // world-anchored there), the curvature drop moves the drawn surface, lighting uses the true one.
 // Lighting is URP's PBR, not three's MeshStandardMaterial; FS_GROUND_SPEC (the wet band's sky reflection × (1 + terWet))
 // rides on URP's occlusion, which scales the indirect diffuse too.
+// Firewatch (uFwOn, FirewatchView): firewatchAtmosphere.js flattenTerrain(mat, 'ground'): roughness 1, envMapIntensity 0
+// (so the fill is env.js's hemisphere light alone, as BoatLit adds it), then after terrain.js's own haze / fog the
+// palette ground (Generated/FwFlatGround.hlsl: sand / grass / cliff / beach by albedo and slope, lit by the screen-space
+// facet normal) mixed in by uP_groundFlat, and fog.js fwFog. As on the web it runs by night too.
 Shader "FoilLab/TerrainGround"
 {
     Properties
@@ -40,6 +44,8 @@ Shader "FoilLab/TerrainGround"
             CBUFFER_START(UnityPerMaterial)
                 float _Roughness, _EnvMapIntensity;
             CBUFFER_END
+            float uFwOn;                         // FirewatchView: the Firewatch layer is on
+            float3 _FlHemiSky, _FlHemiGround;    // env.js HemisphereLight (linear x intensity), as BoatLit
 
             // terrain.js's varyings (VS_DECL), web frame
             static float3 vTerWorld;
@@ -52,6 +58,7 @@ Shader "FoilLab/TerrainGround"
                 #else
                     #include "Generated/TerrainGroundFS.hlsl"
                 #endif
+                #include "Generated/FwFlatGround.hlsl"   // flattenTerrain 'ground': fw_flat(fwAlb)
             #endif
 
             // terrain.js GLSL_CURVATURE: EARTH_RADIUS_WORLD = 6371000 × WORLD_SCALE (0.7)
@@ -98,13 +105,15 @@ Shader "FoilLab/TerrainGround"
 
                 // three: diffuseColor = vec4(diffuse, opacity); <color_fragment> multiplies the vertex colour in
                 float4 diffuseColor = float4(diffuse * i.color, 1.0);
-                float roughnessFactor = _Roughness;
+                bool fw = uFwOn > 0.5;
+                float roughnessFactor = fw ? 1.0 : _Roughness;         // flattenTerrain: mat.roughness = 1
                 float3x3 V3 = (float3x3)viewMatrix;
                 float3 nWS = normalize(i.normalWS);
                 float3 normal = normalize(mul(V3, FL_ToWeb(nWS)));   // three's view-space normal
                 float terWet;
                 ter_surface(diffuseColor, roughnessFactor, normal, terWet);
                 nWS = FL_ToWeb(mul(transpose(V3), normal));           // back to Unity world (V3 is orthonormal)
+                float3 fwAlb = diffuseColor.rgb;                      // flattenTerrain: before <lights_fragment_begin>
 
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
@@ -120,13 +129,15 @@ Shader "FoilLab/TerrainGround"
                 s.albedo = diffuseColor.rgb;
                 s.metallic = 0;
                 s.smoothness = 1 - roughnessFactor;                   // three roughness is perceptual, as URP's smoothness
-                s.occlusion = _EnvMapIntensity * (1.0 + terWet);       // envMapIntensity, and FS_GROUND_SPEC's wet-band boost
+                s.occlusion = (fw ? 0.0 : _EnvMapIntensity) * (1.0 + terWet);   // envMapIntensity (0 under flattenTerrain), and FS_GROUND_SPEC's wet-band boost
                 s.alpha = 1;
 
                 float3 c = UniversalFragmentPBR(d, s).rgb;
+                if (fw) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * d.normalWS.y + 0.5) * s.albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
                 c *= uLightScale;                                      // FS_LIGHTSCALE (no emissive)
                 _glFragColor = float4(toneMapping(c), 1.0);            // <tonemapping_fragment>
                 ter_post();                                            // FS_HAZE, then FS_FOG
+                if (fw) fw_flat(fwAlb);                                // flattenTerrain at <premultiplied_alpha_fragment>
                 return _glFragColor;
             }
             #endif

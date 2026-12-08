@@ -5,8 +5,13 @@
 // hemisphere fill (skyMid / bounce x hemiIntensity, x1.35 on phones), ACES at the palette exposure, and bloom strength /
 // threshold on the URP Volume. Phones also run the grade on the palette colours (setCpuGrade). The water's Firewatch
 // flatten and shore-foam tint are compiled into Water.shader (unity/tools/extract_fw.mjs); uFwWater toggles them.
-// EnvironmentView calls ApplyFrame from its LateUpdate. Not yet (4c-2): clouds.js, the fwFog / matte sweep over the
-// terrain, trees and boat (flattenTerrain / unifyMaterial), the grade pass and LUT, the vignette, the godrays tint.
+// EnvironmentView calls ApplyFrame from its LateUpdate.
+// Phase 4c-2: clouds.js's cumulus field (FwClouds, by day); uFwOn, which turns on flattenTerrain / unifyMaterial in
+// TerrainGround.shader and Terrain.shader (the boat stays out: app.js passes exclude: boat.group); terrain.setFog
+// (fogFar, 1/9000) by day (TerrainDayFog: applied on every day look here, the web does it on the first frame only);
+// post.js's grade pass (FwGrade.shader in a Full Screen Pass Renderer Feature, uFwGrade 1) or, on phones, the CSS
+// vignette (uFwGrade 2). Not ported: the godrays tint (no godrays pass in the Unity build), the .cube LUT (no look sets
+// one), the grade's shafts / sun halo (off on the web unless ?gradesun=1), ShaftsPass (?shafts=1).
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.Universal;
@@ -16,6 +21,8 @@ namespace FoilLab
     public sealed class FirewatchView : MonoBehaviour
     {
         [SerializeField] Shader skyShader;
+        [Tooltip("FoilLab/FwClouds (found by name if empty)")]
+        [SerializeField] Shader cloudShader;
         [Tooltip("Optional: the Volume whose Bloom the palette drives (else the first Volume with a Bloom override).")]
         [SerializeField] Volume volume;
         [Tooltip("app.js ?fw=0: off = the plain atmosphere.js look.")]
@@ -24,7 +31,8 @@ namespace FoilLab
         const float MobileHemiBoost = 1.35f;
         public Palette P { get; private set; }
         public bool On => on && isActiveAndEnabled;
-        Material _skyMat; MeshRenderer _skyR; Transform _skyT;
+        Material _skyMat, _cloudMat; MeshRenderer _skyR; Transform _skyT;
+        FwCloudField _clouds;
         bool _dirty = true, _mobile;
 
         void Awake()
@@ -44,7 +52,23 @@ namespace FoilLab
             _skyT = sky.transform;
         }
 
-        void OnDestroy() { P?.Dispose(); if (_skyMat != null) Destroy(_skyMat); }
+        void OnDisable() => ClearGlobals();
+        void OnDestroy()
+        {
+            ClearGlobals();
+            _clouds?.Destroy(); _clouds = null;
+            P?.Dispose(); if (_skyMat != null) Destroy(_skyMat); if (_cloudMat != null) Destroy(_cloudMat);
+        }
+        static void ClearGlobals() { Shader.SetGlobalFloat("uFwOn", 0); Shader.SetGlobalFloat("uFwGrade", 0); }
+
+        /// <summary>fw.update's terrain.setFog(P.c.fogFar, 1 / 9000): the terrain's day fog under the Firewatch layer.</summary>
+        public bool TerrainDayFog(out Vector4 color, out float density)
+        {
+            var c = P != null ? P.Col("fogFar") : null;
+            color = c != null ? new Vector4((float)c[0], (float)c[1], (float)c[2], 0) : Vector4.zero;
+            density = 1f / 9000f;
+            return On && c != null;
+        }
 
         /// <summary>Mark the palette changed (Sky / Water pickers): uploaded on the next frame.</summary>
         public void Changed() => _dirty = true;
@@ -57,11 +81,23 @@ namespace FoilLab
         /// <summary>fw.update for this frame. Returns true when the Firewatch dome replaces the other skies.</summary>
         internal bool ApplyFrame(bool day, bool mobile, int noReflectLayer, Camera cam, Material water, Light sun)
         {
-            if (!On) { _skyR.enabled = false; return false; }
+            if (!On) { _skyR.enabled = false; _clouds?.Update(0, false); ClearGlobals(); return false; }
             if (mobile != _mobile) { _mobile = mobile; P.SetCpuGrade(mobile); _dirty = true; }
             if (_dirty) { P.Upload(); _dirty = false; }
             _skyT.gameObject.layer = noReflectLayer;
             _skyR.enabled = day;
+            Shader.SetGlobalFloat("uFwOn", 1);   // flattenTerrain / unifyMaterial (patched at install: day and night)
+            // the grade pass stays in the composer by night; phones: the CSS vignette, by day only
+            Shader.SetGlobalFloat("uFwGrade", mobile ? 2 : 1);
+            Shader.SetGlobalFloat("uFwTime", Time.time);
+            Shader.SetGlobalFloat("uFwCssVignette", day ? Mathf.Min(1f, (float)P.Num("vignette") * 1.6f) : 0f);
+            if (_clouds == null || _clouds.Lite != mobile)   // makeClouds({ lite: mobile })
+            {
+                _clouds?.Destroy();
+                if (_cloudMat == null) _cloudMat = new Material(cloudShader != null ? cloudShader : Shader.Find("FoilLab/FwClouds")) { name = "FoilLab Fw Clouds (runtime)" };
+                _clouds = new FwCloudField(transform, _cloudMat, mobile, noReflectLayer);
+            }
+            _clouds.Update(Time.timeSinceLevelLoad, day);   // clouds.update(performance.now() * 0.001, day)
             if (!day) return false;
             if (cam != null) _skyT.position = cam.transform.position;
             var sd = P.SunDir;

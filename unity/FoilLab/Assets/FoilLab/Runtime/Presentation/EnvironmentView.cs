@@ -66,6 +66,8 @@ namespace FoilLab
         readonly Vector4[] _contacts = new Vector4[WaterUniformDriver.NC];
 
         public bool Day { get => day; set { day = value; ApplyLook(); } }
+        /// <summary>The Firewatch layer, if any (terrain fog, the matte sweep).</summary>
+        public FirewatchView Firewatch => firewatch;
         public Material WaterMaterial => _water;
         public Material SkyMaterial => _sky;
 
@@ -222,7 +224,7 @@ namespace FoilLab
             Apply(_fx.TrailMaterial, day ? EnvLookData.FoamDayAtm : EnvLookData.FoamNight);
             Apply(_fx.SprayMaterial, day ? EnvLookData.SprayDayAtm : EnvLookData.SprayNight);
             BindShore();
-            _ground?.ApplyLook(day, _shoreTex, quality != WaterQuality.High);   // terrain.js 'low' = GROUND_LITE
+            _ground?.ApplyLook(day, _shoreTex, quality != WaterQuality.High, firewatch);   // terrain.js 'low' = GROUND_LITE
             // three tone-maps lit materials per material: AgX at the day exposure, ACES at night (LOOK)
             Shader.SetGlobalFloat("FL_ToneMapKind", day ? (EnvLookData.AtmToneMapAgX ? 2 : 1) : 1);
             Shader.SetGlobalFloat("toneMappingExposure", day ? EnvLookData.AtmExposure : 1f);

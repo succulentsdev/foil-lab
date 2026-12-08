@@ -8,6 +8,11 @@
 //   _FL_KELP   swayMaterial: root-pinned current sway growing as aH^pw, root colour aKBase → tip instance colour
 //   _FL_MOSS   the boulders: slope-driven two-tone moss (world normal up, world-space patch noise) and the world-space
 //              Worley caustics gated by the direct sun (WATER_OPT 2 'sunGate')
+// Firewatch (uFwOn, FirewatchView), as firewatchAtmosphere.js patches the terrain group: the tree material gets
+// flattenTerrain(mat, 'tree') (roughness 1, envMapIntensity 0 with the hemisphere fill, then the palette height ramp, wrap
+// light and sun rim mixed in by uP_treeFlat and fwFog: Generated/FwFlatTree.hlsl); every other material unifyMaterial
+// (roughness 1, metalness 0, the indirect diffuse re-hued toward uP_shadowTint, fwFog in place of three's fog chunk:
+// Generated/FwUnify.hlsl). Both run by night too, as on the web.
 // Not here: env.js's underwater absorption wrapper on the underwater materials (the water's refraction pass, 3b-4).
 // Instanced meshes (_FL_INSTANCED): TerrainView draws them with Graphics.RenderMeshPrimitives; the instance's Unity-frame
 // object-to-world matrix and colour come from _FlInstMatrix / _FlInstColor[SV_InstanceID] (the group transform folded
@@ -118,7 +123,13 @@ Shader "FoilLab/Terrain"
                 // TREE_LIGHT (terrain.js; LOOK.firewatch / LOOK.forest), set by TerrainView
                 float3 uTreeSun, uTreeRimCol, uTreeGrad, uTreeTip;
                 float uTreeWrap;
+                static float3 vTreeLoc;
+                #include "Generated/FwFlatTree.hlsl"   // flattenTerrain 'tree': fw_flat(fwAlb)
+            #elif !defined(SHADER_STAGE_VERTEX)
+                #include "Generated/FwUnify.hlsl"      // fwFog + unifyMaterial's fw_shadowTint(ind)
             #endif
+            float uFwOn;                               // FirewatchView: the Firewatch layer is on
+            float3 _FlHemiSky, _FlHemiGround;          // env.js HemisphereLight (linear x intensity), as BoatLit
             #if defined(_FL_MOSS)
                 float3 uMossA, uMossB, uCauT;
                 float4 uCauS;
@@ -180,6 +191,8 @@ Shader "FoilLab/Terrain"
             float4 Frag(V2F i, bool front : SV_IsFrontFace) : SV_Target
             {
                 vTerWorld = i.ter.xyz; vTerFogDepth = i.ter.w;
+                bool fw = uFwOn > 0.5;
+                float metal = fw ? 0.0 : _Metalness;   // flattenTerrain / unifyMaterial: metalness 0, roughness 1
                 float3 n = normalize(i.nrmWS);
                 #if defined(_FL_FLAT)
                     n = normalize(cross(ddy(i.posWS), ddx(i.posWS)));
@@ -192,6 +205,7 @@ Shader "FoilLab/Terrain"
                 #if defined(_FL_TREE)
                 {   // TREE_FS_AO (vTreeLoc = the unit tree's position)
                     float3 tl = i.aux.xyz;
+                    vTreeLoc = tl;
                     float tH = clamp(tl.y, 0.0, 1.0);
                     float tR = length(tl.xz);
                     float rMax = max(0.2 * (1.0 - 0.85 * tH), 0.03);
@@ -220,20 +234,32 @@ Shader "FoilLab/Terrain"
                 d.viewDirectionWS = SafeNormalize(GetWorldSpaceViewDir(i.posWS));
                 d.shadowCoord = TransformWorldToShadowCoord(i.posWS);
                 d.bakedGI = SampleSH(n);
+                #if !defined(_FL_TREE)
+                    float3 fwSH = d.bakedGI;
+                    if (fw) d.bakedGI = 0;   // unifyMaterial: the indirect diffuse is added below, re-hued
+                #endif
                 d.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
                 d.shadowMask = 1;
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo;
-                s.metallic = _Metalness;
-                s.smoothness = 1 - _Roughness;
+                s.metallic = metal;
+                s.smoothness = fw ? 0.0 : 1 - _Roughness;
                 s.occlusion = _EnvIntensity;   // URP's occlusion scales only the image-based light, as envMapIntensity
+                #if defined(_FL_TREE)
+                    if (fw) s.occlusion = 0;   // flattenTerrain: envMapIntensity 0
+                #endif
                 s.alpha = 1;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
+                #if defined(_FL_TREE)
+                    if (fw) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
+                #else
+                    if (fw) c += fw_shadowTint(fwSH * s.occlusion * albedo * OneMinusReflectivityMetallic(0.0));   // <lights_fragment_end>
+                #endif
 
                 // the direct sun's diffuse irradiance × albedo, three's units (URP's light intensity carries three's 1/π)
                 Light L = GetMainLight(d.shadowCoord);
                 float ndl = dot(n, L.direction);
-                float3 sunDiffuse = L.color * L.shadowAttenuation * L.distanceAttenuation * albedo * (1.0 - _Metalness);
+                float3 sunDiffuse = L.color * L.shadowAttenuation * L.distanceAttenuation * albedo * (1.0 - metal);
                 #if defined(_FL_TREE)
                     float wrap = max(saturate((ndl + 0.55) / 1.55) - saturate(ndl), 0.0);
                     c += sunDiffuse * wrap * uTreeWrap;                                  // RE_Direct_Tree
@@ -241,7 +267,7 @@ Shader "FoilLab/Terrain"
                     float3 vd = normalize(_WorldSpaceCameraPos - i.posWS);                // vViewPosition = -mvPosition: surface -> camera
                     float edge = pow(1.0 - saturate(abs(dot(n, -vd))), 3.0);
                     float back = smoothstep(-0.1, 0.75, dot(vd, sunW));
-                    c += uTreeRimCol * albedo * (1.0 - _Metalness) * edge * back * 2.2;   // TREE_FS_RIM (indirect diffuse)
+                    c += uTreeRimCol * albedo * (1.0 - metal) * edge * back * 2.2;   // TREE_FS_RIM (indirect diffuse)
                     c *= uLightScale;                                                    // FS_LIGHTSCALE
                 #elif defined(_FL_MOSS)
                 {   // world-space Worley caustics on the boulders, gated by the sun's direct diffuse (WATER_OPT 2)
@@ -265,6 +291,9 @@ Shader "FoilLab/Terrain"
                 _glFragColor = float4(toneMapping(c), 1.0);   // <tonemapping_fragment>
                 #if defined(_FL_TREE)
                     ter_post();                               // FS_HAZE, then FS_FOG
+                    if (fw) fw_flat(albedo);                  // flattenTerrain at <premultiplied_alpha_fragment> (fwAlb: after TREE_FS_AO)
+                #else
+                    if (fw) _glFragColor.rgb = fwFog(_glFragColor.rgb, vTerWorld);   // fog.js's chunk: three's fog_fragment
                 #endif
                 return _glFragColor;
             }

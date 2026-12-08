@@ -34,6 +34,13 @@ python3 "$here/gen_varyings.py" "$out/AtmSkyVS.json" "$out/AtmSkyFS.json" "$gen/
 python3 "$here/gen_varyings.py" "$out/WaterVS.json" "$out/WaterFS.json" "$gen/WaterVaryings.hlsl" FL_WATER
 python3 "$here/gen_varyings.py" "$out/SkyVS.json" "$out/SkyFS.json" "$gen/SkyVaryings.hlsl" FL_SKY
 python3 "$here/glsl2hlsl.py" "$out/glsl/FW_FOG.glsl" "$gen/FwFog.hlsl" --prefix fw_fog --stage fragment --source-note "fog.js FOG_GLSL (palette.js uniforms)"
+# firewatchAtmosphere.js flattenTerrain (ground / tree) and unifyMaterial's shadow tint, clouds.js's fragment and cloud field
+convf() { python3 "$here/glsl2hlsl.py" "$out/glsl/$1.glsl" "$gen/$2.hlsl" --prefix "$3" --stage fragment --varyings "$out/$2.json" --source-note "$4"; }
+convf FW_FLAT_GROUND FwFlatGround fw_flat "firewatchAtmosphere.js flattenTerrain(mat, 'ground') + fog.js FOG_GLSL"
+convf FW_FLAT_TREE FwFlatTree fw_flat "firewatchAtmosphere.js flattenTerrain(mat, 'tree') + fog.js FOG_GLSL"
+convf FW_UNIFY FwUnify fw_unify "fog.js FOG_GLSL + firewatchAtmosphere.js unifyMaterial shadow tint"
+convf FW_CLOUDS_FS FwCloudsFS fw_clouds_fs "clouds.js makeClouds fragment shader"
+python3 "$here/gen_clouds.py" "$out/clouds.json" "$data/CloudData.cs" "$repo/unity/FoilLab/Assets/FoilLab/Tests/EditMode/Golden/Clouds.txt"
 python3 "$here/gen_palette.py" "$out/palette.json" "$data/PaletteData.cs" "$repo/unity/FoilLab/Assets/FoilLab/Tests/EditMode/Golden/Palette.txt"
 python3 "$here/gen_envdata.py" "$out/uniforms.json" "$out/atmosphere.json" "$data/EnvLookData.cs"
 echo "build_shaders: wrote $gen and $data/EnvLookData.cs"

@@ -26,7 +26,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4b-2 Control panel (ui.js) in UI Toolkit, intro cinematic | **done, awaiting first compile in Unity** |
 | 4b-3 Start menu (menu.js), graphics panel, telemetry strip, sea state and water size pickers | **done, awaiting first compile in Unity** |
 | 4c-1 Firewatch palette (palette.js), sky dome (sky.js), day light / hemi / exposure / bloom, water flatten and shore-foam tint; Sky, Water and Firewatch / Classic pickers | **done, awaiting first compile in Unity** |
-| 4c-2 clouds.js (baked), fwFog + matte sweep on terrain / trees / boat (flattenTerrain, unifyMaterial), grade pass + LUT, vignette, godrays tint | next |
+| 4c-2 clouds.js cumulus field, flattenTerrain on the ground / trees and unifyMaterial on the other terrain materials (fwFog, matte, shadow tint), terrain day fog, grade pass and phone vignette | **done, awaiting first compile in Unity** |
+| 4d Not yet: godrays pass (and its palette tint, cloud occlusion), channel buoys and landmark meshes (they would take unifyMaterial) | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -354,8 +355,29 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   the web, by day this overrides the graphics panel's exposure and bloom sliders every frame. Phones grade the palette.
 - `FoilLabPanel.cs`: Sky picker (SKY_PRESETS; switches to day first), Water now sets colours and flatness too, and
   Firewatch / Classic water. `EnvironmentView` calls `FirewatchView.ApplyFrame` from LateUpdate.
-- Known differences until 4c-2: no 3D clouds, terrain / trees / boat keep their own fog and shading (the web re-shades
-  them with the palette), no grade pass or LUT, and atmosphere.js's environment bake (reflections) keeps its own sun.
+- Known difference: atmosphere.js's environment bake (reflections) keeps its own sun.
+
+### Phase 4c-2 contents: clouds, terrain re-shade, grade
+
+- `tools/extract_fw.mjs` now also runs firewatchAtmosphere.js `flattenTerrain` ('ground', 'tree') and `unifyMaterial` on
+  stand-in shaders, so their spliced blocks come out verbatim (`Generated/FwFlatGround.hlsl`, `FwFlatTree.hlsl`:
+  `fw_flat(fwAlb)`; `FwUnify.hlsl`: fwFog + `fw_shadowTint`), converts clouds.js's fragment shader (`FwCloudsFS.hlsl`)
+  and records the cloud field makeClouds builds (lobes per cloud, cluster placement and drift, three's unit icosahedra):
+  `gen_clouds.py` writes `Generated/CloudData.cs` and `Tests/EditMode/Golden/Clouds.txt`.
+- `FwClouds.cs` rebuilds every cluster mesh as addCloud does (detail 1 on phones, as `makeClouds({ lite })`) and drifts
+  them; `FwClouds.shader`. Cross-checked here with a Python transliteration against three's own vertices and positions
+  (0 difference); `CloudParityTests.cs` runs the check in Unity.
+- `uFwOn` (FirewatchView) turns on, day and night as on the web: in `TerrainGround.shader` and the tree variant of
+  `Terrain.shader`, roughness 1, envMapIntensity 0 plus env.js's hemisphere fill, then the palette ground / tree mix and
+  fwFog after terrain.js's own haze; in the rock / kelp / moss / bush variants, roughness 1, metalness 0, the indirect
+  diffuse re-hued toward `uP_shadowTint`, and fwFog. The boat is left alone, as app.js's `exclude: boat.group`.
+- Terrain day fog = (fogFar, 1/9000) under the layer (terrain.setFog in fw.update). Difference: applied on every day look
+  here; the web does it once, on the first frame.
+- `FwGrade.shader` (post.js createGradePass: lift / gain, gamma, saturation, split-tone, vignette, grain) in URP's Full
+  Screen Pass Renderer Feature after post-processing (so after Bloom, as on the web); on phones it draws only the CSS
+  vignette overlay. Not ported, all off on the web by default or with nothing to drive: the grade's shafts / sun halo
+  (?gradesun=1), ShaftsPass (?shafts=1), the .cube LUT (no look sets one), the godrays tint (no godrays pass here).
+- Clouds farther than the camera's 42 km far plane are clipped (the web draws them in its 90 km far pass).
 
 ### Phase 4b-3 contents: start menu, telemetry, graphics panel, sea pickers
 

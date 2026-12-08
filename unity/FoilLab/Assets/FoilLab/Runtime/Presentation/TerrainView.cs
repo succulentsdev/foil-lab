@@ -284,6 +284,8 @@ namespace FoilLab
                         var fc = EnvLookData.AtmFogColor;
                         m.SetVector("uFogColor", new Vector4(fc[0], fc[1], fc[2], 0));
                         m.SetFloat("uFogDensity", EnvLookData.AtmFogDensity);
+                        var fw = environment != null ? environment.Firewatch : null;
+                        if (fw != null && fw.TerrainDayFog(out var fwc, out var fwd)) { m.SetVector("uFogColor", fwc); m.SetFloat("uFogDensity", fwd); }
                     }
                 }
             }

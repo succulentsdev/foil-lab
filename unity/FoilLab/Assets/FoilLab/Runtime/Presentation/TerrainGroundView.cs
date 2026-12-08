@@ -65,7 +65,7 @@ namespace FoilLab
 
         /// <summary>terrain.js applyMode + app.js setTimeOfDay on the ground material: the uniform table for the mode
         /// (TerrainLookData), atmosphere.js's fog by day (setFog), the night tint and light scale, the shore field.</summary>
-        public void ApplyLook(bool day, Texture shoreField, bool lite)
+        public void ApplyLook(bool day, Texture shoreField, bool lite, FirewatchView fw = null)
         {
             foreach (var e in day ? TerrainLookData.GroundDay : TerrainLookData.GroundNight)
             {
@@ -78,6 +78,7 @@ namespace FoilLab
                 var fc = EnvLookData.AtmFogColor;
                 Material.SetVector("uFogColor", new Vector4(fc[0], fc[1], fc[2], 0));
                 Material.SetFloat("uFogDensity", EnvLookData.AtmFogDensity);
+                if (fw != null && fw.TerrainDayFog(out var fwc, out var fwd)) { Material.SetVector("uFogColor", fwc); Material.SetFloat("uFogDensity", fwd); }
             }
             var t = day ? new[] { 1f, 1f, 1f } : TerrainLookData.NightTint;
             Material.SetVector("diffuse", new Vector4(t[0], t[1], t[2], 0));   // linear, as three's material.color
