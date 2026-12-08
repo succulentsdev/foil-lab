@@ -380,7 +380,12 @@ export function createSim(initial = {}) {
           const iMax = HYDRO.helmIMaxDeg * D2R;
           st.helmI = clamp(st.helmI + dt * HYDRO.helmWi * (HYDRO.helmWc * per + HYDRO.helmKd * damp) * e, -iMax, iMax);
         }
-        dCmd = clamp(raw, -dMax, dMax);
+        // a helmsman keeps the blade near its best lift: no more than the stall angle plus what the turn itself takes off
+        // the blade (r·x/u); a heavy boat's yaw-rate loop would otherwise slam it to the stop and drag her to a halt
+        const dHelm = Math.min(dMax, HYDRO.stallDeg * D2R * 1.1 + Math.abs(st.r) * st.rudX / uh);
+        dCmd = clamp(raw, -dHelm, dHelm);
+        // going astern (stalled in a tack, blown back in irons) the rudder works reversed, so he reverses the helm
+        if (st.u < -0.2) { dCmd = -dCmd; st.helmI = 0; }
       }
       const rate = HYDRO.rudderRateDeg * D2R / (1 + Math.abs(st.u) / KT / HYDRO.rudderRateKt);
       st.delta += clamp(dCmd - st.delta, -rate * dt, rate * dt);
@@ -478,13 +483,13 @@ export function createSim(initial = {}) {
     const cf = BOAT.foil, rc = cf && cf.rideCtl;
     if (rc) st.rakeUsed = ctl.autoRake ? rc.rake0 : ctl.rake;     // active flight: fixed board rake, the flap flies her
     else if (ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N') {
-      const fl = out.flight ?? 0;
-      if (dt > 0 && fl >= 0.5) st.rakeTrim = clamp((st.rakeTrim || 0) + dt * RAKE_FLY.kI * (RAKE_FLY.rideT - (out.ride ?? 0)), -RAKE_FLY.min, Math.max(0, ctl.rake - RAKE_FLY.min));
+      const fl = out.flight ?? 0, RF = cf && cf.rakeFly ? { ...RAKE_FLY, ...cf.rakeFly } : RAKE_FLY;
+      if (dt > 0 && fl >= 0.5) st.rakeTrim = clamp((st.rakeTrim || 0) + dt * RF.kI * (RF.rideT - (out.ride ?? 0)), -RAKE_FLY.min, Math.max(0, ctl.rake - RAKE_FLY.min));
       const rt = fl >= 0.5 ? clamp(flightRake(ctl.rake, fl, st.u / KT) + (st.rakeTrim || 0), 0, Math.max(ctl.rake, RAKE_FLY.min)) : ctl.rake;
       if (dt > 0) st.rakeUsed += (rt - st.rakeUsed) * (1 - Math.exp(-dt / RAKE_FLY.tau));
     } else st.rakeUsed = ctl.rake;
     // auto-rake heave damping: the crew feathers rake against vertical speed (fast, on top of the slow trim)
-    const rakeD = !rc && ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N' && (out.flight ?? 0) >= 0.5 ? (RAKE_FLY.kD || 0) * st.vy : 0;
+    const rakeD = !rc && ctl.autoRake && ctl.foil !== 'T' && ctl.foil !== 'N' && (out.flight ?? 0) >= 0.5 ? ((cf && cf.rakeFly && cf.rakeFly.kD) ?? RAKE_FLY.kD ?? 0) * st.vy : 0;
     const rakeRad = (st.rakeUsed - rakeD) * D2R;
     // boat class: closed-loop ride-height flap (AC75 / AC50 FCS). Auto on: PID on keel height about rc.target, with the
     // Rake slider as a ride trim (−0.4 … +0.5 m about the default 4°); Auto off: no controller, the slider is raw rake.
@@ -688,7 +693,9 @@ export function createSim(initial = {}) {
       const awsC = Math.hypot(fx, fzc) || 1e-6, awaS = Math.atan2(fzc, fx);
       const aoa = -ls * awaS - sheetAng;             // = |awa| − sheet angle when the sail is to leeward
       let CL, CD;
-      if (aoa > -0.1) { const C = sailCoeffs(aoa, SP); CL = C.CL; CD = C.CD; }
+      // backed = the sail is held on the windward side (ls ≠ lee) with the wind on its wrong face: flat plate. A sail simply
+      // eased past the wind on its normal side luffs and flags (sailCoeffs' luffing branch), it does not back.
+      if (aoa > -0.1 || ls === lee) { const C = sailCoeffs(aoa, SP); CL = C.CL; CD = C.CD; }
       else { const a = Math.min(-aoa, Math.PI / 2); CL = -1.2 * Math.sin(a) * Math.cos(a); CD = SP.cd0 + 1.2 * Math.sin(a) ** 2; }   // backed
       const qc = 0.5 * RHO_AIR * awsC * awsC;
       const L = qc * area * CL * heelCos, D = qc * area * CD * heelCos * (RIG.cdK ?? 1);   // cdK: boat class

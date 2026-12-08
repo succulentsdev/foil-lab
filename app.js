@@ -17,7 +17,7 @@ import { createDemo, DEMO_START } from './demo.js';
 import { createBoat } from './boat.js';
 import { createEnvironment } from './env.js';
 import { createCameraRig, FOLLOW } from './cameras.js';
-import { createUI } from './ui.js?v=4';
+import { createUI } from './ui.js?v=5';
 import { resolveQuality, saveChoice } from './quality.js';
 import { createWaves } from './waves.js';
 import { KT, HULL } from './constants.js';
@@ -700,7 +700,10 @@ export function start(opts = {}) {
     }
     if (steer && !onTiller) c.twa = MAN.twa;
     if (MAN.autoTrim) {
-      const [om, oj] = manualTrim(MAN.twa), p = MAN.power;
+      // the trimmers trim to the wind she actually has (through a tack or a big turn that is not the target TWA)
+      const twNow = Number.isFinite(sim.out.twaTrue) ? sim.out.twaTrue : MAN.twa;
+      let [om, oj] = manualTrim(twNow); const p = MAN.power;
+      if (twNow < 35) om = 20 + (om - 20) * Math.max(0, (twNow - 20) / 15);   // bow near the wind (tacking, in irons): let the main go
       const tm = 6 + (om - 6) * p, tj = 6 + (oj - 6) * p;
       const r = 60 * dt;   // the crew pulls/eases up to 60 %/s toward the target
       const m = sim.ctl.mainSheet + Math.min(Math.max(tm - sim.ctl.mainSheet, -r), r);
@@ -771,7 +774,12 @@ export function start(opts = {}) {
       ui.setBoatClass(cls);
       ui.toast(cls === 'ilca' ? 'ILCA: no foils, she sails on her hull. Hike hard upwind.' : cls === 'ac75' ? 'AC75: the windward arm is up; the leeward foil lifts her once she is past ~12 kt.'
         : cls === 'ac50' ? 'AC50: wing sail, L boards; reach off to get her up on the foils.'
-        : cls === 'hobie16' ? 'Hobie 16: no foils, she sails on her hulls. Trapeze out and fly a hull.' : 'Hobie 14 Turbo.');
+        : cls === 'hobie16' ? 'Hobie 16: no foils, she sails on her hulls. Trapeze out and fly a hull.'
+        : cls === 'nacra17' ? 'Nacra 17: curved boards and T-foil rudders. Bear off to a reach and she lifts out past ~15 kt.'
+        : cls === '49er' ? '49er: twin-trapeze skiff. Keep her flat and she planes past 15 kt on a reach.'
+        : cls === 'skiff18' ? '18ft skiff: three on the wire off the racks, a huge rig. Ease early in the puffs.'
+        : cls === 'imoca' ? 'IMOCA 60: one sailor, 8.5 t. The keel cants to windward and the leeward foil lifts her past 20 kt on a reach.'
+        : cls === 'jclass' ? 'J-Class: 170 t and 40 m. She heels to 20° upwind, carries her way for a minute and tacks slowly.' : 'Hobie 14 Turbo.');
     },
     onFoil(id) {
       sim.setControls({ foil: id });
@@ -1030,6 +1038,7 @@ export function start(opts = {}) {
     sail: { mainAngle: 0, jibAngle: 0, jibFurl: 1, mainLuff: 0, jibLuff: 0, mainLoad: 0, jibLoad: 0 },
     crew: { x: 0, side: 1, mode: 'trapeze', lever: 2.2 },
     piercings: [], hullContacts: [], ventilating: [false, false], capsized: false,
+    helm: { eye: new THREE.Vector3(), dip: 7, lee: 10, ok: false },   // first person: the helm's eye, boat frame (boat.helmEye)
   };
   const euler = new THREE.Euler(0, 0, 0, 'YZX');
   const ONE = new THREE.Vector3(1, 1, 1);
@@ -1054,6 +1063,8 @@ export function start(opts = {}) {
     sl.mainAngle = o.mainAngle; sl.jibAngle = o.jibAngle; sl.jibFurl = o.jibFurl;
     sl.mainLuff = o.mainLuff; sl.jibLuff = o.jibLuff; sl.mainLoad = o.mainLoad; sl.jibLoad = o.jibLoad;
     S.crew.x = o.crew.x; S.crew.side = o.crew.side; S.crew.mode = o.crew.mode; S.crew.lever = o.crew.lever;
+    // drawn rudders turn with the helm: + rudder (bow to port) swings the blade's leading edge to starboard (−y rotation)
+    S.rudder = -(o.rudderDeg || 0) * Math.PI / 180;
     const strength = Math.min(1, o.u / 7);
     S.piercings.length = 0;
     o.piercings.forEach((p, i) => {
@@ -1299,6 +1310,8 @@ export function start(opts = {}) {
     boat.group.position.copy(S.position);
     boat.group.quaternion.copy(S.quaternion);
     boat.update(S);
+    if (isFn(boat, 'helmEye')) boat.helmEye(S, S.helm);
+    if (isFn(boat, 'setFirstPerson')) boat.setFirstPerson(rig.preset === 'fpv' && !fly.on && !VIEW.key);
     if (fly.on) flyStep(dt); else rig.update(S, dt);
     if (VIEW.key && VIEW.cam) placeViewCamera(VIEW.cam);   // pass 01: screenshot views
     // slide the scenery first, so the water reads this frame's shore-field origin

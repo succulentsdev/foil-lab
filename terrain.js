@@ -168,6 +168,37 @@ function decodeLevel(img, lv) {
   return { ...lv, geoHalf: lv.half, half, w, h, px, H, E, W, Wf, D, L };
 }
 
+// Exact RGBA from an 8-bit RGBA, non-interlaced PNG (the shore-field bake). A 2D canvas premultiplies alpha, so
+// getImageData returns R = G = B = 0 wherever A = 0 (93 % of shore-field.png); inflate and unfilter it instead.
+export async function decodePngRGBA(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), idat = [];
+  let p = 8, w = 0, h = 0, n = 0;
+  while (p + 8 <= u8.length) {
+    const len = dv.getUint32(p), type = String.fromCharCode(u8[p + 4], u8[p + 5], u8[p + 6], u8[p + 7]);
+    if (type === 'IHDR') {
+      w = dv.getUint32(p + 8); h = dv.getUint32(p + 12);
+      if (u8[p + 16] !== 8 || u8[p + 17] !== 6 || u8[p + 20] !== 0) throw new Error('decodePngRGBA: not 8-bit RGBA non-interlaced');
+    } else if (type === 'IDAT') { idat.push(u8.subarray(p + 8, p + 8 + len)); n += len; }
+    else if (type === 'IEND') break;
+    p += 12 + len;
+  }
+  const z = new Uint8Array(n);
+  for (let o = 0, k = 0; k < idat.length; o += idat[k].length, k++) z.set(idat[k], o);
+  const raw = new Uint8Array(await new Response(new Blob([z]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const stride = w * 4, out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, row = y * stride;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= 4 ? out[row + x - 4] : 0, b = y > 0 ? out[row - stride + x] : 0, c = x >= 4 && y > 0 ? out[row - stride + x - 4] : 0;
+      let v = raw[src + x];
+      if (f === 1) v += a; else if (f === 2) v += b; else if (f === 3) v += (a + b) >> 1;
+      else if (f === 4) { const pp = a + b - c, pa = Math.abs(pp - a), pb = Math.abs(pp - b), pc = Math.abs(pp - c); v += pa <= pb && pa <= pc ? a : pb <= pc ? b : c; }
+      out[row + x] = v & 255;
+    }
+  }
+  return { w, h, rgba: out };
+}
+
 function bilin(g, arr, x, z) {
   const fx = clamp((x + g.half) / g.px - 0.5, 0, g.w - 1.0001), fz = clamp((z + g.half) / g.px - 0.5, 0, g.h - 1.0001);
   const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, i = iz * g.w + ix;
@@ -2210,7 +2241,7 @@ export function createTerrain(scene, opts = {}) {
     if (!IS_CDA) return null;   // baked for the CdA frame only
     try {
       const [png, binResp] = await Promise.all([
-        loadImage('baked/shore-field.png'),
+        fetch(new URL('./assets/baked/shore-field.png', import.meta.url)).then((r) => r.arrayBuffer()).then(decodePngRGBA),
         fetch(new URL('./assets/baked/shore-sdf.bin', import.meta.url)),
       ]);
       if (!binResp.ok) return null;

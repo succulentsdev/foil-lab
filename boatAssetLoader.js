@@ -6,11 +6,12 @@
 //   root frame: +X bow, +Y up, +Z starboard, waterline at Y 0. placeholders (default true): NACA foils, rudder
 //   blades and a sail hung on the pivots, so they swing instead of being baked into the hull mesh.
 //
-//   attachClassHulls({ boat, env, renderer }): for manifest entries with a classId (ilca / ac75 / ac50) the glb
+//   attachClassHulls({ boat, env, renderer }): for manifest entries with a classId (any BOAT_CLASSES id) the glb
 //   replaces that class's procedural hull meshes (classBoats.js). The class's own sails, foils, rudders, crew and
 //   physics stay as they are, so no placeholders there. No manifest = nothing changes.
 import * as THREE from 'three';
 import { gltfLoader, assetURL } from './assetLoader.js';
+import { BOAT_CLASSES } from './constants.js';
 
 const MANIFEST = 'models/boats/manifest.json';
 let manifestP = null;
@@ -140,7 +141,11 @@ export async function attachClassHulls(ctx = {}) {
       const b = await loadBoat(e.slug, { manifest, renderer: ctx.renderer, placeholders: false });
       const names = Array.isArray(e.replace) && e.replace.length ? e.replace : null;
       const hide = cls.children.filter((c) => c.isMesh && (names ? names.includes(c.name) : /^hull/.test(c.name)));
-      b.root.position.y = b.spec.waterlineOffsetY || 0;   // class frame: keel line at y 0
+      // class frame: keel line at y 0, so the glb (waterline at its y 0) sits with its waterline that far up. A class whose
+      // physics origin is not the glb's lowest point (the J-class: canoe-body bottom, not the keel tip) says where its
+      // waterline is (hull.glbWaterlineY)
+      const cw = BOAT_CLASSES[e.classId] && BOAT_CLASSES[e.classId].hull && BOAT_CLASSES[e.classId].hull.glbWaterlineY;
+      b.root.position.y = Number.isFinite(cw) ? cw : b.spec.waterlineOffsetY || 0;
       cls.add(b.root);
       for (const h of hide) h.visible = false;
       // glb foil arms / boards / rudders (extras.appendage): handed to the class model, whose update() drives them with

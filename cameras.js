@@ -47,7 +47,11 @@ const CFG = {
   bow: { omega: 4.5, hOmega: 9.0, fov: 60, minY: 0.25 },
   intro: { omega: 5.0, hOmega: 2.5, fov: 50, minY: 0.22 },
   orbit: { omega: 4.0, hOmega: 3.0, fov: 50, minY: 0.15 },
-  fpv: { omega: 22.0, hOmega: 12.0, fov: 74, minY: 0.3 },   // first person: the helm's eye on the windward rail
+  // first person: the helm's eye (boat.helmEye: each class's real station and posture), rigid to the boat once the glide
+  // lands. hfov: horizontal field of view held on any screen shape (vertical derived, 50–100°). roll / pitch: share of the
+  // boat's heel and pitch the view takes; a sailor's head stays nearer level than the boat (head-righting), and a
+  // near-level horizon keeps the water, the bow and the sails readable.
+  fpv: { omega: 22.0, hOmega: 12.0, fov: 74, hfov: 96, minY: 0.08, roll: 0.35, pitch: 0.6 },
 };
 
 // Follow framing (Pass 4: the boat ~2–3x larger on screen than the Pass 3 build).
@@ -197,6 +201,8 @@ export function createCameraRig(camera, domElement = null, options = {}) {
   const _q = new THREE.Quaternion();
   const _mw = new THREE.Matrix4();
   const UP = new THREE.Vector3(0, 1, 0);
+  const _fe = new THREE.Euler(0, 0, 0, 'YXZ'), _fq = new THREE.Quaternion(), _fd = new THREE.Vector3();
+  let fpvOk = false;   // this frame's helm eye + gaze are valid
 
   // ---- frame helpers (smoothed heading frame) -------------------------------------------------
   function relToWorld(rel, boat, h, out) {
@@ -279,8 +285,20 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       if (!Number.isFinite(_w2.x + _w2.y + _w2.z)) yawLocalToWorld(MAIN_FOIL_X, aimWorldY, lee * FOIL_STRUT_Z, boat, h, _w2);
       _desTgt.copy(_w2);
     } else if (name === 'fpv') {
-      // helm's eye: crew station (physics crew x / lever) on the windward side, ~0.75 m above the crew CG,
-      // rigid to the boat (heel + pitch via matrixWorld); look 12 m ahead along the centreline
+      const hl = S.helm;
+      if (hl && hl.ok) {
+        // the helm's eye, carried rigidly by the boat (heel, pitch, heave); gaze along the heading, turned toward the
+        // leeward bow (lee°, follows the smoothed tack side) and dipped dip° below the horizon so bow, jib and water show
+        _desPos.copy(hl.eye).applyMatrix4(_mw);
+        const look = h + clamp(sideS, -1, 1) * finite(hl.lee, 10) * D2R;
+        _fe.set(-finite(hl.dip, 7) * D2R + CFG.fpv.pitch * finite(S.pitch), look - Math.PI / 2, -CFG.fpv.roll * finite(S.roll), 'YXZ');
+        _fq.setFromEuler(_fe);
+        _desTgt.copy(_desPos).add(_fd.set(0, 0, -20).applyQuaternion(_fq));
+        fpvOk = Number.isFinite(_desPos.x + _desPos.y + _desPos.z + _desTgt.x + _desTgt.y + _desTgt.z);
+        if (fpvOk) return;
+      }
+      fpvOk = false;
+      // fallback (no helm station from the boat): crew station on the windward side, look ahead along the centreline
       const c = S.crew || {}, cx = finite(c.x), cy = Number.isFinite(c.y) ? c.y : 0.9;
       const lz = side * Math.min(Math.max(finite(c.lever), MOUNT_Z), 1.6);
       _desPos.set(cx, cy + 0.75, lz).applyMatrix4(_mw);
@@ -486,7 +504,7 @@ export function createCameraRig(camera, domElement = null, options = {}) {
 
     if (!initialised) {
       hS = h; hV = 0; sideS = side; sideV = 0; windS = windSide(S, h, side); windV = 0;
-      fovS = manageFov ? cfg.fov : camera.fov; fovV = 0;
+      fovS = manageFov ? fovTarget(cfg) : camera.fov; fovV = 0;
     } else {
       // heading follows with per-preset lag (critically damped on the wrapped error)
       const [nh, nv] = critStep(hS, hV, hS + wrapPi(h - hS), cfg.hOmega, dt);
@@ -550,11 +568,23 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       }
     }
 
+    // first person, landed: exactly at the helm's eye and gaze (no spring lag, so the boat does not swim in the view)
+    const fpvView = preset === 'fpv' && fpvOk;
+    if (fpvView && (!initialised || transitionT >= glideTime)) {
+      pos.copy(_desPos); tgt.copy(_desTgt);
+      const wy = CFG.fpv.minY + waterAt(pos.x, pos.z, t);
+      if (pos.y < wy) pos.y = wy;
+    }
+
     camera.position.copy(pos);
     curTarget.copy(tgt);
 
-    // orientation: look-at, slerped (snappy enough not to drift the subject, smooth through glides)
-    if (pos.distanceToSquared(tgt) > 1e-8) {
+    if (fpvView) {
+      // the helm's gaze (partial heel / pitch, so the horizon tilts a little with the boat)
+      if (!initialised || transitionT >= glideTime) camera.quaternion.copy(_fq);
+      else camera.quaternion.slerp(_fq, 1 - Math.exp(-9 * dt));
+    } else if (pos.distanceToSquared(tgt) > 1e-8) {
+      // orientation: look-at, slerped (snappy enough not to drift the subject, smooth through glides)
       _m.lookAt(pos, tgt, UP);
       _q.setFromRotationMatrix(_m);
       if (!initialised) camera.quaternion.copy(_q);
@@ -580,9 +610,17 @@ export function createCameraRig(camera, domElement = null, options = {}) {
     initialised = true;
   }
 
+  // vertical fov (deg) for a preset; hfov presets hold their horizontal field on any aspect (phones in portrait too)
+  function fovTarget(cfg) {
+    if (cfg.hfov) {
+      const a = clamp(finite(camera.aspect, 1.6), 0.3, 4);
+      return clamp(2 * Math.atan(Math.tan(cfg.hfov * D2R / 2) / a) / D2R, 50, 100);
+    }
+    return cfg.fov + (cfg.speedFov || 0) * speedK;
+  }
   function glideFov(cfg, dt) {
     if (!manageFov) return;
-    const target = cfg.fov + (cfg.speedFov || 0) * speedK;
+    const target = fovTarget(cfg);
     if (!initialised) { fovS = target; fovV = 0; }
     else [fovS, fovV] = critStep(fovS, fovV, target, 3.5, dt);
     if (Math.abs(camera.fov - fovS) > 1e-3) {
