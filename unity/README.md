@@ -25,7 +25,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4b-1 Course autopilot and shore keeper (course.js) on the baked terrain and landmarks | **done, awaiting first compile in Unity** |
 | 4b-2 Control panel (ui.js) in UI Toolkit, intro cinematic | **done, awaiting first compile in Unity** |
 | 4b-3 Start menu (menu.js), graphics panel, telemetry strip, sea state and water size pickers | **done, awaiting first compile in Unity** |
-| 4c Firewatch art layer (palette.js presets, sky.js, clouds.js, fog.js, firewatchAtmosphere.js): sky picker, water colours, Firewatch / Classic water | next |
+| 4c-1 Firewatch palette (palette.js), sky dome (sky.js), day light / hemi / exposure / bloom, water flatten and shore-foam tint; Sky, Water and Firewatch / Classic pickers | **done, awaiting first compile in Unity** |
+| 4c-2 clouds.js (baked), fwFog + matte sweep on terrain / trees / boat (flattenTerrain, unifyMaterial), grade pass + LUT, vignette, godrays tint | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -335,6 +336,26 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   recordings carry everything it reads. The C# port has not been compiled or run.
 - Scene: add `Course` → Course View (Runner, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`);
   Foil Lab Hud → Course = `Course`.
+
+### Phase 4c-1 contents: Firewatch palette, sky, water
+
+- `tools/extract_fw.mjs` (three r160's real maths, after extract_env.mjs in `build_shaders.sh`): palette.js's tables and
+  24 golden looks (every Sky picker look, two water looks, the phone grade, a time-of-day lerp); fog.js FOG_GLSL; and
+  env.js's water fragment shaders run through firewatchAtmosphere.js flattenWater's own onBeforeCompile. `gen_palette.py`
+  writes `Generated/PaletteData.cs` and `Tests/EditMode/Golden/Palette.txt`. `WaterFS.hlsl` / `WaterFSLite.hlsl` are now
+  the patched versions (shore foam tinted toward the horizon at ~70 %, palette body flatten, fwFog), gated by
+  `uFwWater * uDay` exactly as on the web, so uFwWater 0 (or no FirewatchView) is the old water unchanged.
+- `Palette.cs`: applyPreset, setTimeOfDay, setWaterLook, setCpuGrade, the 64-texel fog ramp, published as the global
+  uniforms (uP_*, uFwSunDir, uFwRamp, uFwWater). Cross-checked here with a Python transliteration of the C# against the
+  golden file (0 mismatches); `PaletteParityTests.cs` runs the same check in Unity.
+- `FwSky.shader` (sky.js) and `FirewatchView.cs` (fw.update by day: Firewatch dome replaces atmosphere.js's and env's
+  skies; light along the palette sun, with env.moonDir and so the water's uMoonDir; sun colour / intensity; hemisphere
+  skyMid / bounce x hemiIntensity (x1.35 on phones); ACES at the palette exposure; Volume bloom from the palette). As on
+  the web, by day this overrides the graphics panel's exposure and bloom sliders every frame. Phones grade the palette.
+- `FoilLabPanel.cs`: Sky picker (SKY_PRESETS; switches to day first), Water now sets colours and flatness too, and
+  Firewatch / Classic water. `EnvironmentView` calls `FirewatchView.ApplyFrame` from LateUpdate.
+- Known differences until 4c-2: no 3D clouds, terrain / trees / boat keep their own fog and shading (the web re-shades
+  them with the palette), no grade pass or LUT, and atmosphere.js's environment bake (reflections) keeps its own sun.
 
 ### Phase 4b-3 contents: start menu, telemetry, graphics panel, sea pickers
 

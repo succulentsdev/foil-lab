@@ -30,6 +30,8 @@ namespace FoilLab
         [SerializeField] Light mainLight;
         [SerializeField] bool day = true;
         [SerializeField] WaterQuality quality = WaterQuality.High;
+        [Tooltip("firewatchAtmosphere.js: the palette sky, light and water flatten by day (optional; off = atmosphere.js only).")]
+        [SerializeField] FirewatchView firewatch;
         [Tooltip("Water extent from the camera, m (env.js waterExtent)")]
         [SerializeField] float waterExtent = 20000f;
         [SerializeField] Shader waterShader, skyShader, atmosphereShader, wakeShader, foamTrailShader, fineSprayShader;
@@ -359,8 +361,10 @@ namespace FoilLab
             _skyT.position = viewCamera.transform.position;
 
             // env.applyAtmMode: atmosphere's dome by day above water, env's own sky otherwise
-            bool atmOn = day && !d.CamUnder;
-            _atmR.enabled = atmOn; _skyR.enabled = !atmOn;
+            // with the Firewatch layer on (the web's default), fw.update hides both by day and its own dome is the sky
+            bool fwSky = firewatch != null && firewatch.ApplyFrame(day, quality != WaterQuality.High, noReflectLayer, viewCamera, _water, mainLight);
+            bool atmOn = day && !d.CamUnder && !fwSky;
+            _atmR.enabled = atmOn; _skyR.enabled = !atmOn && !fwSky;
             if (atmOn)
             {
                 // atmosphere.update: the cloud layer scrolls with the camera's xz and drifts with the upper wind (web frame)

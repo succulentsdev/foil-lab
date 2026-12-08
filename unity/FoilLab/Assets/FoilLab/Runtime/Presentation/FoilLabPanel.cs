@@ -5,9 +5,10 @@
 // (−2…+6°, Auto / Fixed rake) — plus the camera buttons and a toast line. Every control writes the runner's control
 // settings (the web's ui.setControls → sim.setControls), and the sliders follow the sim while the helm or the autopilot
 // moves them. As in app.js, touching the helm controls (point of sail, sheets, crew position) takes the boat off the
-// autopilot. Also the sea state (Calm / Chop) and the water picker (sea size only). The lake, boat and graphics picks
+// autopilot. Also the sea state (Calm / Chop) and the Scene pickers: Sky (palette looks), Water (size, colours,
+// flatness) and Firewatch / Classic water, through FirewatchView. The lake, boat and graphics picks
 // live in FoilLabMenu (as menu.js moves them out of the panel); the graphics panel and the telemetry strip are their own
-// components. Not here yet: the sky picker and the water colours (the Firewatch palette layer, palette.js, unported).
+// components.
 // Setup: a UIDocument with a Panel Settings asset (Create → UI Toolkit → Panel Settings Asset, which also makes the
 // default runtime theme), then this component on the same object.
 using System;
@@ -26,13 +27,17 @@ namespace FoilLab
         [SerializeField] CourseView course;
         [SerializeField] EnvironmentView environment;
         [SerializeField] CameraRig rig;
+        [SerializeField] FirewatchView firewatch;
 
         internal static readonly Color Glass = new Color(0.06f, 0.09f, 0.13f, 0.72f), Ink = new Color(0.93f, 0.95f, 0.97f), Dim = new Color(0.62f, 0.68f, 0.75f), Accent = new Color(0.36f, 0.78f, 0.93f);
-        // app.js WATER_LOOKS (amp; colours not yet ported)
-        static readonly (string id, string label, double amp)[] WaterLooks =
+        // app.js WATER_LOOKS: sea size (amp), palette water colours (near, far; -1 = the sky look's) and flatness (NaN = keep)
+        static readonly (string id, string label, double amp, int near, int far, double flat)[] WaterLooks =
         {
-            ("lake", "Lake (default)", 1), ("glass", "Glassy", 0.2), ("mirror", "Mirror calm", 0.04), ("alpine", "Alpine clear", 0.7), ("lagoon", "Tropical lagoon", 0.6),
-            ("emerald", "Emerald", 1), ("glacial", "Glacial milk", 0.8), ("tannin", "Tannin / bog", 0.8), ("ocean", "Deep ocean", 2.2), ("rough", "Rough & grey", 3.0),
+            ("lake", "Lake (default)", 1, -1, -1, double.NaN), ("glass", "Glassy", 0.2, -1, -1, 0.45), ("mirror", "Mirror calm", 0.04, -1, -1, 0.25),
+            ("alpine", "Alpine clear", 0.7, 0x2fa8b0, 0x1a5f8c, double.NaN), ("lagoon", "Tropical lagoon", 0.6, 0x22d0c4, 0x0e86b8, double.NaN),
+            ("emerald", "Emerald", 1, 0x1f9a6a, 0x0e5a4a, double.NaN), ("glacial", "Glacial milk", 0.8, 0x8ac8c4, 0x5a9aa8, 0.7),
+            ("tannin", "Tannin / bog", 0.8, 0x6a4a2a, 0x2a1e14, double.NaN), ("ocean", "Deep ocean", 2.2, 0x1a4a8a, 0x0a2050, double.NaN),
+            ("rough", "Rough & grey", 3.0, 0x4a5a60, 0x26343a, 0.45),
         };
         // app.js WINDS
         static readonly (string id, string label, double gust, double shift)[] Winds = { ("steady", "Steady", 0, 0), ("gusty", "Gusty", 0.25, 0), ("shifty", "Shifty", 0.25, 10) };
@@ -115,8 +120,7 @@ namespace FoilLab
                     Toast(ww.id == "steady" ? "Steady wind." : ww.id == "gusty" ? "Gusty: puffs about a quarter over the mean wind roll down the lake." : "Shifty: puffs plus slow shifts of up to about 10°.");
                 });
             }
-            // Sea state (waves.setMode) and the water picker (app.js WATER_LOOKS: the sea's size now; its colours wait for the
-            // Firewatch palette port, which the sky picker needs too)
+            // Sea state (waves.setMode); Scene: Sky, Water (app.js WATER_LOOKS) and the water mode
             var sea = Seg(cond);
             SegBtn(sea, "Calm", () => runner == null || runner.Settings.waveMode == WaveMode.Calm, () => SetSea(WaveMode.Calm));
             SegBtn(sea, "Chop", () => runner != null && runner.Settings.waveMode == WaveMode.Chop, () => SetSea(WaveMode.Chop));
@@ -124,14 +128,36 @@ namespace FoilLab
             var waterNames = new List<string>(WaterLooks.Length);
             foreach (var w in WaterLooks) waterNames.Add(w.label);
             var water = new DropdownField("Water", waterNames, 0); water.style.color = Ink;
-            water.tooltip = "Sets the sea's size (app.js WATER_LOOKS amp); the water colours arrive with the Firewatch palette port";
             water.RegisterValueChangedCallback(_ =>
             {
-                int i = water.index; if (i < 0 || runner == null) return;
-                runner.Settings.waveAmplitude = (float)WaterLooks[i].amp;
-                runner.Waves?.SetAmpScale(WaterLooks[i].amp);
+                int i = water.index; if (i < 0) return;
+                var W = WaterLooks[i];
+                if (firewatch != null && firewatch.P != null)   // palette.js setWaterLook(W.c, W.n)
+                {
+                    var c = new Dictionary<string, int>(); if (W.near >= 0) { c["waterNear"] = W.near; c["waterFar"] = W.far; }
+                    var n = new Dictionary<string, double>(); if (!double.IsNaN(W.flat)) n["waterFlat"] = W.flat;
+                    firewatch.P.SetWaterLook(c, n); firewatch.Changed();
+                }
+                if (runner == null) return;
+                runner.Settings.waveAmplitude = (float)W.amp;
+                runner.Waves?.SetAmpScale(W.amp);
             });
-            scene.Add(water);
+            scene.Insert(1, water);
+            // Sky (palette.js SKY_PRESETS): one palette look; at night it switches to day first (app.js onScene)
+            var skyNames = new List<string>(PaletteData.SkyPresets.Length);
+            foreach (var k in PaletteData.SkyPresets) skyNames.Add(char.ToUpperInvariant(k[0]) + k.Substring(1));
+            var sky = new DropdownField("Sky", skyNames, 0); sky.style.color = Ink;
+            sky.RegisterValueChangedCallback(_ =>
+            {
+                int i = sky.index; if (i < 0 || firewatch == null) return;
+                if (environment != null && !environment.Day) environment.Day = true;
+                firewatch.SetSky(PaletteData.SkyPresets[i]);
+            });
+            scene.Insert(1, sky);
+            // Firewatch / Classic water (app.js onWater)
+            var wm = Seg(scene);
+            SegBtn(wm, "Firewatch", () => firewatch != null && firewatch.P != null && firewatch.P.FwWater, () => { if (firewatch == null) return; firewatch.SetWaterMode(true); Toast("Firewatch water: palette body colours, sky horizon at grazing angles."); }, "Firewatch water: palette body colours, sky horizon at grazing angles");
+            SegBtn(wm, "Classic", () => firewatch != null && firewatch.P != null && !firewatch.P.FwWater, () => { if (firewatch == null) return; firewatch.SetWaterMode(false); Toast("Classic water: the green see-through body, lit by the firewatch sun."); }, "Classic water: the green see-through body, lit by the firewatch sun");
             // Camera
             var camS = Section(scroll, "Camera");
             var camSeg = Seg(camS);

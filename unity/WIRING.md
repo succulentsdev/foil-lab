@@ -13,7 +13,7 @@ then the checks that say whether the port matches the web build. Details per pha
    - **Depth Texture** on, **Opaque Texture** on, Opaque Downsampling **None** (water refraction)
    - HDR on; Main Light shadows on, Soft Shadows on; shadow distance ~1200 m (the web casts tree shadows within ~1.1 km)
 5. Global Volume: **Tonemapping None** (every FoilLab shader tone-maps itself, as three does per material). Bloom may stay.
-6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim` (found by
+6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim`, `FoilLab/FwSky` (found by
    name or assigned at runtime, so a build would strip them otherwise).
 
 ## 2. Scene
@@ -30,6 +30,7 @@ then the checks that say whether the port matches the web build. Details per pha
 | `Course` | Course View | Runner = `Sim`, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`, Auto On Load on |
 | `UI` | UI Document + Foil Lab Panel | Panel Settings = a new Panel Settings asset (Create → UI Toolkit → Panel Settings Asset); Runner, Helm, Course, Environment = `Environment`, Rig = `Main Camera` |
 | `HUD` | Foil Lab Hud | Runner = `Sim`, Helm = `Helm`, Rig = `Main Camera`, Course = `Course` |
+| `Firewatch` | Firewatch View | Sky Shader = `FoilLab/FwSky`, Volume = the Global Volume, On on. Then Environment View → Firewatch = `Firewatch`, Foil Lab Panel → Firewatch = `Firewatch` |
 | `Menu` | UI Document + Foil Lab Menu | Same Panel Settings, **Sort Order 10** (above the panel); Runner = `Sim`, Panel = `UI`, Graphics = `Graphics`, Title On Start on. Add the scene to Build Settings (Sail reloads it) |
 | `Telemetry` | UI Document + Foil Lab Telemetry | Same Panel Settings; Runner = `Sim` |
 | `Graphics` | UI Document + Foil Lab Graphics Panel | Same Panel Settings; Environment = `Environment`, Volume = the Global Volume (needs a Bloom override for the Bloom rows) |
@@ -91,13 +92,18 @@ Terrain View follows).
 - [ ] Telemetry reads as the web's at the same moment (speed, ride chip, lift bar and vent, rudder / wind, sparkline)
 - [ ] Graphics sliders move the same things as the web's (glitter radius, reflection blur, foam); Calm / Chop builds the sea
 
+**Firewatch** (day)
+- [ ] Sky picker: each look's dome, sun disc and horizon band match the web; the water's body colour and far-horizon tint follow
+- [ ] Water picker colours (Alpine, Lagoon, Tannin…) and Glassy / Mirror flatness; Classic brings back the green body
+- [ ] Shore foam tinted toward the horizon colour by day only
+
 **Performance** (the web's 'high' tier as the bar)
 - [ ] Frame time at the course start, Follow camera, day; then with Planar Reflection off and Refraction off for comparison
 
 ## 5. Known gaps (not ported yet)
 
-- The Firewatch art layer (phase 4c): the sky picker, the water colours and the Firewatch / Classic water switch; the
-  God rays slider. The channel buoys (buoys.js) and the landmark
+- The rest of the Firewatch layer (phase 4c-2): clouds, the palette fog / shading on terrain, trees and boat, the grade
+  pass and LUT, the vignette; the God rays slider. The channel buoys (buoys.js) and the landmark
   buildings (landmarks.js meshes; their points and obstacles are ported for the course).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).
