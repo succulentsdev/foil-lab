@@ -87,7 +87,7 @@ Terrain View follows).
 
 ## 5. Known gaps (not ported yet)
 
-- The start menu (menu.js), the takeoff demo (demo.js), the graphics panel and telemetry strip, sea state / water style /
+- The start menu (menu.js), the graphics panel and telemetry strip, sea state / water style /
   sky / lake pickers, the channel buoys (buoys.js) and the landmark
   buildings (landmarks.js meshes; their points and obstacles are ported for the course).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the

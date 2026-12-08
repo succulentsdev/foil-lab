@@ -64,7 +64,8 @@ namespace FoilLab
             double kt = _o != null ? _o.SpeedKt : 0;
 
             // syncSimHelm: the player's tiller only in Manual with dynamic yaw; else the built-in helmsman holds the TWA
-            var want = manual && !classicYaw ? HelmMode.Rudder : HelmMode.Twa;
+            bool demo = runner.Demo != null && runner.Demo.Playing;   // app.js demoActive: the demo has the helm
+            var want = manual && !classicYaw && !demo ? HelmMode.Rudder : HelmMode.Twa;
             if (c.Helm != want)
             {
                 if (want == HelmMode.Rudder) { _tiller = _o != null ? _o.RudderDeg : 0; c.Rudder = _tiller; }
@@ -72,8 +73,8 @@ namespace FoilLab
                 c.Helm = want;
             }
             // the main-dumping crew: off only for a Sim sailor in Manual
-            c.AutoEase = manual && assist == Assist.Sim ? AutoEase.Late : AutoEase.On;
-            if (!manual) return;
+            c.AutoEase = manual && !demo && assist == Assist.Sim ? AutoEase.Late : AutoEase.On;
+            if (!manual || demo) return;
             c.AutoRake = autoRake;
 
             int side = st.TackSide < 0 ? -1 : 1;

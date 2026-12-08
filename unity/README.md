@@ -24,7 +24,7 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4a Camera rig, input, manual helm with assists, minimal HUD | **done, awaiting first compile in Unity** |
 | 4b-1 Course autopilot and shore keeper (course.js) on the baked terrain and landmarks | **done, awaiting first compile in Unity** |
 | 4b-2 Control panel (ui.js) in UI Toolkit, intro cinematic | **done, awaiting first compile in Unity** |
-| 4b-3 Start menu (menu.js), takeoff demo (demo.js), graphics panel, telemetry strip, sea state / water style / sky / lake pickers | next |
+| 4b-3 Start menu (menu.js), graphics panel, telemetry strip, sea state / water style / sky / lake pickers | next |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
 
@@ -349,6 +349,9 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   stern orbit 6.5 s into the Foil pose → hold 2.6 s → bow pass 6.5 s → side arc 5.5 s into Follow (0.8 s hand-off);
   smootherstep along uniform Catmull-Rom keys in the smoothed-heading frame; a drag over 6 px hands over to Orbit.
   Plays on start (Intro On Load), or from the panel's Intro button.
+- Takeoff demo: the panel's Play runs the ported demo.js (SimRunner.PlayDemo, controls mirrored into the settings),
+  with its stage line, toasts and camera calls; Reset rebuilds the boat. ManualHelm and the autopilot stand aside while it
+  plays (app.js demoActive).
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

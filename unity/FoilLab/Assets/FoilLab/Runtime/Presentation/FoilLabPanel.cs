@@ -5,7 +5,7 @@
 // (−2…+6°, Auto / Fixed rake) — plus the camera buttons and a toast line. Every control writes the runner's control
 // settings (the web's ui.setControls → sim.setControls), and the sliders follow the sim while the helm or the autopilot
 // moves them. As in app.js, touching the helm controls (point of sail, sheets, crew position) takes the boat off the
-// autopilot. Not here yet: the takeoff demo, water style / sea state, sky and lake pickers, the graphics panel, the
+// autopilot. Not here yet: water style / sea state, sky and lake pickers, the graphics panel, the
 // start menu (menu.js) and the telemetry strip.
 // Setup: a UIDocument with a Panel Settings asset (Create → UI Toolkit → Panel Settings Asset, which also makes the
 // default runtime theme), then this component on the same object.
@@ -66,6 +66,22 @@ namespace FoilLab
             var foilSeg = Seg(foil);
             foreach (FoilType f in Enum.GetValues(typeof(FoilType)))
                 SegBtn(foilSeg, f.ToString(), () => C != null && C.Foil == f, () => { if (C != null) C.Foil = f; });
+            // Takeoff demo (demo.js)
+            var demo = Section(scroll, "Takeoff demo");
+            var demoRow = Seg(demo);
+            var demoStatus = Text("", 12, Dim); demoStatus.style.whiteSpace = WhiteSpace.Normal; demo.Add(demoStatus);
+            SegBtn(demoRow, "Play", () => runner != null && runner.Demo != null && runner.Demo.Playing, () =>
+            {
+                if (runner == null) return;
+                if (helm != null) helm.Manual = true;
+                if (course != null && course.Course != null && course.Course.Enabled) course.Course.Stop();
+                var d = runner.PlayDemo(); if (d == null) return;
+                d.OnStage = st => demoStatus.text = $"{st.Index + 1} / {st.Count} · {st.Title}: {st.Text}";
+                d.OnToast = Toast;
+                d.OnCamera = (p, dur) => { if (rig != null) rig.Current = p == "bow" ? CameraRig.Preset.Bow : p == "orbit" ? CameraRig.Preset.Orbit : CameraRig.Preset.Follow; };
+                d.OnDone = () => demoStatus.text = "Done. Play again, or take the helm.";
+            });
+            SegBtn(demoRow, "Reset", () => false, () => { if (runner == null) return; runner.StopDemo(); runner.ResetBoat(); demoStatus.text = ""; });
             // Wind & heading
             var wind = Section(scroll, "Wind & heading");
             _tws = SliderRow(wind, "True wind speed", 4, 22, () => C != null ? (float)C.Tws : 14, v => C.Tws = Snap(v, 0.5), v => $"{v:0.0} kt", false);

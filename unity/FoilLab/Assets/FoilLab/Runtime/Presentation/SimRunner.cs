@@ -111,6 +111,19 @@ namespace FoilLab
         }
 
         [ContextMenu("Reset boat")]
+        /// <summary>ui.js "Takeoff demo → Play": demo.js on the current boat (its controls mirrored into the settings, as
+        /// the web mirrors them into the UI). Its camera / stage / toast callbacks are for the caller to hook.</summary>
+        public TakeoffDemo PlayDemo()
+        {
+            if (Sim == null) return null;
+            Demo = new TakeoffDemo(Sim);
+            Demo.OnControls = c => c.ApplyTo(settings.controls);
+            Demo.Start();
+            _appliedControls = settings.controls.Clone();
+            return Demo;
+        }
+        public void StopDemo() { Demo?.Stop(); }
+
         public void ResetBoat() => Build(Sim != null ? Sim.Boat.Id : null);
     }
 }
