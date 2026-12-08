@@ -530,6 +530,135 @@
       "bytes": 1415100,
       "tris": 47239,
       "updated": "2026-12-07T04:05:00Z"
+    },
+    "ac72": {
+      "slug": "ac72",
+      "name": "AC72",
+      "classId": null,
+      "modelPath": "models/boats/ac72/model.glb",
+      "blendPath": "models/boats/ac72/master.blend",
+      "meshSource": "parametric",
+      "buildScript": "scripts/boat-pipeline/build_ac72.py",
+      "spec": {
+        "name": "AC72",
+        "classId": null,
+        "type": "foiling_catamaran",
+        "loa": 22.0,
+        "beam": 14.0,
+        "hullDepth": 2.06,
+        "hullBeam": 1.4,
+        "hullCenterOffset": 6.3,
+        "mastHeight": 40.0,
+        "draft": 4.4,
+        "waterlineOffsetY": 0.42,
+        "hasFoils": true,
+        "foilType": "L-foil",
+        "rudderCount": 2,
+        "sailType": "rigid_wingsail",
+        "hasJib": true,
+        "slug": "ac72"
+      },
+      "pivots": {
+        "Pivot_Mast": [
+          0.7,
+          2.16,
+          0.0
+        ],
+        "Mast_Flap_1": [
+          -4.01,
+          2.0956,
+          0.0
+        ],
+        "Mast_Flap_2": [
+          -3.6118,
+          11.5905,
+          0.0
+        ],
+        "Mast_Flap_3": [
+          -3.2151,
+          21.0476,
+          0.0
+        ],
+        "Mast_Flap_4": [
+          -2.8185,
+          30.5047,
+          0.0
+        ],
+        "Pivot_Rudder_Port": [
+          -11.3,
+          0.0,
+          -6.3
+        ],
+        "Pivot_Rudder_Stbd": [
+          -11.3,
+          0.0,
+          6.3
+        ],
+        "Pivot_Foil_Port": [
+          -0.75,
+          1.378,
+          -6.02
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.75,
+          1.378,
+          6.02
+        ]
+      },
+      "bytes": 3009720,
+      "tris": 123850,
+      "updated": "2026-12-07T07:36:30Z"
+    },
+    "ac40": {
+      "slug": "ac40",
+      "name": "AC40",
+      "classId": null,
+      "modelPath": "models/boats/ac40/model.glb",
+      "blendPath": "models/boats/ac40/master.blend",
+      "meshSource": "parametric",
+      "spec": {
+        "name": "AC40",
+        "classId": null,
+        "type": "foiling_monohull",
+        "loa": 11.8,
+        "beam": 3.38,
+        "hullDepth": 1.56,
+        "mastHeight": 17.92,
+        "draft": 3.5,
+        "waterlineOffsetY": 0.0,
+        "hasFoils": true,
+        "foilType": "T-foil",
+        "rudderCount": 1,
+        "sailType": "twin_skin",
+        "hasJib": true,
+        "slug": "ac40"
+      },
+      "replace": [],
+      "pivots": {
+        "Pivot_Mast": [
+          0.4,
+          1.22,
+          0.0
+        ],
+        "Pivot_Foil_Port": [
+          -0.05,
+          0.56,
+          -1.172
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.05,
+          0.56,
+          1.172
+        ],
+        "Pivot_Rudder": [
+          -6.02,
+          0.692,
+          0.0
+        ]
+      },
+      "bytes": 3448684,
+      "tris": 114784,
+      "updated": "2026-12-08T03:10:18Z"
     }
   }
 }

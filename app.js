@@ -1038,6 +1038,7 @@ export function start(opts = {}) {
     sail: { mainAngle: 0, jibAngle: 0, jibFurl: 1, mainLuff: 0, jibLuff: 0, mainLoad: 0, jibLoad: 0 },
     crew: { x: 0, side: 1, mode: 'trapeze', lever: 2.2 },
     piercings: [], hullContacts: [], ventilating: [false, false], capsized: false,
+    helm: { eye: new THREE.Vector3(), dip: 7, lee: 10, ok: false },   // first person: the helm's eye, boat frame (boat.helmEye)
   };
   const euler = new THREE.Euler(0, 0, 0, 'YZX');
   const ONE = new THREE.Vector3(1, 1, 1);
@@ -1309,6 +1310,8 @@ export function start(opts = {}) {
     boat.group.position.copy(S.position);
     boat.group.quaternion.copy(S.quaternion);
     boat.update(S);
+    if (isFn(boat, 'helmEye')) boat.helmEye(S, S.helm);
+    if (isFn(boat, 'setFirstPerson')) boat.setFirstPerson(rig.preset === 'fpv' && !fly.on && !VIEW.key);
     if (fly.on) flyStep(dt); else rig.update(S, dt);
     if (VIEW.key && VIEW.cam) placeViewCamera(VIEW.cam);   // pass 01: screenshot views
     // slide the scenery first, so the water reads this frame's shore-field origin

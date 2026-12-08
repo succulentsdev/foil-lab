@@ -199,16 +199,16 @@ function buildIlca(M) {
   const ap = appendages(p, M, group);
   group.add(rod(V(-2.05, deck + 0.05, 0), V(-1.1, deck + 0.12, 0), 0.016, M.carbon));   // tiller
   const crew = new THREE.Group(); group.add(crew);
-  const s = sailor(M); s.position.set(-0.9, deck - 0.05, 0.62); s.rotation.x = -1.05; crew.add(s);   // hiking out
+  const s = sailor(M); s.position.set(-0.9, deck - 0.05, 0.62); s.rotation.x = 1.05; crew.add(s);   // hiking out
   const st = { side: 1, init: false };
   function update(S) {
     rig.rotation.y = S.sail.mainAngle;
     sail.scale.z = Math.sign(S.sail.mainAngle) || 1;
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
-    s.rotation.x = -(S.crew.mode === 'tramp' ? 0.3 : 1.05);
+    s.rotation.x = (S.crew.mode === 'tramp' ? 0.3 : 1.05);
   }
-  return { group, update, ap };
+  return { group, update, ap, helmFigures: [s] };
 }
 
 // ---------------------------------------------------------------- AC75
@@ -235,7 +235,8 @@ function buildAc75(M) {
   group.add(rod(jTack, jHead, 0.02, M.carbon));
   const ap = appendages(p, M, group, { pivot: true });
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.31, -1.31]) { const s = sailor(M); s.position.set(x, 1.21, z); crew.add(s); }   // on the drawn hull's trench floors
+  const helmFigures = [];   // the aft pods: the helmsmen
+  for (const x of [-0.2, -2.9, -5.6, -8.3]) for (const z of [1.31, -1.31]) { const s = sailor(M); s.position.set(x, 1.21, z); crew.add(s); if (x === -8.3) helmFigures.push(s); }   // on the drawn hull's trench floors
   // cant: raise the windward arm by rotating it about its pivot so the tip comes up and out (≈20° above horizontal)
   const line = p.foil.main[0], tip = line[line.length - 1], piv = line[0];
   const aDown = Math.atan2(tip[1] - piv[1], tip[0] - piv[0]), raise = (20 * PI / 180) - aDown;
@@ -253,7 +254,7 @@ function buildAc75(M) {
       for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
     }
   }
-  return { group, update, ap };
+  return { group, update, ap, helmFigures };
 }
 
 // ---------------------------------------------------------------- AC50
@@ -280,7 +281,8 @@ function buildAc50(M) {
   const ap = appendages(p, M, group), hz = 3.835;   // hz: drawn hull centres
   for (const r of ap.rudders) r.position.z = Math.sign(r.position.z) * hz;
   const crew = new THREE.Group(); group.add(crew);
-  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, 0.79, hz); crew.add(s); }   // on the trench floor
+  const helmFigures = [];
+  for (const x of [0.6, -0.4, -2.1, -3.8, -4.9]) { const s = sailor(M); s.position.set(x, 0.79, hz); crew.add(s); if (x === -4.9) helmFigures.push(s); }   // on the trench floor (aft: the helmsman)
   const st = { up: [1, 0], side: 1, init: false };
   function update(S) {
     const a = S.sail.mainAngle, sg = Math.sign(a) || 1;
@@ -296,7 +298,7 @@ function buildAc50(M) {
       for (const r of gf.rudders) r.rotation.y = Math.max(-0.6, Math.min(0.6, +S.rudder || 0));
     }
   }
-  return { group, update, ap };
+  return { group, update, ap, helmFigures };
 }
 
 // ---------------------------------------------------------------- Hobie 16
@@ -337,7 +339,7 @@ function buildHobie16(M) {
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     const mode = S.crew.mode;
-    s.rotation.x = -(mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05);
+    s.rotation.x = (mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05);
     s.position.z = mode === 'trapeze' ? 1.25 : 1.0;
     if (!st.glb && st.look++ % 30 === 0) {
       const m = group.getObjectByName('Pivot_Mast');
@@ -353,7 +355,7 @@ function buildHobie16(M) {
       for (const r of st.glb.rudders) r.rotation.y = clamp(+S.rudder || 0, -0.6, 0.6);
     }
   }
-  return { group, update, ap };
+  return { group, update, ap, helmFigures: [s] };
 }
 
 // ---------------------------------------------------------------- Nacra 17 (foiling cat)
@@ -391,7 +393,7 @@ function buildNacra17(M) {
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     const mode = S.crew.mode;
-    for (const s of sailors) { s.rotation.x = -(mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05); s.position.z = mode === 'trapeze' ? H.centreZ + 0.9 : H.centreZ; }
+    for (const s of sailors) { s.rotation.x = (mode === 'trapeze' ? 1.45 : mode === 'tramp' ? 0.3 : 1.05); s.position.z = mode === 'trapeze' ? H.centreZ + 0.9 : H.centreZ; }
     glbFoils(group, ap);                                    // glb boards / rudders replace the drawn ones once loaded
     const rud = clamp(+S.rudder || 0, -0.6, 0.6);
     for (const r of ap.rudders) r.rotation.y = rud;
@@ -409,7 +411,7 @@ function buildNacra17(M) {
       for (const r of st.glb.rudders) r.rotation.y = rud;
     }
   }
-  return { group, update, ap };
+  return { group, update, ap, helmFigures: [sailors[1]] };   // the aft sailor steers
 }
 
 // ---------------------------------------------------------------- soft-rig monohulls (49er, 18ft skiff, J-class)
@@ -454,7 +456,7 @@ function buildSoftMono(M, id, o) {
     const mode = S.crew.mode, lv = Number.isFinite(S.crew.lever) ? S.crew.lever : 1;
     for (const s of sailors) {
       s.position.z = Math.max(0.3, Math.min(lv, (o.rack ? o.rack.out : H.beamOverall / 2) + (mode === 'trapeze' ? 1.0 : 0.2)));
-      s.rotation.x = -(mode === 'trapeze' && lv > (o.rack ? o.rack.out : H.beamOverall / 2) ? 1.45 : lv < 0.6 ? 0.2 : mode === 'tramp' ? 0.3 : 1.05);
+      s.rotation.x = (mode === 'trapeze' && lv > (o.rack ? o.rack.out : H.beamOverall / 2) ? 1.45 : lv < 0.6 ? 0.2 : mode === 'tramp' ? 0.3 : 1.05);
     }
     if (!st.glb && st.look++ % 30 === 0) {
       const pm = group.getObjectByName('Pivot_Mast'), pb = group.getObjectByName('Pivot_Boom');
@@ -480,7 +482,8 @@ function buildSoftMono(M, id, o) {
     }
     for (const r of ap.rudders) r.rotation.y = clamp(+S.rudder || 0, -0.6, 0.6);
   }
-  return { group, update, ap };
+  // the helm: the aft-most sailor on dinghies; none drawn at a keelboat's wheel (o.helmFigure: false)
+  return { group, update, ap, helmFigures: o.helmFigure === false || !sailors.length ? [] : [sailors[sailors.length - 1]] };
 }
 const build49er = (M) => buildSoftMono(M, '49er', {
   loa: 4.99, shape: { rockerBow: 0.18, rockerStern: 0.02, transom: 0.92, sheerBow: 0.05, sheerStern: 0, bowP: 1.4, flat: 0.75 },
@@ -496,7 +499,7 @@ const buildJclass = (M) => buildSoftMono(M, 'jclass', {
   loa: 41.2, hullX: 0.0, hullMat: 'hullDark',
   shape: { rockerBow: 3.0, rockerStern: 2.4, transom: 0.2, sheerBow: 0.9, sheerStern: 0.45, bowP: 1.8, flat: 0.35 },
   mastR: 0.42, sparMat: 'carbon', boomY: 4.25, boomLen: 20.5, boomRise: 0.9, headDrop: 0.6, topChord: 1.4, roach: 2.5,
-  jib: { tack: [18.3, 3.6, 0], head: [3.3, 44.0, 0], clew: [0.6, 4.6, 0] }, crewN: 6, crewScale: 1, crewX0: 4, crewDX: 2.6, glbHasKeel: true,
+  jib: { tack: [18.3, 3.6, 0], head: [3.3, 44.0, 0], clew: [0.6, 4.6, 0] }, crewN: 6, crewScale: 1, crewX0: 4, crewDX: 2.6, glbHasKeel: true, helmFigure: false,
 });
 
 const buildImoca = (M) => buildSoftMono(M, 'imoca', {
@@ -505,6 +508,93 @@ const buildImoca = (M) => buildSoftMono(M, 'imoca', {
   jib: { tack: [9.1, 2.3, 0], head: [-0.4, 26.0, 0], clew: [-0.6, 3.0, 0] }, crewN: 1, crewX0: -5.5, crewDX: 0, glbHasKeel: true,
   keelCant: { lever: 2.65, deg: 38 },
 });
+
+// ---------------------------------------------------------------- helm's eye (first-person camera)
+// Where each class is steered from, in the boat frame (+x bow, +z = WINDWARD here; origin keel line midships):
+//  x / rail: the helm station and the windward edge (rail, rack or hull) the posture is measured from
+//  pose:     'sit'  dinghies and cats: sit / hike / wire from the physics crew mode and hike fraction
+//            'stand' / 'seat': fixed stations (wheel, pod, cockpit side)
+//  eyeH:     standing eye height above the sole;  dip / lee: gaze, degrees below the horizon and toward the leeward bow
+// Stations: J-class helm cockpit aft of the wheel (build_j-class.py COCKPITS.helm, wheel x −14.6), IMOCA aft cockpit sole
+// inside the coaming (build_imoca.py X_COCKPIT −5.1 … transom, COCKPIT_HALF 1.58), AC75 aft crew pods, AC50
+// windward hull trench aft, skiffs and dinghies at the aft end of the rack / side deck, cats on the windward hull aft.
+// The deck height under the station is ray-cast from the model actually drawn (glb or procedural), so the eye sits on it.
+const HELM = {
+  hobie16: { x: -1.15, rail: 1.20, pose: 'sit', wire: true, dip: 7, lee: 10 },
+  nacra17: { x: -1.35, rail: 1.30, pose: 'sit', wire: true, dip: 7, lee: 10 },
+  ilca: { x: -0.85, rail: 0.64, pose: 'sit', wire: false, dip: 7, lee: 10 },
+  '49er': { x: -1.10, rail: 1.42, pose: 'sit', wire: true, dip: 7, lee: 10 },
+  skiff18: { x: -1.35, rail: 2.05, pose: 'sit', wire: true, dip: 7, lee: 10 },
+  imoca: { x: -7.8, rail: 1.30, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },   // standing in the aft cockpit, eye over the coachroof
+  jclass: { x: -15.5, rail: 0.95, pose: 'stand', eyeH: 1.62, dip: 5, lee: 6 },
+  ac75: { x: -8.3, rail: 1.31, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },
+  ac50: { x: -4.7, rail: 3.835, pose: 'stand', eyeH: 1.50, dip: 5, lee: 6 },
+};
+// posture offsets from the deck at the station: [outboard of the rail, above the deck]
+const POSTURE = {
+  cross: [-0.25, 0.85],   // crouched, crossing the boat in a tack
+  sit: [-0.15, 0.82],     // sitting on the side deck / hull, upright
+  hike: [0.55, 0.55],     // hips on the rail, leaning ~50° out
+  wire: [1.50, 0.50],     // feet on the rail, near horizontal on the trapeze
+  seat: [0.0, 0.82],
+};
+const DECK_PART = /^(hull|rack|cockpit|pad|pod|net|tramp|frame|beam|Hull|Deck|Foredeck|Coachroof|Wings|WingTramps|Trampoline|Frame|Cockpit|CaseTrunk)/;
+const _ray = new THREE.Raycaster(), _ro = V(), _rd = V(), _inv = new THREE.Matrix4();
+
+function isDeckMesh(o, top) {
+  if (!o.isMesh || !o.visible) return false;
+  for (let q = o; q && q !== top; q = q.parent) { if (!q.visible) return false; if (DECK_PART.test(q.name)) return true; }
+  return false;
+}
+// highest deck / sole surface under (x, z) in the class frame (null: nothing drawn there)
+function deckAt(group, x, z) {
+  group.updateWorldMatrix(true, true);
+  const meshes = [];
+  group.traverse((o) => { if (isDeckMesh(o, group)) meshes.push(o); });
+  _ro.set(x, 80, z).applyMatrix4(group.matrixWorld);
+  _rd.set(0, -1, 0).transformDirection(group.matrixWorld);
+  _ray.set(_ro, _rd); _ray.far = 200;
+  const hit = _ray.intersectObjects(meshes, false)[0];
+  if (!hit) return null;
+  _inv.copy(group.matrixWorld).invert();
+  return hit.point.clone().applyMatrix4(_inv).y;
+}
+
+// eye (boat frame, + gaze) for a class model; out: { eye: Vector3, dip, lee, ok }
+export function classHelmEye(id, model, S, out) {
+  const H = HELM[id];
+  if (!H || !model) { out.ok = false; return out; }
+  const st = model.helmState || (model.helmState = { side: 1, init: false, deck: {} });
+  const side = S.crew && S.crew.side < 0 ? -1 : 1, dt = S.dt || 0;
+  st.side = st.init ? st.side + (side - st.side) * (1 - Math.exp(-dt / 0.6)) : side; st.init = true;   // crosses in ~1.5 s
+  // deck under the station: re-cast whenever the drawn model changes (the glb arrives after the procedural one)
+  const glb = model.group.children.some((c) => /^boatGLB\./.test(c.name));
+  if (st.deck.glb !== glb) st.deck = { glb };
+  const p = BOAT_CLASSES[id], key = H.pose === 'sit' ? H.rail - 0.1 : H.rail;
+  if (!(key in st.deck)) st.deck[key] = deckAt(model.group, H.x, key);
+  const deck = Number.isFinite(st.deck[key]) ? st.deck[key] : p.hull.deckY;
+  // posture
+  let off;
+  if (H.pose === 'stand') off = [0, H.eyeH];
+  else if (H.pose === 'seat') off = POSTURE.seat;
+  else {
+    const mode = S.crew && S.crew.mode, full = mode === 'trapeze' ? (H.wire ? POSTURE.wire : POSTURE.hike) : mode === 'hike' ? POSTURE.hike : POSTURE.sit;
+    const lev = p.crew && p.crew.lever ? p.crew.lever[mode] : 0;
+    // auto-hiking classes (ILCA, skiffs) hike only as far as the physics asks: blend from sitting by the hike fraction
+    const f = p.crew && p.crew.autoHike && lev > 0 && S.crew && Number.isFinite(S.crew.lever) ? clamp(S.crew.lever / lev, 0, 1) : 1;
+    off = [POSTURE.sit[0] + (full[0] - POSTURE.sit[0]) * f, POSTURE.sit[1] + (full[1] - POSTURE.sit[1]) * f];
+  }
+  // crossing in a tack: through a crouch on the centreline
+  const w = Math.abs(st.side), oz = POSTURE.cross[0] + (off[0] - POSTURE.cross[0]) * w, oy = POSTURE.cross[1] + (off[1] - POSTURE.cross[1]) * w;
+  out.eye.set(H.x, deck + oy, st.side * (H.rail + (H.pose === 'stand' ? 0 : oz)));
+  out.dip = H.dip; out.lee = H.lee; out.ok = Number.isFinite(out.eye.x + out.eye.y + out.eye.z);
+  return out;
+}
+
+// hide / show the helm's own figure while the camera is in their head
+export function setClassFirstPerson(model, on) {
+  if (model && model.helmFigures) for (const f of model.helmFigures) f.visible = !on;
+}
 
 // Build them all (cheap) up front so app-level traversals (underwater tint, shadow excludes) see them.
 export function createClassBoats(root) {
