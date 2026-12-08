@@ -700,29 +700,35 @@ def t_wing(x, y, z, span, c_root, c_tip, thick, droop_deg, W=40):
 
 
 def build_foil(side, mats, parent):
-    """AC40 canting arm: it sweeps out of the hull pocket in a sculpted outboard arch (the knee, in
-    the upper third), then runs cleanly down to the wing about 18 deg off vertical, about 22 deg
-    outboard overall. Uniform satin carbon. Slim torpedo bulb and a 2.5 m tapered T wing (12 % NACA)
-    parallel to the hull centreline with a gentle anhedral. Pivot_Foil_* sits on the longitudinal
-    cant axis; FoilArm_* is its mesh."""
+    """AC40 canting arm: one clean circular knee sweeps it out of the hull pocket (68 deg off vertical
+    turning to 15 deg), then a straight stiff leg runs down to the wing, about 19 deg outboard overall.
+    Structural 15 % NACA strut (about 90 mm thick at the knee, 75 mm at the wing), uniform satin carbon.
+    Compact torpedo bulb along the hull axis and a 2.5 m tapered 12 % T wing with gentle anhedral.
+    Pivot_Foil_* sits on the longitudinal cant axis; FoilArm_* is its mesh."""
     name = "Port" if side > 0 else "Stbd"
     piv = pivot_empty(f"Pivot_Foil_{name}", foil_pivot(side), parent)
     pz = foil_pivot(side)[2]
-    dvec = lambda ang: np.array([0.0, side * math.sin(math.radians(ang)), -math.cos(math.radians(ang))])
+    rad = math.radians
+    dvec = lambda ang: np.array([0.0, side * math.sin(rad(ang)), -math.cos(rad(ang))])
     tz = FOIL_TIP_Z - pz
-    tip = np.array([0.0, side * abs(tz) * math.tan(math.radians(23)), tz])
-    kz = -1.25                                           # knee height below the pivot
-    Pk = tip - dvec(18) * ((kz - tz) / math.cos(math.radians(18)))
-    c1, c2 = dvec(78) * 0.80, Pk - dvec(18) * 0.75
-    path = [dvec(78) * t for t in (-0.38, -0.25, -0.12)]
-    for t in np.linspace(0, 1, 30):                      # arched upper arm / knee
-        path.append((1 - t) ** 3 * np.zeros(3) + 3 * (1 - t) ** 2 * t * c1 + 3 * (1 - t) * t * t * c2 + t ** 3 * Pk)
-    for t in np.linspace(0, 1, 14)[1:]:                  # clean lower leg to the wing
-        path.append(Pk + (tip - Pk) * t)
+    ty = abs(tz) * math.tan(rad(19))
+    a0, a1 = 68.0, 15.0                                  # knee: start and end angle off vertical
+    ay, az = math.cos(rad(a1)) - math.cos(rad(a0)), math.sin(rad(a0)) - math.sin(rad(a1))
+    # arc radius R and straight leg L so the arm ends at the wing root: R*ay + L*sin(a1) = ty,
+    # R*az + L*cos(a1) = |tz|
+    A = np.array([[ay, math.sin(rad(a1))], [az, math.cos(rad(a1))]])
+    R, L = np.linalg.solve(A, [ty, abs(tz)])
+    arc = lambda a: np.array([0.0, side * R * (math.cos(rad(a)) - math.cos(rad(a0))),
+                              R * (math.sin(rad(a)) - math.sin(rad(a0)))])
+    path = [dvec(a0) * t for t in (-0.36, -0.24, -0.12)]  # lead-in inside the pocket
+    path += [arc(a) for a in np.linspace(a0, a1, 26)]
+    k_end = arc(a1)
+    path += [k_end + dvec(a1) * L * t for t in np.linspace(0, 1, 16)[1:]]
+    tip = path[-1]
     frac = np.linspace(0, 1, len(path))
-    arm = sweep(path, list(0.52 - 0.16 * frac), 0.12, le_frac=0.40, n=18)
-    wing = t_wing(tip[0] + 0.02, tip[1], tip[2], 2.50, 0.32, 0.10, 0.12, 6.5)
-    v, f, uv, mi = merge_mi([(arm, 0), (wing, 0), (bulb(tip[0] + 0.45, tip[1], tip[2], 1.00, 0.055), 0)])
+    arm = sweep(path, list(0.60 - 0.10 * frac), 0.15, le_frac=0.40, n=20)
+    wing = t_wing(tip[0] + 0.02, tip[1], tip[2], 2.50, 0.46, 0.14, 0.12, 6.5)
+    v, f, uv, mi = merge_mi([(arm, 0), (wing, 0), (bulb(tip[0] + 0.40, tip[1], tip[2], 0.88, 0.075), 0)])
     new_obj(f"FoilArm_{name}", v, f, uv, [mats["foil"]], mi, parent=piv, sharp_deg=60)
     return piv
 
