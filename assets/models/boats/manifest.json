@@ -78,9 +78,9 @@
         "sailType": "twin_skin",
         "hasJib": true,
         "livery": {
-          "team": "etnz",
-          "map": "models/boats/ac75/livery_etnz_basecolor.png",
-          "roughnessMap": "models/boats/ac75/livery_etnz_roughness.png"
+          "team": "luna-rossa",
+          "map": "models/boats/ac75/livery_luna-rossa_basecolor.png",
+          "roughnessMap": "models/boats/ac75/livery_luna-rossa_roughness.png"
         },
         "slug": "ac75"
       },
@@ -112,9 +112,16 @@
           1.4
         ]
       },
-      "bytes": 649256,
-      "tris": 22744,
-      "updated": "2026-12-04T15:17:52Z"
+      "materials": {
+        "Hull_Livery": {
+          "metalness": 0.55,
+          "clearcoat": 1.0,
+          "clearcoatRoughness": 0.05
+        }
+      },
+      "bytes": 79504,
+      "tris": 22702,
+      "updated": "2026-12-08T02:55:07Z"
     },
     "ac50": {
       "slug": "ac50",
