@@ -18,8 +18,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 3b-3a Shore field (water: shoreline swash, beach shallows, depth fall-off) | **done, awaiting first compile in Unity** |
 | 3b-3b-1 Terrain ground geometry (DEM grids, lake bed, far bed), baked from terrain.js | **done, awaiting first compile in Unity** |
 | 3b-3b-3a Trees, ridge tree lines, underwater life (full createTerrain bake, instanced); terrain queries | **done, awaiting first compile in Unity** |
-| 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, detail, haze) | next |
-| 3b-3b-3b Tree / underwater materials (canopy light, kelp sway, caustics), night shore lights; the town is off in app.js | |
+| 3b-3b-2 Ground shading (terrain.js's material patches: ortho albedo, ground layers, canopy, haze / fog), converted | **done, awaiting first compile in Unity** |
+| 3b-3b-3b Tree / underwater materials (canopy light, kelp sway, caustics), night shore lights; the town is off in app.js | next |
 | 3b-4 Boat materials (per-material tone mapping, hemisphere fill), refraction, planar reflection | |
 | 4 Camera, input, HUD, course autopilot | |
 | 5 Wiring guide and parity checklist | |
@@ -218,6 +218,39 @@ patches MeshStandardMaterial with FS_GROUND / FS_DETAIL / FS_ORTHO (sand, pebble
 JPGs), the canopy normals and TREE_LIGHT, FS_HAZE / FS_FOG, and underwaterLife.js adds kelp sway and rock caustics / moss.
 Those go through glsl2hlsl.py. Also left: `terrain.lights` (night Points shader) and `terrain.uwRockShadows` (it
 needs its generated texture). The town (buildResort) is off in app.js (`resort: false`), so it is not baked.
+
+### Phase 3b-3b-2 contents: ground shading
+
+terrain.js's ground look is ~420 lines of GLSL spliced into MeshStandardMaterial (patchMaterial) with look tables baked
+into the text, so it goes through the converter like the water:
+
+```
+unity/tools/
+  build_terrain_shaders.sh   one command: extract -> convert -> generate
+  extract_terrain_glsl.mjs   loads a copy of terrain.js that exports its snippets, wraps them in three's chunk order as
+                             ter_surface(diffuseColor, roughnessFactor, normal, terWet) (FS_DETAIL, FS_ORTHO, FS_GROUND,
+                             FS_GROUND_ROUGH, FS_CANOPY_NORMAL, FS_GROUND_NORMAL) and ter_post() (FS_HAZE, FS_FOG), and
+                             reads terrainMat's uniforms after app.js's night / day calls (setAtmosphere / setFog)
+  glsl2hlsl.py               + mat3(M) of a matrix -> its upper-left block (FL_float3x3_M macro, so M * v still -> mul);
+                             a 19th regression case
+Assets/FoilLab/Shaders/Generated/TerrainGroundFS.hlsl, TerrainGroundFSLite.hlsl   (GROUND_LITE = 'low')
+Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                  ground uniforms, night / day
+```
+
+- `TerrainGround.shader`: VS_PROJECT by hand (the varyings in the web frame, so the world-anchored noise lattices match;
+  the curvature drop moves the drawn surface, lighting and shadows use the true one); the fragment builds three's
+  diffuseColor / roughnessFactor / view-space normal, runs ter_surface, lights with URP PBR, then light scale, tone
+  mapping, ter_post. FS_GROUND_SPEC (wet band × (1 + terWet) on the sky reflection) rides on URP's occlusion, which
+  also scales the indirect diffuse: close, not exact.
+- `TerrainGroundView`: ApplyLook (table per mode; atmosphere.js's fog colour / density by day as setFog; night tint;
+  shore field; GROUND_LITE with uGroundFar 450), SetOrtho (the aerial albedo JPGs, flipped to the web's row order,
+  sRGB), SetSun (uFogSunDir). EnvironmentView: assign Ortho Near / Mid = `Data/Baked/cda-near-albedo.jpg.bytes` /
+  `cda-mid-albedo.jpg.bytes`; Quality Low / Lite selects GROUND_LITE.
+- Checked here: the composed GLSL (both variants) compiles in headless Chrome WebGL2 (a canary with an error fails), and
+  the converter tests pass. The HLSL itself has not been through a compiler.
+- Known difference: the converter samples every texture at mip 0, so the ortho albedo will shimmer at a distance where
+  three uses mipmaps with anisotropy. If it is visible, the fix is a SAMPLE_TEXTURE2D (with derivatives) for these two.
+- Trees (Terrain.shader) are now tone-mapped like the ground; their haze / fog and canopy light are 3b-3b-3b.
 
 First-compile risks in this phase (nothing here has been through a shader compiler):
 - each stage includes only its half of the converted code (`SHADER_STAGE_VERTEX` / fragment), as three compiles them

@@ -5,6 +5,7 @@ The maths text is kept as written; only the language changes, so the Unity shade
   types          vecN / ivecN / bvecN / matN       -> floatN / intN / boolN / floatNxN
   constructors   vecN(x) with one argument          -> ((floatN)(x))        (HLSL has no scalar-splat constructor)
                  matN(...) of literals, column-major -> floatNxN(...) re-ordered row-major (the same matrix)
+                 mat3(M) of a matrix                -> its upper-left block, ((float3x3)(M)) via a macro
   matrix maths   M * v  -> mul(M, v),   v * M -> mul(v, M)                 (M = any matrix-typed name)
   built-ins      mix fract mod inversesqrt dFdx dFdy atan(y, x) -> lerp frac glsl_mod rsqrt ddx ddy atan2
   textures       texture2D / texture / textureLod   -> SAMPLE_TEXTURE2D_LOD(t, sampler_t, uv, lod)   (all mip 0: every
@@ -133,6 +134,9 @@ def transpose_ctor(t, args):
 COMMA_MACROS = set()   # object-like #defines whose body holds a top-level comma: vecN(MACRO) is a multi-argument call
 
 
+MAT_CASTS = {}   # FL_float3x3_M -> ((float3x3)(M)), from GLSL's one-argument matrix constructors of a matrix
+
+
 def rewrite_calls(s, stage, cube):
     """recursive pass over calls: atan2, texture sampling, splat / matrix constructors"""
     out, i, n = [], 0, len(s)
@@ -165,6 +169,10 @@ def rewrite_calls(s, stage, cube):
             rep = 'FL_TextureCubeUV(%s, %s)' % (args[1], args[2])
         elif re.fullmatch(r'(float|int|bool)[234]', name) and len(args) == 1 and args[0] not in COMMA_MACROS:
             rep = '((%s)(%s))' % (name, args[0])
+        elif re.fullmatch(r'float([234])x\1', name) and len(args) == 1 and re.fullmatch(r'[A-Za-z_]\w*', args[0].strip()):
+            # mat3( viewMatrix ): the upper-left block, as an HLSL cast; a named macro so M * v still becomes mul()
+            rep = 'FL_%s_%s' % (name, args[0].strip())
+            MAT_CASTS[rep] = '((%s)(%s))' % (name, args[0].strip())
         elif re.fullmatch(r'float([234])x\1', name):
             rep = transpose_ctor(name, args)
             if rep is None:
@@ -343,6 +351,7 @@ def convert(src, prefix, stage, drop=(), cube=()):
     s = '\n'.join(lines)
 
     COMMA_MACROS.clear()
+    MAT_CASTS.clear()
     for name, body in re.findall(r'^\s*#define\s+(\w+)[ \t]+(.+)$', s, re.M):
         if len(split_args(body)) > 1:
             COMMA_MACROS.add(name)
@@ -350,7 +359,10 @@ def convert(src, prefix, stage, drop=(), cube=()):
     mats = set(BUILTIN_MATS)
     mats |= {m[1] for m in re.findall(r'\bfloat([234])x\1\s+(\w+)', s)}
     mats |= {m[0] for m in re.findall(r'\b(\w+)\s*=\s*float([234])x\2\(', s)}
+    mats |= set(MAT_CASTS)
     s = rewrite_mul(s, mats)
+    if MAT_CASTS:
+        s = ''.join('#define %s %s\n' % kv for kv in sorted(MAT_CASTS.items())) + s
 
     # reserved / taken identifiers used as names
     declared = set(re.findall(r'\b(?:float[234]?(?:x[234])?|int[234]?|bool[234]?|void)\s+([A-Za-z_]\w*)', s))

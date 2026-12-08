@@ -91,6 +91,7 @@ Shader "FoilLab/Terrain"
             #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping(): three tone-maps per material
 
             struct V2F
             {
@@ -137,7 +138,7 @@ Shader "FoilLab/Terrain"
                 s.alpha = 1;
                 float4 c = UniversalFragmentPBR(d, s);
                 c.rgb *= _LightScale;   // FS_LIGHTSCALE (no emissive here)
-                return float4(c.rgb, 1);
+                return float4(toneMapping(c.rgb), 1);   // <tonemapping_fragment>, as TerrainGround (haze / fog: 3b-3b-3b)
             }
             ENDHLSL
         }

@@ -1,9 +1,13 @@
-// TerrainGround.shader — terrain.js's ground material (terrainMat) as far as Phase 3b-3b-1 goes: the
-// MeshStandardMaterial it starts from (vertex colours = the DEM ground / lake-bed colours terrain.js computed,
-// roughness 0.96, metalness 0, envMapIntensity 0.5), lit by URP's PBR, then three's order at the end of the
-// standard fragment: tone mapping (FoilLabGlslCompat toneMapping(), as the web tone-maps per material), then fog.
-// terrain.js's onBeforeCompile patches (aerial ortho albedo, procedural ground layers, detail normals, haze) are
-// Phase 3b-3b-2. Meshes come from TerrainGround (baked by unity/tools/bake_terrain.mjs), already in Unity's frame.
+// TerrainGround.shader — terrain.js's ground material (terrainMat: MeshStandardMaterial + patchMaterial(…, 'ground'),
+// TERRAIN_DETAIL + TERRAIN_GROUND, GROUND_LITE on 'low') for the baked DEM grids and lake beds.
+// The patch snippets are converted from the web build (Generated/TerrainGroundFS*.hlsl, unity/tools/build_terrain_shaders.sh):
+// forest canopy colour and relief (FS_DETAIL / FS_CANOPY_NORMAL), the ortho albedo (FS_ORTHO), the ground layers near the
+// camera (FS_GROUND: sand, pebbles, berm grass, wet stone, cliffs, the procedural lake bed and weed beds) with their
+// roughness and micro-relief normal, then after lighting three's order: light scale, tone mapping, night haze (FS_HAZE),
+// day fog (FS_FOG). The vertex stage is VS_PROJECT by hand: the varyings are in the web frame (the noise lattices are
+// world-anchored there), the curvature drop moves the drawn surface, lighting uses the true one.
+// Lighting is URP's PBR, not three's MeshStandardMaterial; FS_GROUND_SPEC (the wet band's sky reflection × (1 + terWet))
+// rides on URP's occlusion, which scales the indirect diffuse too.
 Shader "FoilLab/TerrainGround"
 {
     Properties
@@ -22,12 +26,12 @@ Shader "FoilLab/TerrainGround"
             Cull Back
 
             HLSLPROGRAM
-            #pragma target 3.5
+            #pragma target 4.5
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
-            #pragma multi_compile_fog
+            #pragma multi_compile_local _ _FL_GROUND_LITE
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -37,26 +41,75 @@ Shader "FoilLab/TerrainGround"
                 float _Roughness, _EnvMapIntensity;
             CBUFFER_END
 
+            // terrain.js's varyings (VS_DECL), web frame
+            static float3 vTerWorld;
+            static float2 vTerLocal;
+            static float vTerFogDepth, vTerDetail, vTerH, vTerSlope;
+
+            #if !defined(SHADER_STAGE_VERTEX)
+                #if defined(_FL_GROUND_LITE)
+                    #include "Generated/TerrainGroundFSLite.hlsl"
+                #else
+                    #include "Generated/TerrainGroundFS.hlsl"
+                #endif
+            #endif
+
+            // terrain.js GLSL_CURVATURE: EARTH_RADIUS_WORLD = 6371000 × WORLD_SCALE (0.7)
+            float FL_CurvatureDrop(float3 worldPos, float3 camPos) { float2 d = worldPos.xz - camPos.xz; return dot(d, d) * (0.87 / (2.0 * 4459700.0)); }
+
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float4 color : COLOR; float2 uv : TEXCOORD0; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float3 color : TEXCOORD2; float fog : TEXCOORD3; };
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;   // Unity world, before the curvature drop (lighting, shadows)
+                float3 normalWS : TEXCOORD1;
+                float3 color : TEXCOORD2;
+                float3 terWorld : TEXCOORD3;     // vTerWorld (web, dropped)
+                float4 terA : TEXCOORD4;         // vTerLocal.xy, vTerFogDepth, vTerDetail
+                float2 terB : TEXCOORD5;         // vTerH, vTerSlope
+            };
 
             Varyings Vert(Attributes IN)
             {
                 Varyings o;
-                o.positionWS = TransformObjectToWorld(IN.positionOS);
-                o.positionCS = TransformWorldToHClip(o.positionWS);
-                o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
-                o.color = IN.color.rgb;   // three keeps vertex colours linear
-                o.fog = ComputeFogFactor(o.positionCS.z);
+                float3 posWS = TransformObjectToWorld(IN.positionOS);
+                float3 nWS = TransformObjectToWorldNormal(IN.normalOS);
+                float3 w = FL_ToWeb(posWS);                       // terrain group frame = web world (shift 0)
+                float drop = FL_CurvatureDrop(w, cameraPosition);
+                o.terB = float2(w.y, 1.0 - saturate(normalize(nWS).y));
+                float2 local = w.xz;
+                w.y -= drop;
+                o.terWorld = w;
+                float3 drawn = posWS; drawn.y -= drop;
+                float3 vpos = TransformWorldToView(drawn);
+                o.terA = float4(local, -vpos.z, IN.uv.x);         // aDetail rides in uv.x (TerrainGroundView)
+                o.positionCS = TransformWViewToHClip(vpos);
+                o.positionWS = posWS;
+                o.normalWS = nWS;
+                o.color = IN.color.rgb;                            // three keeps vertex colours linear
                 return o;
             }
 
+            #if !defined(SHADER_STAGE_VERTEX)   // the converted snippets (and so Frag) exist in the fragment stage only
             float4 Frag(Varyings i) : SV_Target
             {
+                vTerWorld = i.terWorld; vTerLocal = i.terA.xy; vTerFogDepth = i.terA.z; vTerDetail = i.terA.w;
+                vTerH = i.terB.x; vTerSlope = i.terB.y;
+
+                // three: diffuseColor = vec4(diffuse, opacity); <color_fragment> multiplies the vertex colour in
+                float4 diffuseColor = float4(diffuse * i.color, 1.0);
+                float roughnessFactor = _Roughness;
+                float3x3 V3 = (float3x3)viewMatrix;
+                float3 nWS = normalize(i.normalWS);
+                float3 normal = normalize(mul(V3, FL_ToWeb(nWS)));   // three's view-space normal
+                float terWet;
+                ter_surface(diffuseColor, roughnessFactor, normal, terWet);
+                nWS = FL_ToWeb(mul(transpose(V3), normal));           // back to Unity world (V3 is orthonormal)
+
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
                 d.positionCS = i.positionCS;
-                d.normalWS = normalize(i.normalWS);
+                d.normalWS = normalize(nWS);
                 d.viewDirectionWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 d.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
                 d.bakedGI = SampleSH(d.normalWS);
@@ -64,17 +117,19 @@ Shader "FoilLab/TerrainGround"
                 d.shadowMask = half4(1, 1, 1, 1);
 
                 SurfaceData s = (SurfaceData)0;
-                s.albedo = i.color;
+                s.albedo = diffuseColor.rgb;
                 s.metallic = 0;
-                s.smoothness = 1 - _Roughness;      // three roughness is perceptual, as URP's smoothness
-                s.occlusion = _EnvMapIntensity;     // URP's occlusion scales only the image-based light, as envMapIntensity
+                s.smoothness = 1 - roughnessFactor;                   // three roughness is perceptual, as URP's smoothness
+                s.occlusion = _EnvMapIntensity * (1.0 + terWet);       // envMapIntensity, and FS_GROUND_SPEC's wet-band boost
                 s.alpha = 1;
 
                 float3 c = UniversalFragmentPBR(d, s).rgb;
-                c = toneMapping(c);                 // three: <tonemapping_fragment> before <fog_fragment>
-                c = MixFog(c, i.fog);
-                return float4(c, 1);
+                c *= uLightScale;                                      // FS_LIGHTSCALE (no emissive)
+                _glFragColor = float4(toneMapping(c), 1.0);            // <tonemapping_fragment>
+                ter_post();                                            // FS_HAZE, then FS_FOG
+                return _glFragColor;
             }
+            #endif
             ENDHLSL
         }
 

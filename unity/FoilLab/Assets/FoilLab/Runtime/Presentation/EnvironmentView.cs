@@ -37,6 +37,8 @@ namespace FoilLab
         [Tooltip("Data/Baked/shore-sdf.bin.bytes")] [SerializeField] TextAsset shoreSdf;
         [Tooltip("Data/Baked/terrain-ground.bytes (unity/tools/bake_terrain.mjs)")] [SerializeField] TextAsset terrainGround;
         [SerializeField] Shader terrainShader;
+        [Tooltip("Data/Baked/cda-near-albedo.jpg.bytes and cda-mid-albedo.jpg.bytes (terrain.js loadBakedOrtho)")]
+        [SerializeField] TextAsset orthoNear, orthoMid;
 
         Material _water, _sky, _atm, _atmBake;
         Transform _skyT, _atmT;
@@ -91,6 +93,7 @@ namespace FoilLab
                 _ground = new TerrainGroundView(transform, terrainGround.bytes, terrainShader != null ? terrainShader : Shader.Find("FoilLab/TerrainGround"));
                 // terrain.js's far ring reaches 28 km (40 km geo x 0.7); the web draws it in a second, far camera pass
                 if (viewCamera != null && viewCamera.farClipPlane < 42000f) viewCamera.farClipPlane = 42000f;
+                _ground.SetOrtho(orthoNear != null ? orthoNear.bytes : null, orthoMid != null ? orthoMid.bytes : null);
             }
             var at = atmosphereShader != null ? atmosphereShader : Shader.Find("FoilLab/Atmosphere");
             _atm = new Material(at) { name = "FoilLab Atmosphere Sky (runtime)" };
@@ -206,6 +209,7 @@ namespace FoilLab
             Apply(_fx.TrailMaterial, day ? EnvLookData.FoamDayAtm : EnvLookData.FoamNight);
             Apply(_fx.SprayMaterial, day ? EnvLookData.SprayDayAtm : EnvLookData.SprayNight);
             BindShore();
+            _ground?.ApplyLook(day, _shoreTex, quality != WaterQuality.High);   // terrain.js 'low' = GROUND_LITE
             // three tone-maps lit materials per material: AgX at the day exposure, ACES at night (LOOK)
             Shader.SetGlobalFloat("FL_ToneMapKind", day ? (EnvLookData.AtmToneMapAgX ? 2 : 1) : 1);
             Shader.SetGlobalFloat("toneMappingExposure", day ? EnvLookData.AtmExposure : 1f);
@@ -347,6 +351,7 @@ namespace FoilLab
                 var md = _water.GetVector("uMoonDir");
                 var dir = SimToUnity.Direction(new V3(md.x, md.y, md.z)).normalized;
                 if (dir.sqrMagnitude > 1e-6f) mainLight.transform.rotation = Quaternion.LookRotation(-dir, Vector3.up);
+                _ground?.SetSun(new Vector3(md.x, md.y, md.z).normalized);   // app.js points TREE_LIGHT.uTreeSun at the sun
             }
         }
 

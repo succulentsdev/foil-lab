@@ -53,4 +53,6 @@ check('dropped function', 'float sunShadowR(vec3 wp, float rad);\nfloat sunShado
 check('three output chunks', 'void main() { gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
       '_glFragColor.rgb = toneMapping( _glFragColor.rgb );', absent=('#include', 'colorspace'))
 check('point sprites', 'void main() { gl_PointSize = 3.0; vec2 c = gl_PointCoord - 0.5; }', '_glPointSize = 3.0;', absent=('gl_',))
+check('mat3 of a matrix', 'void main() { vec3 g = mat3( viewMatrix ) * vec3( b.x, 0.0, b.y ); }',
+      '#define FL_float3x3_viewMatrix ((float3x3)(viewMatrix))', 'mul(FL_float3x3_viewMatrix, float3( b.x, 0.0, b.y ))')
 print('all glsl2hlsl tests passed')
