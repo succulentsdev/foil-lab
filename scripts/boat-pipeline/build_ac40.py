@@ -214,7 +214,7 @@ F_CHINE_ST = [0.55, 0.535, 0.523, 0.518, 0.511, 0.48, 0.409, 0.3, 0.172, 0.085, 
 # topside becomes a concave cove sweeping in from the wide shoulder (tulip section, as in the head-on GB1 photo) and the
 # diagonal chine crease reads as the shadow line in the side photos. 0 = chine under the deck edge (aft, midships).
 #              x/LOA: 0.0  0.1  0.2  0.3  0.4  0.5   0.6   0.7   0.8   0.9   1.0
-Z_SCOOP_ST = [0.0, 0.05, 0.12, 0.20, 0.26, 0.28, 0.34, 0.40, 0.46, 0.42, 0.20]
+Z_SCOOP_ST = [0.0, 0.05, 0.20, 0.45, 0.62, 0.72, 0.72, 0.62, 0.50, 0.38, 0.20]
 SCOOP = _st(Z_SCOOP_ST)
 DECK_CROWN_SHARE = 0.6           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
 
@@ -319,7 +319,7 @@ def radii(x):
 
 def chine_hb(x):
     """Half-breadth at the chine: the deck-edge breadth less the bow tuck."""
-    return edge_hb(x) - min(max(interp(SCOOP, x), 0.0), 0.45 * edge_hb(x))
+    return edge_hb(x) - min(max(interp(SCOOP, x), 0.0), 0.55 * edge_hb(x))
 
 
 def deck_hb(x):
