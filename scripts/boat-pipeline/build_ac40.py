@@ -183,7 +183,7 @@ FORWARD_HULL = "reference"
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
 R_FORE = 0.30 if FORWARD_HULL == "reference" else 0.10   # profile radius where the stem turns into the forefoot
 R_TOP = 0.14 if FORWARD_HULL == "reference" else 0.0     # profile radius where the foredeck rolls down into the stem
-RF = 0.02                        # fillet round the thin ducktail transom edge
+RF = 0.10                        # fillet round the thin ducktail transom edge
 
 
 def _sx(tbl):
@@ -204,19 +204,25 @@ def _st(vals):
 #              x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
 Z_SHEER_ST = [0.470, 0.588, 0.840, 0.974, 1.028, 1.054, 1.087, 1.097, 1.107, 1.098, 1.100]   # sheerline (m above WL)
 Z_KEEL_ST = [0.270, 0.136, -0.092, -0.213, -0.267, -0.280, -0.267, -0.240, -0.200, -0.106, -0.020]  # keel line
-Z_DECK_ST = [0.010, 0.030, 0.050, 0.060, 0.060, 0.060, 0.060, 0.050, 0.040, 0.030, 0.000]   # centreline deck rise over sheer
+Z_DECK_ST = [0.010, 0.025, 0.055, 0.075, 0.060, 0.060, 0.060, 0.050, 0.040, 0.030, 0.000]   # centreline deck rise over sheer
 # Chine as a FRACTION of the local hull depth: z_chine = Z_keel + f * (Z_sheer - Z_keel), so 0 = keel line, 1 = sheerline.
 # Sampled from a natural cubic spline through the QA anchors f(0)=.55 f(.25)=.52 f(.5)=.48 f(.7)=.30 f(.85)=.12 f(1)=.05:
 # a broad topside (about half the depth) from the transom to the foil arm, one continuous sweep down to a tall wall at the bow.
 #             x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
 F_CHINE_ST = [0.55, 0.535, 0.523, 0.518, 0.511, 0.48, 0.409, 0.3, 0.172, 0.085, 0.05]
-DECK_CROWN_SHARE = 0.4           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
+# Bow tuck ("chord cuts"): forward of the foil arm the chine is pulled inboard of the deck edge by this many metres, so the
+# topside becomes a concave cove sweeping in from the wide shoulder (tulip section, as in the head-on GB1 photo) and the
+# diagonal chine crease reads as the shadow line in the side photos. 0 = chine under the deck edge (aft, midships).
+#              x/LOA: 0.0  0.1  0.2  0.3  0.4  0.5   0.6   0.7   0.8   0.9   1.0
+Z_SCOOP_ST = [0.0, 0.05, 0.12, 0.20, 0.26, 0.28, 0.34, 0.40, 0.46, 0.42, 0.20]
+SCOOP = _st(Z_SCOOP_ST)
+DECK_CROWN_SHARE = 0.6           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
 
 
 # Half-breadth at the high hard chine (the widest point): fine ogive entry over the forward 35 %
 # closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
 F_CHINE = _st(F_CHINE_ST)
-HB = _sx([(-5.90, 1.12), (-5.30, 1.30), (-4.50, 1.47), (-3.50, 1.58), (-2.50, 1.65), (-0.50, 1.69),
+HB = _sx([(-5.90, 0.22), (-5.75, 0.42), (-5.50, 0.62), (-5.00, 0.92), (-4.50, 1.16), (-3.50, 1.46), (-2.50, 1.62), (-0.50, 1.69),
           (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
           (5.72, 0.18), (5.90, 0.004)])
 # tall forward freeboard curving smoothly down to the low aft deck
@@ -273,8 +279,8 @@ X_T0, X_T1 = -4.35 * SX, -0.40 * SX
 X_DIV = -2.30 * SX
 TRENCH_D = 0.36
 DIV_D = 0.22                     # pod depth over the seat back between the two seats
-POD_WALL = 0.32                  # length of the eased end walls
-POD_CORNER = 0.27                # plan radius of the pod ends
+POD_WALL = 0.55                  # length of the eased end walls
+POD_CORNER = 0.45                # plan radius of the pod ends
 COAM = 0.035                     # low rolled aero coaming along the pod's outer edge
 # Deck columns at a nominal 1.55 m half-deck: spine (0-5), dished pod floor (6-11), coaming (12-13),
 # side deck (14-17)
@@ -309,6 +315,11 @@ def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
     dr = min(1.0, (interp(SHEER, x) - chine_z(x)) / 0.22)          # the shoulder closes up into the ducktail
     return 0.045 * s * max(dr, 0.35), 0.012 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
+
+
+def chine_hb(x):
+    """Half-breadth at the chine: the deck-edge breadth less the bow tuck."""
+    return edge_hb(x) - min(max(interp(SCOOP, x), 0.0), 0.45 * edge_hb(x))
 
 
 def deck_hb(x):
@@ -375,7 +386,7 @@ _FP = {}
 def _fp(x):
     k = round(float(x), 6)
     if k not in _FP:
-        _FP[k] = (chine_z(x), _fwd(BUSTLE, BUSTLE_FW, x, 1.6, 2.4), keel_z(x), edge_hb(x),
+        _FP[k] = (chine_z(x), _fwd(BUSTLE, BUSTLE_FW, x, 1.6, 2.4), keel_z(x), chine_hb(x),
                   _fwd(BUSTLE_W, BUSTLE_W_FW, x, 1.6, 2.4),
                   _fwd(FLANK_P, FLANK_P_FW, x, 1.6, 2.4))
     return _FP[k]
@@ -402,7 +413,7 @@ def flank(x, s):
 
 def under_z(x, y):
     """Hull underside height at half-breadth y."""
-    return flank(x, min(max(y / edge_hb(x), 0.0), 1.0))[1]
+    return flank(x, min(max(y / chine_hb(x), 0.0), 1.0))[1]
 
 
 def flank_s_at(x, z):
@@ -448,6 +459,7 @@ def raw_half(x, pocket=True):
     """Port half polyline from the deck centre to the bottom centreline (before the bow shaping)."""
     zs = interp(SHEER, x)
     ysE = edge_hb(x)
+    ysC = chine_hb(x)
     rt, rc, fl = radii(x)
     yd = ysE - fl
     k = (yd - rt) / DECK_N[-1]
@@ -465,13 +477,13 @@ def raw_half(x, pocket=True):
         r = math.radians(a)
         pts.append((x, yd - rt + rt * math.cos(r), zt + rt * math.sin(r)))
     zc = chine_z(x)
-    K = np.array([ysE, zc])                              # the hard chine corner
-    sh = lambda t: np.array([yd + fl * math.sin(0.5 * math.pi * t), zt + (zc - zt) * t])
+    K = np.array([ysC, zc])                              # the hard chine corner
+    sh = lambda t: np.array([yd + (ysC - yd) * math.sin(0.5 * math.pi * t), zt + (zc - zt) * t])
     dsh = sh(1.0) - sh(0.97); dsh /= np.linalg.norm(dsh)
     fpt = lambda s: np.array(flank(x, s))
     dfl = fpt(0.97) - fpt(1.0); dfl /= np.linalg.norm(dfl)
     a0 = min(rc, 0.3 * (zt - zc))
-    for t in np.linspace(0, 1, 9)[1:]:                   # shoulder, flaring out to the chine
+    for t in np.linspace(0, 1, 9)[1:]:                   # shoulder, flaring out to the chine (concave bow scoop)
         p = sh(t)
         if t == 1.0:
             p = K - dsh * a0
