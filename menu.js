@@ -12,7 +12,7 @@ import { readChoice, detectTier, saveChoice } from './quality.js';
 const STORE = 'foillab.menu';
 const IMG = (n) => `assets/menu/${n}.jpg`;
 const GAMES = {
-  lake: { name: 'Lake Sim', sub: "Coeur d'Alene and four more real lakes, in the Firewatch look.", img: 'lake-cda', where: 'Lake' },
+  lake: { name: 'Lake Sim', sub: "Coeur d'Alene, more lakes, three harbours and the open ocean, in the Firewatch look.", img: 'lake-cda', where: 'Lake' },
   fantasy: { name: 'Fantasy Voyages', sub: 'Ten impossible seas: glowing trenches, sky islands, a caldera.', img: 'fantasy-cover', where: 'Map' },
 };
 const LAKE_SUB = { cda: 'Idaho, home water' };

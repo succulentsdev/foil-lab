@@ -13,6 +13,14 @@ export const AREAS = {
     bounds: { ax: -400, az: 0, bx: 400, bz: 0, r: 250 } },
   hoodriver: { name: 'Columbia Gorge (Hood River)', origin: { lat: 45.719, lon: -121.5 }, bearing: 90, dem: 'areas/hoodriver',
     bounds: { ax: -400, az: 0, bx: 400, bz: 0, r: 200 } },
+  // Harbours + open ocean (assets/harbors.json: coastlines, hills, landmarks; tools/bake_area_dem.py bakes them offline).
+  // harbor = id in harbors.json (landmarks built by harbors.js); water / sea = default water preset + sea mode.
+  ocean: { name: 'Open Ocean (Pacific swell)', origin: { lat: 36.0, lon: -125.0 }, bearing: 0, dem: 'areas/ocean', harbor: 'ocean', water: 'ocean', sea: 'chop',
+    bounds: { ax: -1500, az: 0, bx: 1500, bz: 0, r: 900 } },
+  sydney: { name: 'Sydney Harbour (Opera House & Bridge)', origin: { lat: -33.8545, lon: 151.2340 }, bearing: 265, dem: 'areas/sydney', harbor: 'sydney',
+    bounds: { ax: -200, az: 0, bx: 1100, bz: 0, r: 300 } },
+  goldengate: { name: 'San Francisco Bay (Golden Gate)', origin: { lat: 37.8280, lon: -122.4480 }, bearing: 252, dem: 'areas/goldengate', harbor: 'goldengate',
+    bounds: { ax: -200, az: 0, bx: 1400, bz: 0, r: 300 } },
   // Race to Alaska: the 750-mile course compressed into one channel (tools/bake_area_dem.py r2ak; keep the gates in
   // sync). race.gates: geo m, +x north / +z east, in order; r2ak.js times the run. bounds spans the whole course, so
   // the scenery never slides (only the shore guard).
