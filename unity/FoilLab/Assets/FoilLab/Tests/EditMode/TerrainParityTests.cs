@@ -53,6 +53,18 @@ namespace FoilLab.Tests
             if (side) Assert.Greater(root.tau, 0.05f, "crew side smoothing");
             foreach (var e in b.Meshes) Assert.That(JsonUtility.FromJson<ClassExtra>(e.Extra).node, Is.InRange(0, root.nodes.Length - 1), e.Name);
         }
+        // extract_fantasy.mjs (7d): each fantasy map's tile as buildScene() builds it, fx options in the material extras, metadata beside it
+        [TestCase("bioluminescent-trench")] [TestCase("sunken-megacity")] [TestCase("cloud-sea")] [TestCase("volcanic-caldera")] [TestCase("antarctic-labyrinth")]
+        [TestCase("flooded-canopy")] [TestCase("prismatic-salt-flats")] [TestCase("astral-coral-reverie")] [TestCase("clockwork-lotus")] [TestCase("chromatic-mirage")]
+        public void FantasyBakeReadsAsWritten(string id)
+        {
+            Check(Path.Combine("fantasy", $"fantasy-{id}.bytes"), $"Fantasy-{id}.txt", id);
+            var meta = File.ReadAllText(Baked(Path.Combine("fantasy", $"fantasy-{id}.json")));
+            StringAssert.Contains($"\"id\":\"{id}\"", meta);
+            StringAssert.Contains("\"atmosphere\"", meta);
+            StringAssert.Contains("\"waterUniforms\"", meta);
+            Assert.Greater(File.ReadAllLines(Path.Combine(Golden.Dir, $"FantasyWind-{id}.txt")).Length, 100, "wind samples");
+        }
         // extract_boat_manifest.mjs: the .glb boats' manifest as GlbBoatView reads it
         [Test]
         public void GlbBoatManifestParses()
