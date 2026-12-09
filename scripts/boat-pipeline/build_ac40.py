@@ -223,8 +223,8 @@ DECK_CROWN_SHARE = 0.6           # part of that rise that is a cross-deck crown;
 # closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
 F_CHINE = _st(F_CHINE_ST)
 HB = _sx([(-5.90, 0.22), (-5.75, 0.42), (-5.50, 0.62), (-5.00, 0.92), (-4.50, 1.16), (-3.50, 1.46), (-2.50, 1.62), (-0.50, 1.69),
-          (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
-          (5.72, 0.18), (5.90, 0.004)])
+          (0.10, 1.68), (0.70, 1.62), (1.70, 1.51), (2.90, 1.32), (4.43, 1.04), (5.04, 0.77), (5.65, 0.38),
+          (5.82, 0.17), (5.90, 0.004)])  # fore half-breadths digitised from the Dec 8 blueprint plan (finer entry)
 # tall forward freeboard curving smoothly down to the low aft deck
 SHEER = _st(Z_SHEER_ST)
 # centreline keel line (bottom of the bustle): deepest under the cockpits, curving smoothly up through
