@@ -48,16 +48,21 @@ for (const entry of idx.FANTASY_MAPS) {
     }
   }
   // update() animation of plain (non-instanced) meshes, sampled: ANIM_F world matrices, ANIM_DT s apart, stepping update() in order so dt-accumulated spins carry on
-  // (the loop wraps at ANIM_F * ANIM_DT, so a spin or a slow sine pops once per loop). Instanced props are not sampled (7d-2e).
-  const ANIM_F = 48, ANIM_DT = 2, anim = new Map();
+  // (the loop wraps at ANIM_F * ANIM_DT, so a spin or a slow sine pops once per loop). Instanced props go to <id>-anim.bytes.
+  const ANIM_F = 48, ANIM_DT = 2, anim = new Map(), animI = new Map();
+  const inst12 = (o) => { const a = o.instanceMatrix.array, r = []; for (let n = 0; n < o.count; n++) { const b = n * 16; r.push(a[b], a[b + 1], a[b + 2], a[b + 4], a[b + 5], a[b + 6], a[b + 8], a[b + 9], a[b + 10], a[b + 12], a[b + 13], a[b + 14]); } return r; };
   {
     const kit3 = core.createKit({ U: core.createSharedUniforms(), T: d.tile, quality: 'high', fxMaterial: (u, o) => mats.fxMaterial(u, o) });
     const g3 = new THREE.Group(), b3 = d.buildScene(g3, kit3), ms3 = []; g3.traverse((o) => { if (o.isMesh) ms3.push(o); });
     if (b3 && b3.update) {
       const boat3 = new THREE.Vector3(0, 0, 0), frames = [];
-      for (let k = 0; k < ANIM_F; k++) { b3.update(ANIM_DT, k * ANIM_DT, boat3); g3.updateMatrixWorld(true); frames.push(ms3.map((o) => (o.isInstancedMesh ? null : Array.from(o.matrixWorld.elements)))); }
+      for (let k = 0; k < ANIM_F; k++) { b3.update(ANIM_DT, k * ANIM_DT, boat3); g3.updateMatrixWorld(true); frames.push(ms3.map((o) => (o.isInstancedMesh ? inst12(o) : Array.from(o.matrixWorld.elements)))); }
       ms3.forEach((o, i) => {
-        if (o.isInstancedMesh) return;
+        if (o.isInstancedMesh) {   // instanced props: [frame][instance][12] (the 3x4 of each instance matrix), kept in <id>-anim.bytes
+          let mv = false; for (let k = 1; k < ANIM_F && !mv; k++) for (let j = 0; j < frames[k][i].length; j++) if (Math.abs(frames[k][i][j] - frames[0][i][j]) > 1e-4) { mv = true; break; }
+          if (mv) animI.set(i, { count: o.count, data: Float32Array.from(frames.flatMap((f) => f[i])) });
+          return;
+        }
         let moves = false; for (let k = 1; k < ANIM_F && !moves; k++) for (let j = 0; j < 16; j++) if (Math.abs(frames[k][i][j] - frames[0][i][j]) > 1e-4) { moves = true; break; }
         if (moves) anim.set(i, frames.flatMap((f) => f[i].map((v) => Math.round(v * 1e4) / 1e4)));
       });
@@ -78,6 +83,11 @@ for (const entry of idx.FANTASY_MAPS) {
     },
   });
   writeFileSync(path.join(outDir, `fantasy-${d.id}.bytes`), gzipSync(body, { level: 9 }));
+  if (animI.size) {   // FANM: u32 magic, u32 frames, u32 meshes; per mesh u32 meshIndex (bake order), u32 instances, f32[frames * instances * 12]; gzip
+    const parts = [Buffer.alloc(12)]; parts[0].writeUInt32LE(0x4d4e4146, 0); parts[0].writeUInt32LE(ANIM_F, 4); parts[0].writeUInt32LE(animI.size, 8);
+    for (const [i, m] of animI) { const h = Buffer.alloc(8); h.writeUInt32LE(i, 0); h.writeUInt32LE(m.count, 4); parts.push(h, Buffer.from(m.data.buffer)); }
+    writeFileSync(path.join(outDir, `fantasy-${d.id}-anim.bytes`), gzipSync(Buffer.concat(parts), { level: 9 }));
+  }
   core.applyAtmosphere(U, d.atmosphere || {});   // the resolved shared sky / light / fog uniforms (core.js defaults applied): u = [{ n, v: [..] }]
   const SKY_U = ['uSunDir', 'uSunCol', 'uAmbSky', 'uAmbGround', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight', 'uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDisc', 'uSun',
     'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars'];
