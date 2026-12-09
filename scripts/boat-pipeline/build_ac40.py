@@ -175,8 +175,14 @@ def merge(parts):
 LOA = 11.80                      # hull length (Grant, Dec 7: keep 11.8 m)
 SX = LOA / 11.80                 # lines below are drawn on an 11.80 m grid
 X_STERN, X_BOW = -LOA / 2, LOA / 2
+# Forward hull: "reference" (Dec 8 audit, default) matches the ETNZ and American Magic side photos and the McConaghy
+# hero in refs/ac40/: a deep, blunt, rounded nose whose keel stays nearly level to the stem (forefoot ~0.1 m above the
+# deepest keel, bow depth ~0.83 of midships) with a full round bow in plan. "lean" is Grant's Dec 8 knife bow (forward
+# 35 % about 20-25 % shallower, keel sweeping up into a tight forefoot, fine V planform).
+FORWARD_HULL = "reference"
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
-R_FORE = 0.10                    # profile radius where the stem turns into the knife forefoot
+R_FORE = 0.30 if FORWARD_HULL == "reference" else 0.10   # profile radius where the stem turns into the forefoot
+R_TOP = 0.22 if FORWARD_HULL == "reference" else 0.0     # profile radius where the foredeck rolls down into the stem
 RF = 0.02                        # fillet round the thin ducktail transom edge
 
 
@@ -224,6 +230,17 @@ HB_F = _sx([(1.00, 1.67), (1.80, 1.585), (2.60, 1.43), (3.40, 1.21), (4.10, 0.95
 FLANK_P_F = _sx([(1.60, 0.55), (2.40, 0.55), (3.40, 0.56), (4.40, 0.58), (5.20, 0.62), (5.90, 0.70)])
 BUSTLE_F = _sx([(1.60, 0.31), (2.80, 0.18), (3.80, 0.07), (4.60, 0.02), (5.20, 0.0), (5.90, 0.0)])
 BUSTLE_W_F = _sx([(1.60, 0.31), (2.50, 0.24), (3.80, 0.12), (4.60, 0.05), (5.20, 0.02), (5.90, 0.01)])
+# Reference forward hull (photos): keel nearly level to the stem, full round nose in plan; the flank and bustle keep the
+# base tables (strong concave undercut carried well forward, as in the American Magic photo).
+KEEL_R = _sx([(0.90, -0.269), (1.60, -0.263), (2.40, -0.252), (3.20, -0.236), (4.00, -0.216), (4.70, -0.196),
+              (5.20, -0.180), (5.55, -0.170), (5.78, -0.163), (5.90, -0.158)])
+HB_R = _sx([(1.00, 1.67), (2.00, 1.60), (3.00, 1.46), (3.80, 1.27), (4.50, 1.03), (5.10, 0.76), (5.40, 0.58),
+            (5.60, 0.44), (5.70, 0.396), (5.78, 0.336), (5.84, 0.252), (5.87, 0.183), (5.89, 0.108), (5.897, 0.059),
+            (5.90, 0.004)])          # nose: an ellipse 0.30 m long x 0.42 m half-width, round in plan
+if FORWARD_HULL == "reference":
+    KEEL_FW, HB_FW, FLANK_P_FW, BUSTLE_FW, BUSTLE_W_FW = KEEL_R, HB_R, FLANK_P, BUSTLE, BUSTLE_W
+else:
+    KEEL_FW, HB_FW, FLANK_P_FW, BUSTLE_FW, BUSTLE_W_FW = KEEL_F, HB_F, FLANK_P_F, BUSTLE_F, BUSTLE_W_F
 
 
 def _fwd(old, new, x, a, b):
@@ -233,7 +250,7 @@ def _fwd(old, new, x, a, b):
 
 
 def keel_z(x):
-    return _fwd(KEEL, KEEL_F, x, 0.9, 1.6)
+    return _fwd(KEEL, KEEL_FW, x, 0.9, 1.6)
 
 
 LIV_BELOW = 0.08                 # side band UVs run this far onto the flank below the chine
@@ -272,7 +289,7 @@ RUD_TIP_Z = -2.40
 
 # ---------------------------------------------------------------- hull
 def edge_hb(x):
-    return max(_fwd(HB, HB_F, x, 1.0, 1.6), 0.004)
+    return max(_fwd(HB, HB_FW, x, 1.0, 1.6), 0.004)
 
 
 def radii(x):
@@ -344,9 +361,9 @@ _FP = {}
 def _fp(x):
     k = round(float(x), 6)
     if k not in _FP:
-        _FP[k] = (chine_z(x), _fwd(BUSTLE, BUSTLE_F, x, 1.6, 2.4), keel_z(x), edge_hb(x),
-                  _fwd(BUSTLE_W, BUSTLE_W_F, x, 1.6, 2.4),
-                  _fwd(FLANK_P, FLANK_P_F, x, 1.6, 2.4))
+        _FP[k] = (chine_z(x), _fwd(BUSTLE, BUSTLE_FW, x, 1.6, 2.4), keel_z(x), edge_hb(x),
+                  _fwd(BUSTLE_W, BUSTLE_W_FW, x, 1.6, 2.4),
+                  _fwd(FLANK_P, FLANK_P_FW, x, 1.6, 2.4))
     return _FP[k]
 
 
@@ -473,6 +490,17 @@ def half_section(x):
         w = ((x - x0) / 1.2) ** 2
         zb, zt = pts[-1][2], pts[0][2]
         pts = [(px - BOW_REV * w * min(max((pz - zb) / (zt - zb), 0.0), 1.0), py, pz) for px, py, pz in pts]
+    if FORWARD_HULL == "reference":
+        # round nose in profile: over the last R_FORE / R_TOP m the keel rises and the foredeck rolls down along
+        # quarter circles, and every point of the section is remapped linearly between them (no clamped flats)
+        q = lambda r: r * (1 - math.sqrt(max(1 - ((x - (X_BOW - r)) / r) ** 2, 0.0))) if x > X_BOW - r else 0.0
+        dB, dT = q(R_FORE), q(R_TOP)
+        if dB or dT:
+            zb, zt = pts[-1][2], max(p[2] for p in pts)
+            span = max(zt - zb, 1e-6)
+            sc = max(span - dB - dT, 0.02 * span) / span
+            pts = [(px, py, zb + dB + (pz - zb) * sc) for px, py, pz in pts]
+        return pts
     xf = X_BOW - R_FORE
     if x > xf:                                           # stem turns crisply into the knife forefoot
         tt = (x - xf) / R_FORE
@@ -498,8 +526,11 @@ def stations():
     xs = sorted(xs)
     out = [xs[0]]
     for x in xs[1:]:
-        if x - out[-1] > 0.012:
+        gap = 0.003 if FORWARD_HULL == "reference" and x > X_BOW - 0.3 else 0.012   # finer round nose
+        if x - out[-1] > gap:
             out.append(x)
+    if FORWARD_HULL == "reference" and out[-1] < X_BOW:  # the loft must close at the stem itself, not ~6 mm short
+        out[-1] = X_BOW
     return out
 
 
