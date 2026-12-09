@@ -4,8 +4,8 @@
 // does not move, the four foil sets (the sim's foil shown) and the two rudder pivots (turned by the rudder angle)). Like BoatDebugView they are posed from the runner's interpolated pose; put this component on the same GameObject; the debug view
 // then leaves its stand-in hull out (it still draws mast, sails, foils, rudders and the crew's CG until their phases land).
 // Only for the Hobie: any other boat class hides the bake and the debug hull comes back.
-// Differences: boat.js's per-material shader patches (waterline wet band, bounce light, warm rim, rig fade) are not applied
-// yet; materials are FoilLab/BoatLit with the baked colour, roughness, metalness and env intensity.
+// Differences: boat.js's bounce light, warm rim, nav lights and hull wet band are BoatLit + BoatLookDriver (phase 6c); the rig fade is not applied
+// ; materials are FoilLab/BoatLit with the baked colour, roughness, metalness and env intensity.
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -125,6 +125,7 @@ namespace FoilLab
             m.SetFloat("_Metalness", info.metalness);
             m.SetFloat("_EnvIntensity", info.envMapIntensity);
             m.SetFloat("_VertexColors", info.vertexColors ? 1 : 0);
+            if (info.type == "MeshPhysicalMaterial" && info.vertexColors) m.SetVector("_Wet", new Vector4(0.09f, 0.78f, 0, 0));   // the hull gelcoat: LOOK.boat waterlineBand / waterlineDark
             m.SetFloat("_Cull", (float)(info.side == 2 ? CullMode.Off : info.side == 1 ? CullMode.Front : CullMode.Back));
             _mats.Add(m);
             return m;

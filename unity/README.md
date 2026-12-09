@@ -34,7 +34,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 6b-1 Mast, mainsail, jib: boat.js's sail dynamics and surfaces (HobieSails), replayed against boat.js | **done, awaiting first compile in Unity** |
 | 6b-2 Foil sets and rudders (baked, rudder pivots turned by the sim), standing rigging, mainsheet, jib sheet, tiller bar and fittings (HobieRig) | **done, awaiting first compile in Unity** |
 | 6b-3 Battens, telltales, jib roll, windex, crew and its tiller extension / sheet tail / trapeze wires (HobieSails, HobieCrew, BoatCrewDraw) | **done, awaiting first compile in Unity** |
-| 6c Sail cloth shader; the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
+| 6c Sail cloth shader (BoatSail), boat.js's bounce / caustic / rim / nav-light / wet-band patch (BoatLit + BoatLookDriver) | **done, awaiting first compile in Unity** |
+| 7 Other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -439,6 +440,16 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   `BoatCrewDraw` draws the parts as Unity primitives (hiding the CG ball). The trapeze rings are balls, not tori.
 - The sail golden gained crew inputs (mode, x per frame) and `G` / `W` records; `BoatSailsParityTests` replays them (the sails, battens,
   telltales and roll were checked against a JS transliteration at 0 difference; the crew has no transliteration check, only the golden test).
+
+### Phase 6c contents: sail cloth and boat material patches
+
+- `Shaders/BoatSail.shader`: boat.js's patched sail cloth in URP: seams and tapes, the 2.8 cm weave bump, back-lit transmission, sunset rim,
+  glow and per-stripe back-light, night floor, camber breathing and leech flutter. `HobieSails.MainCoord / JibCoord` are boat.js's `sailCoord`
+  (UV1); `BoatSailsView` builds one material per band (panels, slope, phase as boat.js) and feeds the pressure, flutter and jib furl each frame.
+- `Shaders/Include/FoilLabBoatPatch.hlsl` (used by BoatLit and BoatSail): water bounce, caustics, moon and sun rim, the two nav lights, and the
+  hull's waterline band (`_Wet`, set on the baked gelcoat). `BoatLookDriver` sets its globals (daylight from `EnvironmentView.Day`, sun from the
+  scene's directional light, nav lights from the pose). Not ported: the rig fade, the shadow normal offset, and the clearcoat on the hull.
+- No new golden: the cloth coordinates and shaders are unverified until Unity opens them.
 
 ### Phase 4d-2 contents: landmarks and buoys
 

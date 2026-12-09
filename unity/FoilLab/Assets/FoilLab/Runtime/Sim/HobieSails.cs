@@ -62,6 +62,11 @@ namespace FoilLab.Sim
         double _rollLastF = double.NaN; bool _rollWound;
         public bool JibVisible { get; private set; } = true;
         /// <summary>The cloth shader's drive (M.sailU.uSailMotion: x pressure, y flutter) for the main and the jib.</summary>
+        /// <summary>boat.js's sailCoord attribute per vertex (v along the luff 0..1, f along the chord 0..1, chord at rest, m), for the cloth shader. Static.</summary>
+        public float[] MainCoord, JibCoord;
+        /// <summary>boat.js's MAIN_LUFF_H and JIB_LUFF_L (the cloth shader's luff lengths, m).</summary>
+        public const double MainLuffH = MainHeadY - MainTackY;
+        public static readonly double JibLuffL = Math.Sqrt((JH[0] - JT[0]) * (JH[0] - JT[0]) + (JH[1] - JT[1]) * (JH[1] - JT[1]) + (JH[2] - JT[2]) * (JH[2] - JT[2]));
         public double MainPressure, MainFlutter, JibPressure, JibFlutter;
         public double MastRotation => _mastRot;
         public double MastBend => _mastBend;
@@ -112,6 +117,15 @@ namespace FoilLab.Sim
                 row += n;
             }
             _rowsV = rows.ToArray(); _mr = _rowsV.Length; MainBands = bands.ToArray();
+            MainCoord = new float[_mr * MainCols * 3];
+            for (int r = 0, o = 0; r < _mr; r++) for (int c = 0; c < MainCols; c++) { MainCoord[o++] = (float)_rowsV[r]; MainCoord[o++] = (float)c / (MainCols - 1); MainCoord[o++] = (float)MainChord(_rowsV[r]); }
+            JibCoord = new float[JibRows * JibCols * 3];
+            for (int r = 0, o = 0; r < JibRows; r++) for (int c = 0; c < JibCols; c++)
+            {
+                double v = (double)r / (JibRows - 1); var jl = Lerp(JT, JH, v); var je = Lerp(JC, JH, v);
+                double dx = je[0] - jl[0], dy = je[1] - jl[1], dz = je[2] - jl[2];
+                JibCoord[o++] = (float)v; JibCoord[o++] = (float)c / (JibCols - 1); JibCoord[o++] = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            }
             MainPos = new float[_mr * MainCols * 3]; MainNormal = new float[MainPos.Length];
             MainIndex = GridIndex(_mr, MainCols);
             JibPos = new float[JibRows * JibCols * 3]; JibNormal = new float[JibPos.Length];

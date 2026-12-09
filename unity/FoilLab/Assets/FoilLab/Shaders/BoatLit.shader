@@ -12,6 +12,7 @@ Shader "FoilLab/BoatLit"
         _Roughness ("Roughness (three)", Range(0, 1)) = 0.5
         _Metalness ("Metalness", Range(0, 1)) = 0
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 1
+        _Wet ("Waterline band (m), darkening (1 = none)", Vector) = (0.09, 1, 0, 0)
         [Toggle] _VertexColors ("Vertex colours (linear, multiply the albedo)", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
@@ -33,9 +34,10 @@ Shader "FoilLab/BoatLit"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
+            #include "Include/FoilLabBoatPatch.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
-                float4 _BaseColor, _BaseMap_ST;
+                float4 _BaseColor, _BaseMap_ST, _Wet;
                 float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
@@ -73,6 +75,9 @@ Shader "FoilLab/BoatLit"
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 float3 hemi = lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5);    // getHemisphereLightIrradiance
                 c += hemi * albedo * (1.0 - _Metalness) * INV_PI;                   // RE_IndirectDiffuse: × BRDF_Lambert
+                float wk; float3 dif = albedo * (1.0 - _Metalness), spc = lerp(0.04.xxx, albedo, _Metalness);
+                c += BoatPatchAdd(i.positionWS, n, d.viewDirectionWS, dif, spc, _Wet.xy, wk);   // boat.js patchBounce
+                c *= wk;
                 return float4(toneMapping(c), 1.0);
             }
             ENDHLSL
