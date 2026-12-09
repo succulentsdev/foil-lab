@@ -41,6 +41,8 @@ namespace FoilLab
         [SerializeField] Shader terrainShader;
         [Tooltip("Data/Baked/cda-near-albedo.jpg.bytes and cda-mid-albedo.jpg.bytes (terrain.js loadBakedOrtho)")]
         [SerializeField] TextAsset orthoNear, orthoMid;
+        [Tooltip("Other lakes' ground bakes (same list as Terrain View); FoilLabLaunch.Lake picks. They have no shore field or ortho.")]
+        [SerializeField] LakeAssets[] lakes;
         [Tooltip("env.js refraction / depth water (URP asset: Opaque Texture, no downsampling, and Depth Texture on)")]
         [SerializeField] bool refraction = true;
         [Tooltip("env.js pass 4: the half-res planar mirror")] [SerializeField] bool planarReflection = true;
@@ -97,6 +99,8 @@ namespace FoilLab
             _driver.Foam = _fx.Trails;
             _driver.Spray = _fx.Spray;
             foreach (Transform ch in transform) if (ch.name == "FoamTrails" || ch.name == "FineSpray") ch.gameObject.layer = noReflectLayer;
+            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
+            if (lk != null) { shoreFieldPng = null; shoreSdf = null; orthoNear = null; orthoMid = null; if (lk.ground != null) terrainGround = lk.ground; }
             if (shoreFieldPng != null && shoreSdf != null)
             {
                 _shore = new ShoreField(DecodeShorePng(shoreFieldPng.bytes), ShoreField.ReadSdf(shoreSdf.bytes));

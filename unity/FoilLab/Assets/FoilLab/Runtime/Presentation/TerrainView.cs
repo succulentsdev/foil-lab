@@ -19,6 +19,19 @@ using UnityEngine.Rendering;
 
 namespace FoilLab
 {
+    /// <summary>One non-CdA lake's baked data (areas.js ?lake=): the web loads only that lake's DEMs and has no shore field, ortho or course there.</summary>
+    [System.Serializable]
+    public sealed class LakeAssets
+    {
+        public string id;
+        public TextAsset bake, demNear, demMid, demFar, ground;
+        public static LakeAssets Find(LakeAssets[] a, string id)
+        {
+            if (a != null && id != null && id != "cda") foreach (var l in a) if (l != null && l.id == id && l.bake != null && l.demNear != null) return l;
+            return null;
+        }
+    }
+
     public sealed class TerrainView : MonoBehaviour
     {
         [Tooltip("Data/Baked/terrain/terrain-high.bytes (unity/tools/extract_terrain.mjs)")] [SerializeField] TextAsset bake;
@@ -34,9 +47,13 @@ namespace FoilLab
         [SerializeField] TextAsset demNear, demMid, demFar;
         [Tooltip("Data/Baked/shore-field.png.bytes and shore-sdf.bin.bytes (as on Environment View)")]
         [SerializeField] TextAsset shoreFieldPng, shoreSdf;
+        [Tooltip("?lake= sailing areas other than CdA (Data/Baked/terrain/terrain-high-<id>.bytes, areas/<id>-near|mid|far.png.bytes, terrain-ground-<id>.bytes). Picked by FoilLabLaunch.Lake; no shore field there.")]
+        [SerializeField] LakeAssets[] lakes;
 
         int NoReflectLayer => environment != null ? environment.NoReflectLayer : 4;
         public TerrainQueries Queries { get; private set; }
+        /// <summary>True when this lake's baked data is wired (the menu's Lake picker lists only those).</summary>
+        public bool HasLake(string id) => LakeAssets.Find(lakes, id) != null;
         public TerrainBake Bake { get; private set; }
 
         sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }
@@ -63,6 +80,8 @@ namespace FoilLab
 
         void Awake()
         {
+            var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
+            if (lk != null) { bake = lk.bake ?? bake; demNear = lk.demNear; demMid = lk.demMid; demFar = lk.demFar; shoreFieldPng = null; shoreSdf = null; }
             if (demNear != null && demMid != null && demFar != null)
             {
                 ShoreField shore = null;

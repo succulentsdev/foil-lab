@@ -55,6 +55,7 @@ namespace FoilLab
 
         void Start()
         {
+            if (FoilLabLaunch.Lake != "cda") { enabled = false; return; }   // app.js: no landmarks or course off CdA
             if (runner == null || runner.Sim == null || terrain == null || terrain.Queries == null || courseJson == null)
             { Debug.LogWarning("CourseView: needs the runner, a Terrain View with its DEMs and course.json"); enabled = false; return; }
             var j = Parse(courseJson.text);

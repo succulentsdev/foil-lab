@@ -22,6 +22,7 @@ export class Color { constructor(r = 1, g, b) { this.isColor = true; if (g === u
   setHex(h) { const s2l = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)); this.r = s2l(((h >> 16) & 255) / 255); this.g = s2l(((h >> 8) & 255) / 255); this.b = s2l((h & 255) / 255); return this; }
   set(r, g, b) { if (g === undefined) { if (typeof r === 'object' && r) return this.copy(r); return this.setHex(r); } this.r = r; this.g = g; this.b = b; return this; } copy(c) { this.r = c.r; this.g = c.g; this.b = c.b; return this; } clone() { return new Color(this.r, this.g, this.b); } }
 export class Matrix4 { constructor() { this.isMatrix4 = true; this.elements = [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]; }
+  lookAt() { return this; }   // fish instancing only (underwaterLife.js); not part of any bake
   set(...a) { const e = this.elements; e[0]=a[0]; e[4]=a[1]; e[8]=a[2]; e[12]=a[3]; e[1]=a[4]; e[5]=a[5]; e[9]=a[6]; e[13]=a[7]; e[2]=a[8]; e[6]=a[9]; e[10]=a[10]; e[14]=a[11]; e[3]=a[12]; e[7]=a[13]; e[11]=a[14]; e[15]=a[15]; return this; }
   copy(m) { this.elements = m.elements.slice(); return this; } identity() { return this.set(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1); } clone() { return new Matrix4().copy(this); }
   fromArray(a, o = 0) { for (let i = 0; i < 16; i++) this.elements[i] = a[i + o]; return this; }
@@ -43,6 +44,7 @@ export class Matrix4 { constructor() { this.isMatrix4 = true; this.elements = [1
   scale(v) { const e = this.elements; for (let i = 0; i < 3; i++) { e[i] *= v.x; e[4 + i] *= v.y; e[8 + i] *= v.z; } return this; }
   invert() { return this; } }
 export class Quaternion { constructor(x = 0, y = 0, z = 0, w = 1) { this.isQuaternion = true; this.x = x; this.y = y; this.z = z; this.w = w; }
+  setFromRotationMatrix() { return this; }   // no-op: fish instancing only (underwaterLife.js)
   set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; return this; } copy(q) { return this.set(q.x, q.y, q.z, q.w); } clone() { return new Quaternion(this.x, this.y, this.z, this.w); } identity() { return this.set(0, 0, 0, 1); }
   setFromAxisAngle(a, t) { const h = t / 2, s = Math.sin(h); return this.set(a.x * s, a.y * s, a.z * s, Math.cos(h)); }
   setFromEuler(e) { const c1 = Math.cos(e.x / 2), c2 = Math.cos(e.y / 2), c3 = Math.cos(e.z / 2), s1 = Math.sin(e.x / 2), s2 = Math.sin(e.y / 2), s3 = Math.sin(e.z / 2), o = e.order || 'XYZ';

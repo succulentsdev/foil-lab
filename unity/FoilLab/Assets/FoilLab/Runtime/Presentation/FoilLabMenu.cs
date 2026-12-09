@@ -64,6 +64,8 @@ namespace FoilLab
             _root.Clear();
             _root.pickingMode = PickingMode.Ignore;
             _root.style.position = Position.Absolute; _root.style.left = 0; _root.style.right = 0; _root.style.top = 0; _root.style.bottom = 0;
+            var tv = FindFirstObjectByType<TerrainView>();
+            if (tv != null) foreach (var l in Lakes) if (tv.HasLake(l.id)) Baked.Add(l.id);
             ReadPicks();
             if (FoilLabLaunch.InGame || !titleOnStart) Boot();
             else ShowTitle();

@@ -131,6 +131,27 @@ namespace FoilLab.Tests
             Assert.AreEqual(b.Textures.Count, texs, "texture count");
         }
 
+        // ?lake=<id>: the area's own DEMs, no shore field (areas.js non-CdA), same arithmetic as terrain.js
+        [TestCase("tahoe")] [TestCase("sfbay")] [TestCase("garda")] [TestCase("hoodriver")]
+        public void LakeQueriesMatchTerrainJs(string lake)
+        {
+            int Dem(string n, out byte[] rgba) { rgba = EnvironmentView.DecodeShorePng(File.ReadAllBytes(Baked(Path.Combine("areas", $"{lake}-{n}.png.bytes")))); return (int)Math.Round(Math.Sqrt(rgba.Length / 4)); }
+            int wn = Dem("near", out var near), wm = Dem("mid", out var mid), wf = Dem("far", out var far);
+            var q = new TerrainQueries(near, wn, mid, wm, far, wf, null);
+            int n = 0;
+            foreach (var line in File.ReadAllLines(Path.Combine(Golden.Dir, $"TerrainQueries-{lake}.txt")))
+            {
+                if (line.StartsWith("#")) continue;
+                var v = Array.ConvertAll(line.Split(' '), s => double.Parse(s, CultureInfo.InvariantCulture));
+                Assert.AreEqual(v[2], q.HeightAt(v[0], v[1]), 1e-9 * Math.Max(1, Math.Abs(v[2])), $"{lake} heightAt({v[0]}, {v[1]})");
+                Assert.AreEqual(v[3] != 0, q.IsWater(v[0], v[1]), $"{lake} isWater({v[0]}, {v[1]})");
+                Assert.AreEqual(v[4], q.DistanceToShore(v[0], v[1]), 1e-9 * Math.Max(1, Math.Abs(v[4])), $"{lake} distanceToShore({v[0]}, {v[1]})");
+                Assert.AreEqual(v[5], q.BeachAt(v[0], v[1]), 1e-9, $"{lake} beachAt({v[0]}, {v[1]})");
+                n++;
+            }
+            Assert.AreEqual(700, n);
+        }
+
         [Test]
         public void QueriesMatchTerrainJs()
         {

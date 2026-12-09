@@ -15,7 +15,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const out = process.argv[2] || path.join(repo, 'unity/FoilLab/Assets/FoilLab/Data/Baked/terrain-ground.bytes');
+// optional 2nd argument: a lake id (areas.js ?lake=), default cda; the default output is then terrain-ground-<lake>.bytes
+const lake = process.argv[3] && process.argv[3] !== 'cda' ? process.argv[3] : null;
+if (lake) globalThis.location = { search: '?lake=' + lake, hash: '' };
+const out = process.argv[2] || path.join(repo, `unity/FoilLab/Assets/FoilLab/Data/Baked/terrain-ground${lake ? '-' + lake : ''}.bytes`);
 
 // ---- the browser image path terrain.js uses (fetch -> createImageBitmap -> OffscreenCanvas.getImageData) ----
 function decodePng(buf) {   // 8-bit RGB / RGBA, non-interlaced; returns RGBA (A = 255 for RGB), never premultiplied

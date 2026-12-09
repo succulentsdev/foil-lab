@@ -37,7 +37,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 6c Sail cloth shader (BoatSail), boat.js's bounce / caustic / rim / nav-light / wet-band patch (BoatLit + BoatLookDriver) | **done, awaiting first compile in Unity** |
 | 7a Class boats (classBoats.js, nine models): node-tree bake + animation tracks (extract_class_boats.mjs), ClassBoatView playback | **done, awaiting first compile in Unity** |
 | 7b glb boats (manifest + optional glTFast loader, GlbBoatView) | **done, awaiting first compile in Unity** |
-| 7c other lakes; 7d fantasy maps | next |
+| 7c Other lakes (tahoe, sfbay, garda, hoodriver): per-lake terrain / ground / DEM bakes (`extract_terrain.mjs` and `bake_terrain.mjs` take a lake id), `LakeAssets` on Terrain View and Environment View, menu lists wired lakes, course off | **done, awaiting first compile in Unity** |
+| 7d fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 

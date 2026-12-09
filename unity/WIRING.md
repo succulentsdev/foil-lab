@@ -133,3 +133,5 @@ Terrain View follows).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).
 - The rock contact-shadow decals under the boulders; env.js's underwater tint on submerged objects seen without refraction.
+
+**Other lakes (7c):** on Terrain View and Environment View fill `Lakes` (id, bake = `terrain/terrain-high-<id>.bytes`, demNear/Mid/Far = `areas/<id>-near|mid|far.png.bytes`, ground = `terrain-ground-<id>.bytes`; Environment View needs only id + ground) for tahoe, sfbay, garda, hoodriver. The menu lists a lake once Terrain View has it. Those lakes have no shore field, ortho, landmarks or course.
