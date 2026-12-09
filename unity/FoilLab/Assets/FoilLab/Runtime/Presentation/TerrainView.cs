@@ -80,6 +80,7 @@ namespace FoilLab
 
         void Awake()
         {
+            if (demNear == null && FoilLabLaunch.Lake != "cda") return;   // the landmarks instance (no DEMs): the CdA resort has no place on another lake
             var lk = LakeAssets.Find(lakes, FoilLabLaunch.Lake);
             if (lk != null) { bake = lk.bake ?? bake; demNear = lk.demNear; demMid = lk.demMid; demFar = lk.demFar; shoreFieldPng = null; shoreSdf = null; }
             if (demNear != null && demMid != null && demFar != null)
@@ -111,6 +112,7 @@ namespace FoilLab
             foreach (var e in Bake.Meshes)
             {
                 if (!drawGround && IsGround(e.Name)) continue;
+                if (FoilLabLaunch.Lake == "sfbay" && (e.Name.StartsWith("terrain.trees") || e.Name.StartsWith("terrain.ridgeTrees"))) continue;   // the bake's conifers are the wrong biome for the bay
                 if (e.Kind == TerrainBake.Kind.Points) { if (e.Name == "terrain.lights") BuildLights(e); else if (e.Name == "landmarks.glows") BuildGlows(e); else skipped++; continue; }
                 var ex = Landmarks ? JsonUtility.FromJson<MeshExtra>(e.Extra) : null;
                 if (e.Name == "terrain.uwRockShadows") { skipped++; continue; }
