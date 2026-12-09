@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import * as THREE from 'three';
 import { writeFLTB } from './fltb.mjs';
+import { maskOf } from './fantasy_features.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -37,12 +38,22 @@ for (const entry of idx.FANTASY_MAPS) {
     tag: d.id, title: `fantasy ${d.id}`,
     v2: {
       meshExtra: (o) => ({ noWrap: !!(o.userData && o.userData.noWrap), layers: o.layers ? o.layers.mask : 1 }),
-      matExtra: (m) => ({ fx: clean(m.userData.fx || null), kind: m.userData.fx ? 'fx' : 'other' }),
+      // the fx material as FantasyMapView reads it: feature mask (additive included), colours (linear) and the numeric uniforms by short name
+      matExtra: (m) => {
+        const u = m.uniforms || {}, a = (k) => { const v = u[k] && u[k].value; return v && v.toArray ? v.toArray() : v; };
+        return { fx: !!m.userData.fx, feat: maskOf(m.defines), color: a('uColor'), color2: a('uColor2'), emissive: a('uEmissive'), emissive2: a('uEmissive2'), rim: a('uRim'),
+          rimPow: a('uRimPow'), params: a('uParams'), params2: a('uParams2'), detail: a('uDetail'), alpha: a('uAlpha'), spec: a('uSpec'), sway: a('uSway') };
+      },
       rootExtra: { id: d.id, tile: d.tile },
     },
   });
   writeFileSync(path.join(outDir, `fantasy-${d.id}.bytes`), gzipSync(body, { level: 9 }));
-  const meta = clean({ id: d.id, name: d.name, tagline: d.tagline, category: d.category, tile: d.tile, spawn: d.spawn, atmosphere: d.atmosphere, waterUniforms: d.waterUniforms, particles: d.particles, trail: d.trail });
+  core.applyAtmosphere(U, d.atmosphere || {});   // the resolved shared sky / light / fog uniforms (core.js defaults applied): u = [{ n, v: [..] }]
+  const SKY_U = ['uSunDir', 'uSunCol', 'uAmbSky', 'uAmbGround', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight', 'uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDisc', 'uSun',
+    'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars'];
+  const u = SKY_U.map((n) => { const v = U[n].value; return { n, v: typeof v === 'number' ? [v] : v.toArray() }; });
+  const meta = { ...clean({ id: d.id, name: d.name, tagline: d.tagline, category: d.category, tile: d.tile, spawn: d.spawn, waterUniforms: d.waterUniforms, particles: d.particles, trail: d.trail }),
+    exposure: (d.atmosphere && d.atmosphere.exposure) ?? 1, u };
   writeFileSync(path.join(outDir, `fantasy-${d.id}.json`), JSON.stringify(meta));
   const wf = [`# windField(x, z, t) -> speed direction turbulence updraft drag, tile coordinates`];
   if (typeof d.windField === 'function') {

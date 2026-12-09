@@ -135,3 +135,5 @@ Terrain View follows).
 - The rock contact-shadow decals under the boulders; env.js's underwater tint on submerged objects seen without refraction.
 
 **Other lakes (7c):** on Terrain View and Environment View fill `Lakes` (id, bake = `terrain/terrain-high-<id>.bytes`, demNear/Mid/Far = `areas/<id>-near|mid|far.png.bytes`, ground = `terrain-ground-<id>.bytes`; Environment View needs only id + ground) for tahoe, sfbay, garda, hoodriver. The menu lists a lake once Terrain View has it. Those lakes have no shore field, ortho, landmarks or course.
+
+**Fantasy maps (7d-2a):** add `Fantasy Map View` (Runner, View Camera, `Maps` = id + `Data/Baked/fantasy/fantasy-<id>.bytes` + `.json` for the ten maps; the two shaders are found by name). It starts when `FoilLabLaunch.Map` (or `Map Id`) names a map, and switches the lake's Environment View and Terrain View off. Water, particles, trail, map animation and wind are not in yet. Regenerate its HLSL with `unity/tools/build_fantasy_shaders.sh`.

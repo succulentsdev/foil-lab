@@ -39,7 +39,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 7b glb boats (manifest + optional glTFast loader, GlbBoatView) | **done, awaiting first compile in Unity** |
 | 7c Other lakes (tahoe, sfbay, garda, hoodriver): per-lake terrain / ground / DEM bakes (`extract_terrain.mjs` and `bake_terrain.mjs` take a lake id), `LakeAssets` on Terrain View and Environment View, menu lists wired lakes, course off | **done, awaiting first compile in Unity** |
 | 7d-1 Fantasy maps, bake: all ten `buildScene()` tiles + fx material options + map metadata + windField samples (`extract_fantasy.mjs`) | **done, awaiting first compile in Unity** |
-| 7d-2 Fantasy maps, runtime: fx / sky / water / particle / trail shaders, per-map `update()` and `windField` in C#, host (`runtime.js`), menu | next |
+| 7d-2a Fantasy maps, props and sky: FantasyFx (fx fragment converted from GLSL, features as a run-time bitmask), FantasySky, FantasyMapView (tile wrap, atmosphere globals) | **done, awaiting first compile in Unity** |
+| 7d-2b Fantasy maps, the rest: water, particles, trail, per-map `update()` and `windField` in C#, menu picker | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 

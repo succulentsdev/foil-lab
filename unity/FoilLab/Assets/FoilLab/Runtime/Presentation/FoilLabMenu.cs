@@ -21,7 +21,7 @@ namespace FoilLab
     public static class FoilLabLaunch
     {
         public static bool InGame;
-        public static string Game = "lake", Boat = "hobie", Lake = "cda", Gfx;   // Gfx: "high" | "mobile" | null (scene default)
+        public static string Game = "lake", Boat = "hobie", Lake = "cda", Gfx, Map;   // Map: a fantasy map id (index.js FANTASY_IDS) or null   // Gfx: "high" | "mobile" | null (scene default)
     }
 
     [RequireComponent(typeof(UIDocument))]

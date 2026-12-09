@@ -63,6 +63,10 @@ namespace FoilLab.Tests
             StringAssert.Contains($"\"id\":\"{id}\"", meta);
             StringAssert.Contains("\"atmosphere\"", meta);
             StringAssert.Contains("\"waterUniforms\"", meta);
+            StringAssert.Contains("\"u\":[{\"n\":\"uSunDir\"", meta);   // the resolved sky / light / fog uniforms
+            var fb = TerrainBake.Read(File.ReadAllBytes(Baked(Path.Combine("fantasy", $"fantasy-{id}.bytes"))), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            Assert.Greater(fb.Materials.Count, 0);
+            foreach (var mi in fb.Materials) { StringAssert.Contains("\"feat\":", mi.json); StringAssert.Contains("\"color\":[", mi.json); }
             Assert.Greater(File.ReadAllLines(Path.Combine(Golden.Dir, $"FantasyWind-{id}.txt")).Length, 100, "wind samples");
         }
         // extract_boat_manifest.mjs: the .glb boats' manifest as GlbBoatView reads it
