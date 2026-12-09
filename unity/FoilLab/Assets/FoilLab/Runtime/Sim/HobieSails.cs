@@ -208,7 +208,19 @@ namespace FoilLab.Sim
             Jib.Twist = 0.07 + 0.18 * (1 - Jib.Load) + 0.06 * Jib.LuffV;
             Jib.T = t;
             UpdateJib();
+            // updateJibRest: the clew ring (a stub on the stay when furled away)
+            if (Jib.Furl <= 0.02)
+            {
+                double ax = JH[0] - JT[0], ay = JH[1] - JT[1], az = JH[2] - JT[2], al = Math.Sqrt(ax * ax + ay * ay + az * az);
+                JibClew = (JT[0] + ax / al * 0.3 - 0.04, JT[1] + ay / al * 0.3, JT[2] + az / al * 0.3);
+            }
+            else { JibPoint(0, 1, out var jx, out var jy, out var jz); JibClew = (jx, jy, jz); }
+            JibLeeSign = Jib.LeeS < 0 ? -1 : 1;
         }
+
+        /// <summary>The jib's clew (boat frame) and the side its sheet leads to (updateJibRest).</summary>
+        public (double x, double y, double z) JibClew { get; private set; }
+        public int JibLeeSign { get; private set; } = 1;
 
         // ------------------------------------------------------------------------------------------ mast
         static double MastRadius(double h) => h < 0.55 ? MastR0 : MastR0 + (MastR1 - MastR0) * Math.Pow((h - 0.55) / 0.45, 1.3);

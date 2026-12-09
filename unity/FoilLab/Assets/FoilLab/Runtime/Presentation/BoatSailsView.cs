@@ -18,6 +18,8 @@ namespace FoilLab
         [SerializeField] Shader boatShader;
 
         HobieSails _sails;
+        /// <summary>The sail state BoatRigView reads (null until the Hobie is the sim's class).</summary>
+        public HobieSails Sails => _sails;
         Transform _root;
         Mesh _mast, _main, _jib;
         GameObject _jibGo;

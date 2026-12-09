@@ -32,7 +32,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6a Detailed boat model, static part: boat.js's Hobie hulls (vertex colours), tramp, crossbars and fittings baked from createBoat() | **done, awaiting first compile in Unity** |
 | 6b-1 Mast, mainsail, jib: boat.js's sail dynamics and surfaces (HobieSails), replayed against boat.js | **done, awaiting first compile in Unity** |
-| 6b-2 Rest of the moving part: battens, telltales, sheets, jib roll and fittings, standing rigging, foil sets, rudders and tiller, crew; sail cloth shader; the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
+| 6b-2 Foil sets and rudders (baked, rudder pivots turned by the sim), standing rigging, mainsheet, jib sheet, tiller bar and fittings (HobieRig) | **done, awaiting first compile in Unity** |
+| 6b-3 Rest of the moving part: battens, telltales, jib roll and fittings, windex, crew and its tiller extension / sheet tail / trapeze wires; sail cloth shader; the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -415,6 +416,18 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   transform does not move, so the baked hull would have stayed at the origin).
 - Not yet: battens, telltales, sheets, the jib's furled roll, fittings and standing rigging, the sail cloth shader (seams, tapes,
   weave, transmission: boat.js patchSailShader); cloth here is BoatLit double-sided in the band colours.
+
+### Phase 6b-2 contents: foils, rudders, rigging
+
+- `extract_boat.mjs` now also bakes the four foil sets (`extra.foil`, world matrices) and the rudder pivots' meshes (`extra.rudder`,
+  pivot-local matrices; `root.pivots`: position and tiller arm tip): 19 meshes. `BoatBakeView` shows the sim's foil, turns each pivot
+  by the rudder angle (S.rudder = -RudderDeg, clamped 0.6 rad), and now transforms normals by the matrix's cofactors (rods, bulbs).
+- `Runtime/Sim/HobieRig.cs`: boat.js's update() for the standing rigging (shrouds, adjusters, forestay, jib halyard), hounds ring,
+  mast cap, clew block, traveller car and block, the four mainsheet rods, the jib clew ring, fairlead and sheet, and the tiller bar and
+  joint, as rods (two ends, radius) and points. `BoatRigView` draws them (stretched cylinders, primitives).
+- The sail golden gained a rudder column and `R` records (every rod and fitting at 11 frames); `BoatSailsParityTests` checks them to
+  3e-6. The JS transliteration check (0 difference) covers them too.
+- Not yet: windex, battens, telltales, the jib roll, crew (and with it the tiller extension, sheet tail, trapeze wires).
 
 ### Phase 4d-2 contents: landmarks and buoys
 

@@ -64,7 +64,7 @@ namespace FoilLab
             int nSeg = sim.MainSegments.Count + sim.RudderSegments.Count;
             _foilVerts = new Vector3[nSeg * 8];
             _foils = QuadMesh("Foils", nSeg);
-            Part("Foils", _foils, Mat(foilMaterial, new Color(0.58f, 0.64f, 0.72f)));
+            Part("Foils", _foils, Mat(foilMaterial, new Color(0.58f, 0.64f, 0.72f))).gameObject.SetActive(baked == null || !baked.ReplacesDebugHull);   // 6b-2: boat.js's foil sets and rudders replace the ribbons
 
             _sailVerts = new Vector3[16];
             _sails = QuadMesh("Sails", 2);   // each sail a quad with its leech corner doubled (a triangle)

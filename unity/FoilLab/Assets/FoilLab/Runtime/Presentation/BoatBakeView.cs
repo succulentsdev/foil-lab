@@ -1,7 +1,7 @@
 // BoatBakeView.cs — boat.js's static Hobie 14 Turbo geometry in Unity (phase 6a): the two vertex-coloured hulls, the tramp and
 // the merged crossbar / casting / fitting meshes, as unity/tools/extract_boat.mjs baked them from createBoat({merge:true})
-// (Data/Baked/boat/boat-hobie.bytes, fltb v2, the Hobie14Turbo root's direct children that createBoat's own `dynamic` set
-// does not move). Like BoatDebugView they are posed from the runner's interpolated pose; put this component on the same GameObject; the debug view
+// (Data/Baked/boat/boat-hobie.bytes, fltb v2: the Hobie14Turbo root's direct children that createBoat's own `dynamic` set
+// does not move, the four foil sets (the sim's foil shown) and the two rudder pivots (turned by the rudder angle)). Like BoatDebugView they are posed from the runner's interpolated pose; put this component on the same GameObject; the debug view
 // then leaves its stand-in hull out (it still draws mast, sails, foils, rudders and the crew's CG until their phases land).
 // Only for the Hobie: any other boat class hides the bake and the debug hull comes back.
 // Differences: boat.js's per-material shader patches (waterline wet band, bounce light, warm rim, rig fade) are not applied
@@ -18,7 +18,13 @@ namespace FoilLab
         [SerializeField] SimRunner runner;
         [SerializeField] Shader boatShader;
 
+        [System.Serializable] sealed class Extra { public string foil; public int rudder; }
+        [System.Serializable] sealed class Pivot { public int side; public float[] pos; }
+        [System.Serializable] sealed class Root { public Pivot[] pivots; }
+
         Transform _root;
+        readonly Dictionary<string, Transform> _foilSets = new Dictionary<string, Transform>();   // "J" / "Z" / "T" / "N": shown for the sim's foil
+        readonly Transform[] _pivots = new Transform[2];                                              // rudder pivots: starboard, port
         readonly List<Mesh> _meshes = new List<Mesh>();
         readonly List<Material> _mats = new List<Material>();
 
@@ -42,12 +48,23 @@ namespace FoilLab
             if (runner == null || runner.Sim == null || _root == null) return;
             runner.GetInterpolatedPose(out var pos, out var rot);
             _root.SetPositionAndRotation(pos, rot);
+            // rudders: boat.js turns each pivot by S.rudder = -RudderDeg (three rotation.y), clamped to +-0.6 rad
+            var yaw = SimToUnity.YawLocal(System.Math.Max(-0.6, System.Math.Min(0.6, -runner.Sim.Out.RudderDeg * System.Math.PI / 180)));
+            foreach (var pv in _pivots) if (pv != null) pv.localRotation = yaw;
+            ShowFoil();
+        }
+
+        void ShowFoil()
+        {
+            string id = runner.Sim.Out.Foil.ToString();   // FoilType J / Z / T / N
+            foreach (var kv in _foilSets) kv.Value.gameObject.SetActive(kv.Key == id);
         }
 
         void Refresh()
         {
             bool hobie = runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
             if (_root != null) _root.gameObject.SetActive(hobie);
+            if (hobie) ShowFoil();
             var dbg = GetComponent<BoatDebugView>();
             if (dbg != null) dbg.RebuildIfNeeded();   // its hull follows ReplacesDebugHull
         }
@@ -60,10 +77,30 @@ namespace FoilLab
             _root = new GameObject("BoatBake").transform;
             _root.SetParent(transform, false);
             var mats = new Material[B.Materials.Count];
+            var rootInfo = JsonUtility.FromJson<Root>(B.Root);
+            if (rootInfo?.pivots != null)
+                foreach (var pv in rootInfo.pivots)
+                {
+                    int ix = pv.side > 0 ? 0 : 1;
+                    var t = new GameObject(pv.side > 0 ? "rudderStbd" : "rudderPort").transform;
+                    t.SetParent(_root, false);
+                    t.localPosition = new Vector3(pv.pos[0], pv.pos[1], -pv.pos[2]);
+                    _pivots[ix] = t;
+                }
             foreach (var e in B.Meshes)
             {
+                var ex = JsonUtility.FromJson<Extra>(e.Extra);
                 var go = new GameObject(e.Name);
-                go.transform.SetParent(_root, false);
+                Transform parent = _root;
+                if (ex != null && ex.rudder != 0 && _pivots[ex.rudder > 0 ? 0 : 1] != null) parent = _pivots[ex.rudder > 0 ? 0 : 1];
+                else if (ex != null && !string.IsNullOrEmpty(ex.foil))
+                {
+                    if (!_foilSets.TryGetValue(ex.foil, out parent))
+                    {
+                        parent = new GameObject("foil" + ex.foil).transform; parent.SetParent(_root, false); _foilSets[ex.foil] = parent;
+                    }
+                }
+                go.transform.SetParent(parent, false);
                 go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(e);
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = Mat(shader, B.Materials[e.Material]));
@@ -91,6 +128,11 @@ namespace FoilLab
         {
             var P = e.Get("position").Floats; var nrm = e.Get("normal")?.Floats; var uv = e.Get("uv")?.Floats; var col = e.Get("color")?.Floats;
             int n = P.Length / 3; var M = e.Matrix;   // column-major
+            // cofactors of the matrix's 3x3 (rows m_r,c = M[c * 4 + r]), stored row-major
+            float a00 = M[0], a10 = M[1], a20 = M[2], a01 = M[4], a11 = M[5], a21 = M[6], a02 = M[8], a12 = M[9], a22 = M[10];
+            var C = new[] { a11 * a22 - a21 * a12, a21 * a02 - a01 * a22, a01 * a12 - a11 * a02,
+                            a20 * a12 - a10 * a22, a00 * a22 - a20 * a02, a10 * a02 - a00 * a12,
+                            a10 * a21 - a20 * a11, a20 * a01 - a00 * a21, a00 * a11 - a10 * a01 };
             var v = new Vector3[n]; var nv = nrm != null ? new Vector3[n] : null;
             for (int i = 0; i < n; i++)
             {
@@ -100,8 +142,9 @@ namespace FoilLab
                 if (nv != null)
                 {
                     float nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
-                    var w = new Vector3(M[0] * nx + M[4] * ny + M[8] * nz, M[1] * nx + M[5] * ny + M[9] * nz, -(M[2] * nx + M[6] * ny + M[10] * nz));
-                    nv[i] = w.normalized;
+                    // normal matrix = the 3x3's cofactor matrix (inverse transpose up to scale: right for the rods' and bulbs' non-uniform scales)
+                    float wx = C[0] * nx + C[3] * ny + C[6] * nz, wy = C[1] * nx + C[4] * ny + C[7] * nz, wz = C[2] * nx + C[5] * ny + C[8] * nz;
+                    nv[i] = new Vector3(wx, wy, -wz).normalized;
                 }
             }
             var mesh = new Mesh { name = e.Name };
