@@ -202,19 +202,19 @@ def _st(vals):
 
 
 #              x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
-Z_SHEER_ST = [0.470, 0.588, 0.840, 0.974, 1.028, 1.054, 1.087, 1.097, 1.107, 1.098, 1.100]   # sheerline (m above WL)
+Z_SHEER_ST = [0.470, 0.588, 0.840, 0.974, 1.028, 1.054, 1.087, 1.047, 1.027, 1.028, 1.100]   # sheerline (m above WL)
 Z_KEEL_ST = [0.270, 0.136, -0.092, -0.213, -0.267, -0.280, -0.267, -0.240, -0.200, -0.106, -0.020]  # keel line
-Z_DECK_ST = [0.010, 0.025, 0.055, 0.075, 0.060, 0.060, 0.060, 0.050, 0.040, 0.030, 0.000]   # centreline deck rise over sheer
+Z_DECK_ST = [0.010, 0.025, 0.055, 0.075, 0.060, 0.060, 0.060, 0.100, 0.120, 0.100, 0.000]   # centreline deck rise over sheer (foredeck camber)
 # Chine as a FRACTION of the local hull depth: z_chine = Z_keel + f * (Z_sheer - Z_keel), so 0 = keel line, 1 = sheerline.
 # Sampled from a natural cubic spline through the QA anchors f(0)=.55 f(.25)=.52 f(.5)=.48 f(.7)=.30 f(.85)=.12 f(1)=.05:
 # a broad topside (about half the depth) from the transom to the foil arm, one continuous sweep down to a tall wall at the bow.
 #             x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
-F_CHINE_ST = [0.55, 0.535, 0.523, 0.518, 0.511, 0.48, 0.409, 0.3, 0.172, 0.085, 0.05]
+F_CHINE_ST = [0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.60, 0.55, 0.48, 0.42, 0.38]
 # Bow tuck ("chord cuts"): forward of the foil arm the chine is pulled inboard of the deck edge by this many metres, so the
 # topside becomes a concave cove sweeping in from the wide shoulder (tulip section, as in the head-on GB1 photo) and the
 # diagonal chine crease reads as the shadow line in the side photos. 0 = chine under the deck edge (aft, midships).
 #              x/LOA: 0.0  0.1  0.2  0.3  0.4  0.5   0.6   0.7   0.8   0.9   1.0
-Z_SCOOP_ST = [0.0, 0.0, 0.04, 0.08, 0.12, 0.14, 0.28, 0.50, 0.62, 0.50, 0.20]
+Z_SCOOP_ST = [0.0] * 11            # bow tuck disabled: tumblehome comes from radii()[2] instead
 SCOOP = _st(Z_SCOOP_ST)
 DECK_CROWN_SHARE = 0.6           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
 
@@ -231,14 +231,13 @@ SHEER = _st(Z_SHEER_ST)
 # a long forefoot into the tall stem, and rising aft to a transom with real structural depth
 KEEL = _st(Z_KEEL_ST)
 # height of the rounded central bustle (skeg) above the keel line, and its half-width
-BUSTLE = _sx([(-5.90, 0.05), (-4.80, 0.10), (-3.50, 0.18), (-1.50, 0.22), (1.00, 0.22), (2.80, 0.18),
-              (3.80, 0.12), (4.60, 0.06), (5.20, 0.02), (5.90, 0.00)])   # central keel blade (head-on photo)
-BUSTLE_W = _sx([(-5.90, 0.20), (-4.50, 0.24), (-2.00, 0.30), (0.00, 0.32), (2.50, 0.30), (3.80, 0.24),
-                (4.60, 0.16), (5.20, 0.09), (5.90, 0.03)])
+BUSTLE = _sx([(-5.90, 0.06), (-4.80, 0.14), (-3.50, 0.26), (-1.50, 0.34), (1.00, 0.34), (2.80, 0.28),
+              (3.80, 0.20), (4.60, 0.12), (5.20, 0.05), (5.90, 0.0)])   # tall central keel blade
+BUSTLE_W = _sx([(-5.90, 0.14), (-4.50, 0.17), (-2.00, 0.20), (0.00, 0.22), (2.50, 0.20), (3.80, 0.16),
+                (4.60, 0.11), (5.20, 0.07), (5.90, 0.03)])   # narrow
 # flank exponent below the chine: < 1 tucks the side deeply inward (concave undercut) into the bustle,
 # easing to a plain V at the bow
-FLANK_P = _sx([(-5.90, 0.90), (-4.50, 0.85), (-1.00, 0.80), (2.00, 0.80), (3.60, 0.82), (4.60, 0.88),
-               (5.90, 0.95)])   # shallow, slightly concave V from chine to blade (~20 deg deadrise)
+FLANK_P = _sx([(-5.90, 0.60), (-1.00, 0.65), (2.00, 0.65), (4.60, 0.60), (5.90, 0.50)])   # cheek hollow (Bezier handle share)
 SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
 DECK = _st(Z_DECK_ST)
 # Lean forward hull (Grant, Dec 8): forward 35 % about 20-25 % shallower, a finer knife V-entry and a
@@ -314,7 +313,7 @@ def edge_hb(x):
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
     dr = min(1.0, (interp(SHEER, x) - chine_z(x)) / 0.22)          # the shoulder closes up into the ducktail
-    return 0.045 * s * max(dr, 0.35), 0.05 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
+    return 0.12 * s * max(dr, 0.35), 0.14 * s * max(dr, 0.4), 0.18 * s * dr   # deck-edge r, chine r, tumblehome
 
 
 def chine_hb(x):
@@ -393,16 +392,23 @@ def _fp(x):
 
 
 def flank_arr(x, s):
-    """Points (y, z) on the underbody at parameters s (1 at the chine .. 0 on the keel line): the side
-    tucks deeply inward under the chine (concave undercut) and runs into a rounded central bustle."""
+    """Points (y, z) on the underbody at parameters s (1 at the chine .. 0 on the keel line). A tall, narrow elliptical
+    keel blade runs straight into a hollow 'gull-wing' cheek: a cubic Bezier that leaves the blade with the blade's own
+    vertical tangent (no crease), sweeps outward in a deep concave scoop and meets the chine nearly flat (cobra-hood
+    underside). FLANK_P is the hollow: the share of the cheek rise the vertical handle carries."""
     zc, D, kl, yu, bw, P = _fp(x)
-    wb = min(bw, 0.6 * yu)
+    D = min(D, 0.85 * (zc - kl))
+    wb = min(bw, 0.5 * yu)
     s = np.asarray(s, float)
     y = yu * s
     q = np.clip(y / max(wb, 1e-6), 0, 1)
-    zb_ = kl + D * (1 - np.sqrt(np.maximum(1 - q * q, 0)))          # rounded elliptical bustle
-    t = np.clip((y - wb) / max(yu - wb, 1e-6), 0, 1)
-    zf = kl + D + (zc - kl - D) * t ** P                            # concave undercut flank
+    zb_ = kl + D * (1 - np.sqrt(np.maximum(1 - q * q, 0)))          # elliptical blade, vertical tangent at y = wb
+    R = max(zc - kl - D, 0.04)
+    u = np.linspace(0, 1, 400)
+    p0, p1, p2, p3 = (wb, kl + D), (wb, kl + D + P * R), (wb + 0.55 * (yu - wb), zc - 0.02 * R), (yu, zc)
+    by = sum(c * v[0] for c, v in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u ** 2 * (1 - u), u ** 3), (p0, p1, p2, p3)))
+    bz = sum(c * v[1] for c, v in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u ** 2 * (1 - u), u ** 3), (p0, p1, p2, p3)))
+    zf = np.interp(y, by, bz)
     return y, np.where(y < wb, zb_, zf)
 
 
