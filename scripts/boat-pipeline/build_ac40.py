@@ -181,7 +181,7 @@ X_STERN, X_BOW = -LOA / 2, LOA / 2
 # 35 % about 20-25 % shallower, keel sweeping up into a tight forefoot, fine V planform).
 FORWARD_HULL = "reference"
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
-R_FORE = 0.30 if FORWARD_HULL == "reference" else 0.10   # profile radius where the stem turns into the forefoot
+R_FORE = 0.50 if FORWARD_HULL == "reference" else 0.10   # profile radius where the stem turns into the forefoot
 R_TOP = 0.22 if FORWARD_HULL == "reference" else 0.0     # profile radius where the foredeck rolls down into the stem
 RF = 0.02                        # fillet round the thin ducktail transom edge
 
@@ -205,19 +205,22 @@ def _st(vals):
 Z_SHEER_ST = [0.740, 0.777, 0.813, 0.849, 0.885, 0.920, 0.955, 0.991, 1.027, 1.063, 1.100]   # sheerline (m above WL)
 Z_KEEL_ST = [0.400, 0.093, -0.102, -0.213, -0.266, -0.280, -0.280, -0.280, -0.280, -0.280, -0.180]  # keel line
 Z_DECK_ST = [0.010, 0.052, 0.087, 0.091, 0.095, 0.098, 0.100, 0.066, 0.038, 0.030, 0.000]   # centreline deck rise over sheer
+# Chine height (topside-to-undercut break, m above WL): high just under the sheer from the transom to the foil arm
+# (x/LOA <= 0.5: shallow topside over a deep concave undercut), then sweeping steeply down toward the forefoot so
+# the forward topside opens into a tall, lit wall and the undercut tucks away under it.
+#             x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
+Z_CHINE_ST = [0.640, 0.677, 0.713, 0.749, 0.785, 0.815, 0.730, 0.560, 0.330, 0.110, 0.000]
 DECK_CROWN_SHARE = 0.4           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
 
 
 # Half-breadth at the high hard chine (the widest point): fine ogive entry over the forward 35 %
 # closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
+CHINE = _st(Z_CHINE_ST)
 HB = _sx([(-5.90, 1.12), (-5.30, 1.30), (-4.50, 1.47), (-3.50, 1.58), (-2.50, 1.65), (-0.50, 1.69),
           (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
           (5.72, 0.18), (5.90, 0.004)])
 # tall forward freeboard curving smoothly down to the low aft deck
 SHEER = _st(Z_SHEER_ST)
-# depth of the high chine (aero shoulder) below the sheer: max beam sits high, just under the deck edge
-CHINE_DROP = _sx([(-5.90, 0.12), (-5.30, 0.18), (-4.50, 0.23), (-2.00, 0.25), (1.50, 0.26), (4.00, 0.28),
-                  (5.90, 0.30)])
 # centreline keel line (bottom of the bustle): deepest under the cockpits, curving smoothly up through
 # a long forefoot into the tall stem, and rising aft to a transom with real structural depth
 KEEL = _st(Z_KEEL_ST)
@@ -304,8 +307,8 @@ def edge_hb(x):
 
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
-    dr = min(1.0, interp(CHINE_DROP, x) / 0.22)          # the shoulder closes up into the ducktail
-    return 0.045 * s * max(dr, 0.35), 0.025 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
+    dr = min(1.0, (interp(SHEER, x) - interp(CHINE, x)) / 0.22)          # the shoulder closes up into the ducktail
+    return 0.045 * s * max(dr, 0.35), 0.012 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
 
 
 def deck_hb(x):
@@ -313,7 +316,7 @@ def deck_hb(x):
 
 
 def chine_z(x):
-    return interp(SHEER, x) - interp(CHINE_DROP, x)
+    return interp(CHINE, x)
 
 
 def spine_w(x):
