@@ -20,6 +20,7 @@ namespace FoilLab
         [SerializeField] Camera viewCamera;
         [Tooltip("Used when FoilLabLaunch.Map is empty")] [SerializeField] string mapId = "";
 
+        [Serializable] sealed class MeshExtra { public float[] follow; }
         [Serializable] sealed class UEntry { public string n; public float[] v; }
         [Serializable] sealed class XZ { public float x, z; }
         [Serializable] sealed class Meta { public string id, name; public float tile = 2400, exposure = 1, waveHeight = 1; public XZ spawn; public UEntry[] u, w; public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
@@ -30,7 +31,7 @@ namespace FoilLab
         }
 
         sealed class Batch { public Mesh mesh; public Material mat; public int count; public Bounds bounds; public MaterialPropertyBlock mpb; public ComputeBuffer m, c; public int layer; }
-        sealed class Mover { public Transform t; public float hx, hz; public Quaternion rot; public Vector3 scale; public float y; }
+        sealed class Mover { public Transform t; public float fx, fz; public float hx, hz; public Quaternion rot; public Vector3 scale; public float y; }
 
         public string Id { get; private set; }
         public float Tile { get; private set; } = 2400;
@@ -177,6 +178,7 @@ namespace FoilLab
             {
                 if (e.Kind == TerrainBake.Kind.Points || e.Get("position") == null) continue;
                 var mesh = MakeMesh(e);
+                var ex = JsonUtility.FromJson<MeshExtra>(e.Extra ?? "{}"); float fx = ex != null && ex.follow != null && ex.follow.Length > 1 ? ex.follow[0] : 0, fz = ex != null && ex.follow != null && ex.follow.Length > 1 ? ex.follow[1] : 0;
                 var world = F * ToUnity(e.Matrix) * F;
                 if (e.Kind == TerrainBake.Kind.Instanced)
                 {
@@ -190,7 +192,7 @@ namespace FoilLab
                     var b = new Batch { mesh = mesh, mat = inst[e.Material] ?? (inst[e.Material] = MakeMat(e.Material, true)), count = n, layer = gameObject.layer, mpb = new MaterialPropertyBlock(),
                         m = new ComputeBuffer(n, 64), c = new ComputeBuffer(n, 16), bounds = new Bounds(Vector3.zero, Vector3.one * (Tile * 3f)) };
                     b.m.SetData(M); b.c.SetData(C);
-                    b.mpb.SetBuffer(IdInstM, b.m); b.mpb.SetBuffer(IdInstC, b.c);
+                    b.mpb.SetBuffer(IdInstM, b.m); b.mpb.SetBuffer(IdInstC, b.c); b.mpb.SetVector("uFollow", new Vector4(fx, fz, 0, 0));
                     _batches.Add(b);
                 }
                 else
@@ -202,7 +204,7 @@ namespace FoilLab
                     r.sharedMaterial = plain[e.Material] ?? (plain[e.Material] = MakeMat(e.Material, false));
                     r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
                     var t = go.transform; t.position = world.GetColumn(3); t.rotation = world.rotation; t.localScale = world.lossyScale;
-                    _movers.Add(new Mover { t = t, hx = world.m03, hz = -world.m23, rot = t.rotation, scale = t.localScale, y = world.m13 });
+                    _movers.Add(new Mover { t = t, fx = fx, fz = fz, hx = world.m03, hz = -world.m23, rot = t.rotation, scale = t.localScale, y = world.m13 });
                 }
             }
         }
@@ -303,6 +305,7 @@ namespace FoilLab
             float T = Tile;
             foreach (var m in _movers)   // runtime.js: tile children wrap round the boat
             {
+                if (m.fx != 0 || m.fz != 0) { m.t.position = new Vector3(m.hx + m.fx * (float)px, m.y, -(m.hz + m.fz * (float)pz)); continue; }   // update(): rides with the boat
                 float dx = -T * Mathf.Round((m.hx - (float)px) / T), dz = -T * Mathf.Round((m.hz - (float)pz) / T);
                 m.t.position = new Vector3(m.hx + dx, m.y, -(m.hz + dz));
             }

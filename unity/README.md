@@ -41,7 +41,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 7d-1 Fantasy maps, bake: all ten `buildScene()` tiles + fx material options + map metadata + windField samples (`extract_fantasy.mjs`) | **done, awaiting first compile in Unity** |
 | 7d-2a Fantasy maps, props and sky: FantasyFx (fx fragment converted from GLSL, features as a run-time bitmask), FantasySky, FantasyMapView (tile wrap, atmosphere globals) | **done, awaiting first compile in Unity** |
 | 7d-2b Fantasy maps, water (FantasyWater: polar grid on the boat's 14 waves, sky reflection), wind particles and the Kelvin-V trail (FantasyEffects) | **done, awaiting first compile in Unity** |
-| 7d-2c Fantasy maps, the rest: each map's `update()` animation and `windField` in C# (wind into the sim), the planar mirror, menu picker | next |
+| 7d-2c Fantasy maps: props that ride with the boat (horizon rings, far volcano; found by running `update()` at two boat positions) | **done, awaiting first compile in Unity** |
+| 7d-2d Fantasy maps, the rest: time-animated props (bobbing islands, birds, thermals), `windField` in C# (wind into the sim), the planar mirror, menu picker | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 

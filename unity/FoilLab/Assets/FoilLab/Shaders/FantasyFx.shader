@@ -48,11 +48,11 @@ Shader "FoilLab/FantasyFx"
 
             CBUFFER_START(UnityPerMaterial)
                 float3 uColor, uColor2, uEmissive, uEmissive2, uRim;
-                float4 uParams, uParams2, uDetail, uSway;
+                float4 uParams, uParams2, uDetail, uSway, uFollow;   // uFollow.xy: the batch rides with the boat by this share of its x / z (FantasyMapView, update())
                 float uRimPow, uAlpha, uSpec, _Feat;
             CBUFFER_END
             // shared per map (FantasyMapView sets them as globals)
-            float uTime; float3 uSunDir, uSunCol, uAmbSky, uAmbGround, uWind; float2 uWrapC; float uWrapT;
+            float uTime; float3 uSunDir, uSunCol, uAmbSky, uAmbGround, uWind, uBoat; float2 uWrapC; float uWrapT;
             float3 uFogCol, uFogSun; float uFogDen, uFogHeight;
             #define FA_F(i) ((((uint)(_Feat + 0.5)) >> (i)) & 1u)
 
@@ -95,7 +95,8 @@ Shader "FoilLab/FantasyFx"
                     w += float3(sw.x, 0.08 * dot(sw, sw), sw.y) * h * h;
                 }
                 #if defined(_FL_INSTANCED)
-                    if (uWrapT > 0.0) { float3 oU = M._m03_m13_m23; float2 oXZ = float2(oU.x, -oU.z); w.xz -= uWrapT * floor((oXZ - uWrapC) / uWrapT + 0.5); }
+                    float2 fol = uFollow.xy * uBoat.xz; w.xz += fol;
+                    if (uWrapT > 0.0) { float3 oU = M._m03_m13_m23; float2 oXZ = float2(oU.x, -oU.z) + fol; w.xz -= uWrapT * floor((oXZ - uWrapC) / uWrapT + 0.5); }
                 #endif
                 o.positionCS = mul(UNITY_MATRIX_VP, float4(w.x, w.y, -w.z, 1));
                 o.w = w; o.n = n; o.l = pl; o.uv = IN.uv; o.ic = ic; o.seed = seed;

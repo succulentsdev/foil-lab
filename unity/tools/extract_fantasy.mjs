@@ -34,10 +34,24 @@ for (const entry of idx.FANTASY_MAPS) {
   const g = new THREE.Group(); g.name = `fantasy.tile.${d.id}`;
   d.buildScene(g, kit);
   g.updateMatrixWorld(true);
+  // update() moves some props with the boat (the horizon rings, a far volcano ...): found by running it with the boat at two places, on a second copy of the scene.
+  // follow = [dx/dBoatX, dz/dBoatZ] of the mesh's translation (its first instance's for instanced props), 0 or 1 in practice
+  const follow = new Map();
+  {
+    const kit2 = core.createKit({ U: core.createSharedUniforms(), T: d.tile, quality: 'high', fxMaterial: (u, o) => mats.fxMaterial(u, o) });
+    const g2 = new THREE.Group(), b2 = d.buildScene(g2, kit2), ms2 = []; g2.traverse((o) => { if (o.isMesh) ms2.push(o); });
+    const tr = (o) => { if (o.isInstancedMesh) return [o.instanceMatrix.array[12], o.instanceMatrix.array[14]]; g2.updateMatrixWorld(true); return [o.matrixWorld.elements[12], o.matrixWorld.elements[14]]; };
+    if (b2 && b2.update) {
+      b2.update(0.016, 0, new THREE.Vector3(0, 0, 0)); const t0 = ms2.map(tr);
+      b2.update(0.016, 0, new THREE.Vector3(100, 0, -60)); const t1 = ms2.map(tr);
+      ms2.forEach((o, i) => { const fx = (t1[i][0] - t0[i][0]) / 100, fz = (t1[i][1] - t0[i][1]) / -60; if (Math.abs(fx) > 0.01 || Math.abs(fz) > 0.01) follow.set(i, [Math.round(fx * 1000) / 1000, Math.round(fz * 1000) / 1000]); });
+    }
+  }
+  const order = []; g.traverse((o) => { if (o.isMesh) order.push(o); });
   const { body, golden } = writeFLTB(g, {
     tag: d.id, title: `fantasy ${d.id}`,
     v2: {
-      meshExtra: (o) => ({ noWrap: !!(o.userData && o.userData.noWrap), layers: o.layers ? o.layers.mask : 1 }),
+      meshExtra: (o) => ({ noWrap: !!(o.userData && o.userData.noWrap), layers: o.layers ? o.layers.mask : 1, follow: follow.get(order.indexOf(o)) || [0, 0] }),
       // the fx material as FantasyMapView reads it: feature mask (additive included), colours (linear) and the numeric uniforms by short name
       matExtra: (m) => {
         const u = m.uniforms || {}, a = (k) => { const v = u[k] && u[k].value; return v && v.toArray ? v.toArray() : v; };

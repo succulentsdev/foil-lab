@@ -1,136 +1,136 @@
 # fantasy astral-coral-reverie, 131 meshes. name kind | attr:type:itemSize:count:fnv ... | index:count:fnv | inst:count:fnvM:fnvC
-# total bytes 14881952 fnv 4224711861
-coral.tower 0 | position:0:3:3479:703295340 normal:0:3:3479:3421825812 uv:0:2:3479:3422134958 | index:18384:3096552158 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:3220265140 normal:0:3:3029:1773934801 uv:0:2:3029:1233157371 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:3203263655 normal:0:3:3029:1536094825 uv:0:2:3029:3012445054 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:2933927078 normal:0:3:3029:86106843 uv:0:2:3029:3847519687 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:2575516503 normal:0:3:3029:1034517245 uv:0:2:3029:1567748312 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:3651909416 normal:0:3:3029:4098696650 uv:0:2:3029:896925589 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3479:3608946441 normal:0:3:3479:3521941983 uv:0:2:3479:151263865 | index:18384:3096552158 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3479:1407753613 normal:0:3:3479:3941027953 uv:0:2:3479:484557056 | index:18384:3096552158 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3479:2139667954 normal:0:3:3479:2824756038 uv:0:2:3479:1326682727 | index:18384:3096552158 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:3768814452 normal:0:3:3029:4069437204 uv:0:2:3029:1130897019 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:1181471542 normal:0:3:3029:2038148154 uv:0:2:3029:150062939 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:354932183 normal:0:3:3029:535784732 uv:0:2:3029:2019800248 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:1087318876 normal:0:3:3029:1318458249 uv:0:2:3029:4022727856 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.tower 0 | position:0:3:3029:1616059713 normal:0:3:3029:3461259951 uv:0:2:3029:2178300217 | index:16008:3406070603 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1043405813 normal:0:3:2455:1411105335 uv:0:2:2455:3114780232 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:2403959763 normal:0:3:2455:589082710 uv:0:2:2455:1818810133 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1482678715 normal:0:3:2455:4213037863 uv:0:2:2455:1702142385 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:413594261 normal:0:3:2455:3988341358 uv:0:2:2455:4240830542 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:975720235 normal:0:3:2455:1226235559 uv:0:2:2455:4179819254 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1573214596 normal:0:3:2455:778699577 uv:0:2:2455:23685356 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1077577809 normal:0:3:2455:2495091619 uv:0:2:2455:3130144189 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:207582337 normal:0:3:2455:410861219 uv:0:2:2455:2669120257 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:3736338648 normal:0:3:2455:1621754607 uv:0:2:2455:2174229354 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:626628769 normal:0:3:2455:2804670104 uv:0:2:2455:1458241668 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1940338111 normal:0:3:2455:1797952482 uv:0:2:2455:1353775939 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1880265383 normal:0:3:2455:392360385 uv:0:2:2455:1399023633 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:2057074204 normal:0:3:2455:4122224488 uv:0:2:2455:582976921 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1687440797 normal:0:3:2455:1726060463 uv:0:2:2455:4273291474 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:4059592071 normal:0:3:2455:2629889860 uv:0:2:2455:2365913866 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.arch 0 | position:0:3:2455:1841085718 normal:0:3:2455:932672177 uv:0:2:2455:2961150602 | index:13272:2109514661 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3024217485 normal:0:3:3150:1374634157 uv:0:2:3150:2664367437 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:2651850998 normal:0:3:3150:3806352684 uv:0:2:3150:3378499681 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:543948544 normal:0:3:3150:798910382 uv:0:2:3150:978850645 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:984757637 normal:0:3:3150:4197831661 uv:0:2:3150:4292426141 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:1539317391 normal:0:3:3150:834375325 uv:0:2:3150:2209924753 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3320789550 normal:0:3:3150:3837684187 uv:0:2:3150:2468014405 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:4098015174 normal:0:3:3150:2540936008 uv:0:2:3150:875756889 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:1486587731 normal:0:3:3150:3241097504 uv:0:2:3150:1234667745 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:2998534634 normal:0:3:3150:1171570079 uv:0:2:3150:1659174057 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:1172627716 normal:0:3:3150:2768342361 uv:0:2:3150:412153989 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:4042627678 normal:0:3:3150:2471992452 uv:0:2:3150:2493560053 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:423525827 normal:0:3:3150:2883509379 uv:0:2:3150:2261282117 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3957883387 normal:0:3:3150:1013664555 uv:0:2:3150:1200973901 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:2273285006 normal:0:3:3150:4081628021 uv:0:2:3150:4200109633 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3234385581 normal:0:3:3150:2254039546 uv:0:2:3150:3008739969 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3148454955 normal:0:3:3150:1265959723 uv:0:2:3150:4074064845 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3554521680 normal:0:3:3150:3749232526 uv:0:2:3150:4161039981 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:3916772726 normal:0:3:3150:960731740 uv:0:2:3150:32785785 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:57978577 normal:0:3:3150:2416120540 uv:0:2:3150:2491562041 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:2893436123 normal:0:3:3150:1679985874 uv:0:2:3150:2330214769 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:230362302 normal:0:3:3150:397502752 uv:0:2:3150:2929351685 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.fan 0 | position:0:3:3150:2294342467 normal:0:3:3150:3810784023 uv:0:2:3150:3361057401 | index:13500:1840082617 | {"noWrap":false,"layers":1}
-coral.dome.0 1 | position:0:3:1500:3091161395 normal:0:3:1500:2000813905 uv:0:2:1500:87915090 | index:0:0 | inst:15:140473912:1545532969 | {"noWrap":true,"layers":1}
-coral.dome.1 1 | position:0:3:1500:1997743684 normal:0:3:1500:2232891304 uv:0:2:1500:87915090 | index:0:0 | inst:14:3409845552:2877496494 | {"noWrap":true,"layers":1}
-coral.dome.2 1 | position:0:3:1500:3075412710 normal:0:3:1500:34147938 uv:0:2:1500:87915090 | index:0:0 | inst:5:2305440550:1278438369 | {"noWrap":true,"layers":1}
-coral.thicket.0 1 | position:0:3:8660:1904111432 normal:0:3:8660:1646556461 uv:0:2:8660:2913104576 | index:14700:810441278 | inst:12:2928871986:2826770030 | {"noWrap":true,"layers":1}
-coral.thicket.1 1 | position:0:3:6320:3598499362 normal:0:3:6320:2811187291 uv:0:2:6320:2159413477 | index:10908:284242002 | inst:13:3502311524:122047346 | {"noWrap":true,"layers":1}
-coral.thicket.2 1 | position:0:3:6320:3445218610 normal:0:3:6320:440304604 uv:0:2:6320:1210203317 | index:10908:284242002 | inst:15:2728594393:4173163479 | {"noWrap":true,"layers":1}
-coral.thicket.3 1 | position:0:3:7490:479906069 normal:0:3:7490:3244400413 uv:0:2:7490:4163009401 | index:12804:1450109266 | inst:16:297512171:1470293201 | {"noWrap":true,"layers":1}
-reef.floor 0 | position:0:3:1089:2813857094 normal:0:3:1089:1594921957 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:589847997 normal:0:3:1089:1608243268 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2474270352 normal:0:3:1089:1294319278 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:495823436 normal:0:3:1089:218226981 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:22954969 normal:0:3:1089:3702978340 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:965854485 normal:0:3:1089:4276776680 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2784412155 normal:0:3:1089:4090606451 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2770948857 normal:0:3:1089:418466435 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:461594692 normal:0:3:1089:3777866115 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3262800561 normal:0:3:1089:634864852 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:155258407 normal:0:3:1089:2366272745 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:995334204 normal:0:3:1089:3637224530 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:391785548 normal:0:3:1089:3126737671 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3186848436 normal:0:3:1089:3925261814 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3250926175 normal:0:3:1089:4024148913 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2336754153 normal:0:3:1089:1117561007 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4279679108 normal:0:3:1089:2487190743 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2633272479 normal:0:3:1089:2824794308 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1525130565 normal:0:3:1089:4020214728 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:905256520 normal:0:3:1089:2873032716 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3023232965 normal:0:3:1089:3049214802 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3376844563 normal:0:3:1089:356914596 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:831659985 normal:0:3:1089:48189385 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4268931330 normal:0:3:1089:4213179589 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:238597568 normal:0:3:1089:4009426877 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3890836321 normal:0:3:1089:3326486895 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3780449221 normal:0:3:1089:3610453327 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:437458482 normal:0:3:1089:5914980 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4175593727 normal:0:3:1089:2001807932 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:166515362 normal:0:3:1089:3547542772 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3545382292 normal:0:3:1089:1234400281 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2677846702 normal:0:3:1089:3211276191 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2045086316 normal:0:3:1089:3343213691 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1204763041 normal:0:3:1089:3428447801 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2042594636 normal:0:3:1089:249959090 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1513522338 normal:0:3:1089:4122182715 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3913533105 normal:0:3:1089:3238880585 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1000060251 normal:0:3:1089:2575780190 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3752669735 normal:0:3:1089:3349917303 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3878680567 normal:0:3:1089:3685213247 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:187194445 normal:0:3:1089:3031223180 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:566239224 normal:0:3:1089:4268626207 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1163941004 normal:0:3:1089:768271284 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3377865001 normal:0:3:1089:1336076614 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2344159426 normal:0:3:1089:2041544997 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1622028853 normal:0:3:1089:3243121826 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:721155971 normal:0:3:1089:3697803237 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1387305593 normal:0:3:1089:2574264324 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3444959022 normal:0:3:1089:2137829976 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:274379245 normal:0:3:1089:126527602 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4100105518 normal:0:3:1089:1324045323 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1211375952 normal:0:3:1089:1295592154 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3796657524 normal:0:3:1089:908467201 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4245330881 normal:0:3:1089:1074919806 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1322374245 normal:0:3:1089:1415270647 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4132105339 normal:0:3:1089:3531729756 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1055294956 normal:0:3:1089:4179784466 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:2502223680 normal:0:3:1089:3174344670 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3731786403 normal:0:3:1089:3218103580 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:1323454401 normal:0:3:1089:3301010787 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3462275790 normal:0:3:1089:1363370500 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:3727875853 normal:0:3:1089:114379760 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4060201825 normal:0:3:1089:3181521387 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.floor 0 | position:0:3:1089:4055103791 normal:0:3:1089:733854749 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1}
-reef.anemone 1 | position:0:3:233:3277435295 normal:0:3:233:1621446416 uv:0:2:233:3768683724 | index:780:4249596263 | inst:557:3480674887:2558755091 | {"noWrap":true,"layers":1}
-reef.heads 1 | position:0:3:624:2135281072 normal:0:3:624:3531102313 uv:0:2:624:412242513 | index:1500:45716633 | inst:221:294455115:0 | {"noWrap":true,"layers":1}
-reef.manta 1 | position:0:3:1487:107531757 normal:0:3:1487:2248550310 uv:0:2:1487:1858669170 | index:1509:1339432318 | inst:18:1768824919:19916617 | {"noWrap":true,"layers":1}
-reef.bubbles 1 | position:0:3:540:871193209 normal:0:3:540:871193209 uv:0:2:540:2671989366 | index:0:0 | inst:160:4129726017:0 | {"noWrap":true,"layers":1}
-reef.orbs 1 | position:0:3:1617:1629987608 normal:0:3:1617:1629987608 uv:0:2:1617:3598682483 | index:8928:2443227866 | inst:11:462345533:0 | {"noWrap":true,"layers":1}
-reef.orbs.core 1 | position:0:3:960:2247501393 normal:0:3:960:2247501393 uv:0:2:960:1679652654 | index:0:0 | inst:11:2050211973:1566287496 | {"noWrap":true,"layers":1}
-reef.far.rim 0 | position:0:3:43200:1083174750 normal:0:3:43200:4025164947 uv:0:2:43200:1463604677 | index:43200:4228436549 | {"noWrap":false,"layers":1}
-reef.far.coral 0 | position:0:3:16586:3888747123 normal:0:3:16586:3576721606 uv:0:2:16586:4251695030 | index:82224:1701080556 | {"noWrap":false,"layers":1}
+# total bytes 14883921 fnv 2319642620
+coral.tower 0 | position:0:3:3479:703295340 normal:0:3:3479:3421825812 uv:0:2:3479:3422134958 | index:18384:3096552158 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:3220265140 normal:0:3:3029:1773934801 uv:0:2:3029:1233157371 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:3203263655 normal:0:3:3029:1536094825 uv:0:2:3029:3012445054 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:2933927078 normal:0:3:3029:86106843 uv:0:2:3029:3847519687 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:2575516503 normal:0:3:3029:1034517245 uv:0:2:3029:1567748312 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:3651909416 normal:0:3:3029:4098696650 uv:0:2:3029:896925589 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3479:3608946441 normal:0:3:3479:3521941983 uv:0:2:3479:151263865 | index:18384:3096552158 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3479:1407753613 normal:0:3:3479:3941027953 uv:0:2:3479:484557056 | index:18384:3096552158 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3479:2139667954 normal:0:3:3479:2824756038 uv:0:2:3479:1326682727 | index:18384:3096552158 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:3768814452 normal:0:3:3029:4069437204 uv:0:2:3029:1130897019 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:1181471542 normal:0:3:3029:2038148154 uv:0:2:3029:150062939 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:354932183 normal:0:3:3029:535784732 uv:0:2:3029:2019800248 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:1087318876 normal:0:3:3029:1318458249 uv:0:2:3029:4022727856 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.tower 0 | position:0:3:3029:1616059713 normal:0:3:3029:3461259951 uv:0:2:3029:2178300217 | index:16008:3406070603 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1043405813 normal:0:3:2455:1411105335 uv:0:2:2455:3114780232 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:2403959763 normal:0:3:2455:589082710 uv:0:2:2455:1818810133 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1482678715 normal:0:3:2455:4213037863 uv:0:2:2455:1702142385 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:413594261 normal:0:3:2455:3988341358 uv:0:2:2455:4240830542 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:975720235 normal:0:3:2455:1226235559 uv:0:2:2455:4179819254 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1573214596 normal:0:3:2455:778699577 uv:0:2:2455:23685356 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1077577809 normal:0:3:2455:2495091619 uv:0:2:2455:3130144189 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:207582337 normal:0:3:2455:410861219 uv:0:2:2455:2669120257 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:3736338648 normal:0:3:2455:1621754607 uv:0:2:2455:2174229354 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:626628769 normal:0:3:2455:2804670104 uv:0:2:2455:1458241668 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1940338111 normal:0:3:2455:1797952482 uv:0:2:2455:1353775939 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1880265383 normal:0:3:2455:392360385 uv:0:2:2455:1399023633 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:2057074204 normal:0:3:2455:4122224488 uv:0:2:2455:582976921 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1687440797 normal:0:3:2455:1726060463 uv:0:2:2455:4273291474 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:4059592071 normal:0:3:2455:2629889860 uv:0:2:2455:2365913866 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.arch 0 | position:0:3:2455:1841085718 normal:0:3:2455:932672177 uv:0:2:2455:2961150602 | index:13272:2109514661 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3024217485 normal:0:3:3150:1374634157 uv:0:2:3150:2664367437 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:2651850998 normal:0:3:3150:3806352684 uv:0:2:3150:3378499681 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:543948544 normal:0:3:3150:798910382 uv:0:2:3150:978850645 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:984757637 normal:0:3:3150:4197831661 uv:0:2:3150:4292426141 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:1539317391 normal:0:3:3150:834375325 uv:0:2:3150:2209924753 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3320789550 normal:0:3:3150:3837684187 uv:0:2:3150:2468014405 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:4098015174 normal:0:3:3150:2540936008 uv:0:2:3150:875756889 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:1486587731 normal:0:3:3150:3241097504 uv:0:2:3150:1234667745 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:2998534634 normal:0:3:3150:1171570079 uv:0:2:3150:1659174057 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:1172627716 normal:0:3:3150:2768342361 uv:0:2:3150:412153989 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:4042627678 normal:0:3:3150:2471992452 uv:0:2:3150:2493560053 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:423525827 normal:0:3:3150:2883509379 uv:0:2:3150:2261282117 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3957883387 normal:0:3:3150:1013664555 uv:0:2:3150:1200973901 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:2273285006 normal:0:3:3150:4081628021 uv:0:2:3150:4200109633 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3234385581 normal:0:3:3150:2254039546 uv:0:2:3150:3008739969 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3148454955 normal:0:3:3150:1265959723 uv:0:2:3150:4074064845 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3554521680 normal:0:3:3150:3749232526 uv:0:2:3150:4161039981 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:3916772726 normal:0:3:3150:960731740 uv:0:2:3150:32785785 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:57978577 normal:0:3:3150:2416120540 uv:0:2:3150:2491562041 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:2893436123 normal:0:3:3150:1679985874 uv:0:2:3150:2330214769 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:230362302 normal:0:3:3150:397502752 uv:0:2:3150:2929351685 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.fan 0 | position:0:3:3150:2294342467 normal:0:3:3150:3810784023 uv:0:2:3150:3361057401 | index:13500:1840082617 | {"noWrap":false,"layers":1,"follow":[0,0]}
+coral.dome.0 1 | position:0:3:1500:3091161395 normal:0:3:1500:2000813905 uv:0:2:1500:87915090 | index:0:0 | inst:15:140473912:1545532969 | {"noWrap":true,"layers":1,"follow":[0,0]}
+coral.dome.1 1 | position:0:3:1500:1997743684 normal:0:3:1500:2232891304 uv:0:2:1500:87915090 | index:0:0 | inst:14:3409845552:2877496494 | {"noWrap":true,"layers":1,"follow":[0,0]}
+coral.dome.2 1 | position:0:3:1500:3075412710 normal:0:3:1500:34147938 uv:0:2:1500:87915090 | index:0:0 | inst:5:2305440550:1278438369 | {"noWrap":true,"layers":1,"follow":[0,0]}
+coral.thicket.0 1 | position:0:3:8660:1904111432 normal:0:3:8660:1646556461 uv:0:2:8660:2913104576 | index:14700:810441278 | inst:12:2928871986:2826770030 | {"noWrap":true,"layers":1,"follow":[0,0]}
+coral.thicket.1 1 | position:0:3:6320:3598499362 normal:0:3:6320:2811187291 uv:0:2:6320:2159413477 | index:10908:284242002 | inst:13:3502311524:122047346 | {"noWrap":true,"layers":1,"follow":[0,0]}
+coral.thicket.2 1 | position:0:3:6320:3445218610 normal:0:3:6320:440304604 uv:0:2:6320:1210203317 | index:10908:284242002 | inst:15:2728594393:4173163479 | {"noWrap":true,"layers":1,"follow":[0,0]}
+coral.thicket.3 1 | position:0:3:7490:479906069 normal:0:3:7490:3244400413 uv:0:2:7490:4163009401 | index:12804:1450109266 | inst:16:297512171:1470293201 | {"noWrap":true,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2813857094 normal:0:3:1089:1594921957 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:589847997 normal:0:3:1089:1608243268 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2474270352 normal:0:3:1089:1294319278 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:495823436 normal:0:3:1089:218226981 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:22954969 normal:0:3:1089:3702978340 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:965854485 normal:0:3:1089:4276776680 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2784412155 normal:0:3:1089:4090606451 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2770948857 normal:0:3:1089:418466435 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:461594692 normal:0:3:1089:3777866115 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3262800561 normal:0:3:1089:634864852 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:155258407 normal:0:3:1089:2366272745 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:995334204 normal:0:3:1089:3637224530 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:391785548 normal:0:3:1089:3126737671 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3186848436 normal:0:3:1089:3925261814 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3250926175 normal:0:3:1089:4024148913 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2336754153 normal:0:3:1089:1117561007 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4279679108 normal:0:3:1089:2487190743 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2633272479 normal:0:3:1089:2824794308 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1525130565 normal:0:3:1089:4020214728 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:905256520 normal:0:3:1089:2873032716 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3023232965 normal:0:3:1089:3049214802 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3376844563 normal:0:3:1089:356914596 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:831659985 normal:0:3:1089:48189385 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4268931330 normal:0:3:1089:4213179589 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:238597568 normal:0:3:1089:4009426877 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3890836321 normal:0:3:1089:3326486895 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3780449221 normal:0:3:1089:3610453327 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:437458482 normal:0:3:1089:5914980 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4175593727 normal:0:3:1089:2001807932 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:166515362 normal:0:3:1089:3547542772 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3545382292 normal:0:3:1089:1234400281 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2677846702 normal:0:3:1089:3211276191 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2045086316 normal:0:3:1089:3343213691 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1204763041 normal:0:3:1089:3428447801 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2042594636 normal:0:3:1089:249959090 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1513522338 normal:0:3:1089:4122182715 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3913533105 normal:0:3:1089:3238880585 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1000060251 normal:0:3:1089:2575780190 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3752669735 normal:0:3:1089:3349917303 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3878680567 normal:0:3:1089:3685213247 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:187194445 normal:0:3:1089:3031223180 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:566239224 normal:0:3:1089:4268626207 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1163941004 normal:0:3:1089:768271284 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3377865001 normal:0:3:1089:1336076614 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2344159426 normal:0:3:1089:2041544997 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1622028853 normal:0:3:1089:3243121826 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:721155971 normal:0:3:1089:3697803237 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1387305593 normal:0:3:1089:2574264324 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3444959022 normal:0:3:1089:2137829976 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:274379245 normal:0:3:1089:126527602 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4100105518 normal:0:3:1089:1324045323 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1211375952 normal:0:3:1089:1295592154 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3796657524 normal:0:3:1089:908467201 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4245330881 normal:0:3:1089:1074919806 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1322374245 normal:0:3:1089:1415270647 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4132105339 normal:0:3:1089:3531729756 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1055294956 normal:0:3:1089:4179784466 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:2502223680 normal:0:3:1089:3174344670 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3731786403 normal:0:3:1089:3218103580 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:1323454401 normal:0:3:1089:3301010787 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3462275790 normal:0:3:1089:1363370500 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:3727875853 normal:0:3:1089:114379760 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4060201825 normal:0:3:1089:3181521387 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.floor 0 | position:0:3:1089:4055103791 normal:0:3:1089:733854749 uv:0:2:1089:2923926789 | index:6144:2840387217 | {"noWrap":false,"layers":1,"follow":[0,0]}
+reef.anemone 1 | position:0:3:233:3277435295 normal:0:3:233:1621446416 uv:0:2:233:3768683724 | index:780:4249596263 | inst:557:3480674887:2558755091 | {"noWrap":true,"layers":1,"follow":[0,0]}
+reef.heads 1 | position:0:3:624:2135281072 normal:0:3:624:3531102313 uv:0:2:624:412242513 | index:1500:45716633 | inst:221:294455115:0 | {"noWrap":true,"layers":1,"follow":[0,0]}
+reef.manta 1 | position:0:3:1487:107531757 normal:0:3:1487:2248550310 uv:0:2:1487:1858669170 | index:1509:1339432318 | inst:18:1768824919:19916617 | {"noWrap":true,"layers":1,"follow":[1,1]}
+reef.bubbles 1 | position:0:3:540:871193209 normal:0:3:540:871193209 uv:0:2:540:2671989366 | index:0:0 | inst:160:4129726017:0 | {"noWrap":true,"layers":1,"follow":[0,2.333]}
+reef.orbs 1 | position:0:3:1617:1629987608 normal:0:3:1617:1629987608 uv:0:2:1617:3598682483 | index:8928:2443227866 | inst:11:462345533:0 | {"noWrap":true,"layers":1,"follow":[0,0]}
+reef.orbs.core 1 | position:0:3:960:2247501393 normal:0:3:960:2247501393 uv:0:2:960:1679652654 | index:0:0 | inst:11:2050211973:1566287496 | {"noWrap":true,"layers":1,"follow":[0,0]}
+reef.far.rim 0 | position:0:3:43200:1083174750 normal:0:3:43200:4025164947 uv:0:2:43200:1463604677 | index:43200:4228436549 | {"noWrap":false,"layers":1,"follow":[1,1]}
+reef.far.coral 0 | position:0:3:16586:3888747123 normal:0:3:16586:3576721606 uv:0:2:16586:4251695030 | index:82224:1701080556 | {"noWrap":false,"layers":1,"follow":[1,1]}
 material {"type":"ShaderMaterial","name":"coral.tower","key":"","color":[0.023153366173251366,0.010329823026364548,0.14412847084818123],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"uniforms":{"uTime":0,"uSunDir":[0,0.5,-0.86],"uSunCol":[1,1,1],"uAmbSky":[0.057805430183792694,0.09084171117479915,0.13286832154414627],"uAmbGround":[0.015996293361446288,0.010329823026364548,0.0069954101845983935],"uFogCol":[0.24620132669705552,0.31854677811435356,0.4019777798219466],"uFogSun":[0,0,0],"uFogDen":0.0006,"uFogHeight":0,"uWrapC":[0,0],"uWrapT":2400,"uWind":[0,0,-1],"uColor":[0.023153366173251366,0.010329823026364548,0.14412847084818123],"uColor2":[1,0.2541520943200296,0.6307571363387763],"uEmissive":[0.014443843592229466,0.5775804404214573,0.6866853124288865],"uEmissive2":[1,0.10224173307914941,0.5775804404214573],"uRim":[1,0.3915724777393922,0.7454042095350284],"uRimPow":2.5,"uParams":[1,1,0,100],"uParams2":[0,1,1,0],"uDetail":[0.4,0.12,0.1,0.85],"uAlpha":1,"uSpec":0.1,"uSway":[0,1,1]},"fx":true,"feat":16809984,"color2":[1,0.2541520943200296,0.6307571363387763],"emissive":[0.014443843592229466,0.5775804404214573,0.6866853124288865],"emissive2":[1,0.10224173307914941,0.5775804404214573],"rim":[1,0.3915724777393922,0.7454042095350284],"rimPow":2.5,"params":[1,1,0,100],"params2":[0,1,1,0],"detail":[0.4,0.12,0.1,0.85],"alpha":1,"spec":0.1,"sway":[0,1,1]}
 material {"type":"ShaderMaterial","name":"coral.arch","key":"","color":[0.010329823026364548,0.023153366173251366,0.14412847084818123],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"uniforms":{"uTime":0,"uSunDir":[0,0.5,-0.86],"uSunCol":[1,1,1],"uAmbSky":[0.057805430183792694,0.09084171117479915,0.13286832154414627],"uAmbGround":[0.015996293361446288,0.010329823026364548,0.0069954101845983935],"uFogCol":[0.24620132669705552,0.31854677811435356,0.4019777798219466],"uFogSun":[0,0,0],"uFogDen":0.0006,"uFogHeight":0,"uWrapC":[0,0],"uWrapT":2400,"uWind":[0,0,-1],"uColor":[0.010329823026364548,0.023153366173251366,0.14412847084818123],"uColor2":[0.14412847084818123,0.8713671191959567,0.6866853124288865],"uEmissive":[0.14412847084818123,0.10224173307914941,1],"uEmissive2":[0.02955683443236377,1,0.6307571363387763],"uRim":[0.3231432091022285,0.9386857284565036,1],"uRimPow":2.5,"uParams":[1,1,-3,40],"uParams2":[0,1,1,0],"uDetail":[0.35,0.12,0.1,0.85],"uAlpha":1,"uSpec":0.1,"uSway":[0,1,1]},"fx":true,"feat":16809984,"color2":[0.14412847084818123,0.8713671191959567,0.6866853124288865],"emissive":[0.14412847084818123,0.10224173307914941,1],"emissive2":[0.02955683443236377,1,0.6307571363387763],"rim":[0.3231432091022285,0.9386857284565036,1],"rimPow":2.5,"params":[1,1,-3,40],"params2":[0,1,1,0],"detail":[0.35,0.12,0.1,0.85],"alpha":1,"spec":0.1,"sway":[0,1,1]}
 material {"type":"ShaderMaterial","name":"coral.fan","key":"","color":[0.06847816983662762,0.005181516700061659,0.051269458367115384],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"uniforms":{"uTime":0,"uSunDir":[0,0.5,-0.86],"uSunCol":[1,1,1],"uAmbSky":[0.057805430183792694,0.09084171117479915,0.13286832154414627],"uAmbGround":[0.015996293361446288,0.010329823026364548,0.0069954101845983935],"uFogCol":[0.24620132669705552,0.31854677811435356,0.4019777798219466],"uFogSun":[0,0,0],"uFogDen":0.0006,"uFogHeight":0,"uWrapC":[0,0],"uWrapT":2400,"uWind":[0,0,-1],"uColor":[0.06847816983662762,0.005181516700061659,0.051269458367115384],"uColor2":[1,0.14412847084818123,0.2541520943200296],"uEmissive":[1,0.2541520943200296,0.04231141061442144],"uEmissive2":[1,0.04231141061442144,0.43415363616478553],"uRim":[1,0.3515325994898463,0.5271151256969157],"uRimPow":2.2,"uParams":[1,1,-4,50],"uParams2":[0,1,1,0],"uDetail":[0.5,0,0,0.9167],"uAlpha":1,"uSpec":0.3,"uSway":[0.5,0.45,50]},"fx":true,"feat":40960,"color2":[1,0.14412847084818123,0.2541520943200296],"emissive":[1,0.2541520943200296,0.04231141061442144],"emissive2":[1,0.04231141061442144,0.43415363616478553],"rim":[1,0.3515325994898463,0.5271151256969157],"rimPow":2.2,"params":[1,1,-4,50],"params2":[0,1,1,0],"detail":[0.5,0,0,0.9167],"alpha":1,"spec":0.3,"sway":[0.5,0.45,50]}
