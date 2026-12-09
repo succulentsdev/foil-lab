@@ -196,16 +196,15 @@ HB = _sx([(-5.90, 1.12), (-5.30, 1.30), (-4.50, 1.47), (-3.50, 1.58), (-2.50, 1.
           (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
           (5.72, 0.18), (5.90, 0.004)])
 # tall forward freeboard curving smoothly down to the low aft deck
-SHEER = _sx([(-5.90, 0.66), (-4.80, 0.70), (-3.00, 0.79), (-1.00, 0.88), (1.50, 0.97), (3.50, 1.04),
-             (5.90, 1.10)])
+SHEER = _sx([(-5.90, 0.74), (-3.00, 0.83), (0.00, 0.92), (3.00, 1.01), (5.90, 1.10)])   # straight, taut sheer
 # depth of the high chine (aero shoulder) below the sheer: max beam sits high, just under the deck edge
 CHINE_DROP = _sx([(-5.90, 0.12), (-5.30, 0.18), (-4.50, 0.23), (-2.00, 0.25), (1.50, 0.26), (4.00, 0.28),
                   (5.90, 0.30)])
 # centreline keel line (bottom of the bustle): deepest under the cockpits, curving smoothly up through
 # a long forefoot into the tall stem, and rising aft to a transom with real structural depth
-KEEL = _sx([(-5.90, 0.36), (-5.30, 0.25), (-4.60, 0.08), (-3.80, -0.06), (-2.50, -0.19), (-0.80, -0.26),
-            (1.20, -0.27), (2.80, -0.23), (3.90, -0.16), (4.60, -0.08), (5.20, 0.00), (5.55, 0.07),
-            (5.78, 0.17), (5.90, 0.30)])
+KEEL = _sx([(-5.90, 0.40), (-5.40, 0.26), (-4.80, 0.11), (-4.00, -0.04), (-3.00, -0.16), (-2.00, -0.235),
+            (-1.00, -0.270), (-0.05, -0.280), (1.20, -0.280), (2.80, -0.280), (3.90, -0.280), (4.60, -0.280),
+            (5.20, -0.250), (5.55, -0.190), (5.78, -0.120), (5.90, -0.050)])
 # height of the rounded central bustle (skeg) above the keel line, and its half-width
 BUSTLE = _sx([(-5.90, 0.05), (-4.80, 0.12), (-3.50, 0.26), (-1.50, 0.34), (1.00, 0.34), (2.80, 0.26),
               (3.80, 0.14), (4.60, 0.05), (5.20, 0.01), (5.90, 0.00)])
@@ -216,10 +215,10 @@ BUSTLE_W = _sx([(-5.90, 0.22), (-4.50, 0.28), (-2.00, 0.33), (0.00, 0.34), (2.50
 FLANK_P = _sx([(-5.90, 0.80), (-4.50, 0.58), (-1.00, 0.50), (2.00, 0.56), (3.60, 0.72), (4.60, 0.88),
                (5.90, 0.95)])
 SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
-SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.05), (-4.40, 0.16), (-3.50, 0.22), (-1.00, 0.24), (1.50, 0.22),
-               (3.00, 0.10), (4.20, 0.0), (5.90, 0.0)])
+SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.02), (-4.40, 0.05), (-3.50, 0.07), (-1.00, 0.07), (1.50, 0.06),
+               (3.00, 0.03), (4.20, 0.0), (5.90, 0.0)])
 # deck crown: gentle aft, a full convex crown on the foredeck running into the bow tip
-CROWN = _sx([(-5.90, 0.03), (0.00, 0.05), (1.50, 0.08), (3.00, 0.15), (4.50, 0.15), (5.90, 0.10)])
+CROWN = _sx([(-5.90, 0.01), (0.00, 0.03), (1.50, 0.04), (3.00, 0.05), (4.50, 0.05), (5.90, 0.04)])
 # Lean forward hull (Grant, Dec 8): forward 35 % about 20-25 % shallower, a finer knife V-entry and a
 # lower foredeck crown. Each table takes over from the one above only forward of the foil pockets and
 # mast, so everything aft of x = 0.9 is unchanged.
@@ -232,8 +231,8 @@ BUSTLE_F = _sx([(1.60, 0.31), (2.80, 0.18), (3.80, 0.07), (4.60, 0.02), (5.20, 0
 BUSTLE_W_F = _sx([(1.60, 0.31), (2.50, 0.24), (3.80, 0.12), (4.60, 0.05), (5.20, 0.02), (5.90, 0.01)])
 # Reference forward hull (photos): keel nearly level to the stem, full round nose in plan; the flank and bustle keep the
 # base tables (strong concave undercut carried well forward, as in the American Magic photo).
-KEEL_R = _sx([(0.90, -0.269), (1.60, -0.263), (2.40, -0.252), (3.20, -0.236), (4.00, -0.216), (4.70, -0.196),
-              (5.20, -0.180), (5.55, -0.170), (5.78, -0.163), (5.90, -0.158)])
+KEEL_R = _sx([(0.90, -0.280), (2.40, -0.280), (4.00, -0.280), (4.70, -0.280), (5.20, -0.262), (5.55, -0.232),
+              (5.78, -0.200), (5.90, -0.180)])
 HB_R = _sx([(1.00, 1.67), (2.00, 1.60), (3.00, 1.46), (3.80, 1.27), (4.50, 1.03), (5.10, 0.76), (5.40, 0.58),
             (5.60, 0.44), (5.70, 0.396), (5.78, 0.336), (5.84, 0.252), (5.87, 0.183), (5.89, 0.108), (5.897, 0.059),
             (5.90, 0.004)])          # nose: an ellipse 0.30 m long x 0.42 m half-width, round in plan
