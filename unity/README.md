@@ -35,7 +35,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 6b-2 Foil sets and rudders (baked, rudder pivots turned by the sim), standing rigging, mainsheet, jib sheet, tiller bar and fittings (HobieRig) | **done, awaiting first compile in Unity** |
 | 6b-3 Battens, telltales, jib roll, windex, crew and its tiller extension / sheet tail / trapeze wires (HobieSails, HobieCrew, BoatCrewDraw) | **done, awaiting first compile in Unity** |
 | 6c Sail cloth shader (BoatSail), boat.js's bounce / caustic / rim / nav-light / wet-band patch (BoatLit + BoatLookDriver) | **done, awaiting first compile in Unity** |
-| 7 Other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
+| 7a Class boats (classBoats.js: hobie16, ilca, ac75, ac50, 49er, skiff18, jclass, nacra17, imoca): node-tree bake + animation tracks + playback | next (surveyed) |
+| 7b glb boats; 7c other lakes; 7d fantasy maps | after 7a |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -450,6 +451,16 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   hull's waterline band (`_Wet`, set on the baked gelcoat). `BoatLookDriver` sets its globals (daylight from `EnvironmentView.Day`, sun from the
   scene's directional light, nav lights from the pose). Not ported: the rig fade, the shadow normal offset, and the clearcoat on the hull.
 - No new golden: the cloth coordinates and shaders are unverified until Unity opens them.
+
+### Phase 7 survey: class boats
+
+- `createClassBoats` runs in the Node stub as is (9 models, 19 to 69 nodes, 3k to 11k triangles each). `tools/probe_class_boats.mjs` shows the
+  animation is small: per model 2 to 6 nodes move, driven by `sail.mainAngle` (rig group + sail mesh, whose z scale flips with the sign),
+  `sail.jibAngle`, the crew mode (tramp vs hike / trapeze), the crew side (a smoothed flip, tau 0.4 or 0.8 s per model) and `rudder`
+  (49er, skiff18, jclass, nacra17, imoca). AC75's crew group also reads `crew.lever` / `crew.x`, and `S.ac` is used once.
+- Plan for 7a: bake each model as a node tree (`extra.node` per mesh, local matrices, FLTB root JSON) plus per-node track tables sampled from
+  the real `update(S)` over the driver ranges (nearest sample for the sign flip), play them in a `ClassBoatView`, hide the debug stand-in, and
+  replay a few tracks in an EditMode test. Needs the physics class id -> model id mapping from `BoatClasses.cs`.
 
 ### Phase 4d-2 contents: landmarks and buoys
 
