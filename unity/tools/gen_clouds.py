@@ -33,12 +33,10 @@ def wrap(items, per=12, ind='            '):
     return '\n'.join(out)
 
 
-clusters, cloud_start, clouds, lobes = [], [], [], []
-for m, cl in zip(d['meta'], d['clouds']):
+clusters, cloud_start, clouds, lobes, occl = [], [], [], [], []
+for m, cl, tl in zip(d['meta'], d['clouds'], d['topLite']):
     clusters += [m['e'], m['n'], m['base'], m['er'], m['speed']]
     cloud_start.append(len(clouds) // 6)
-occl = []
-for m, tl in zip(d['meta'], d['topLite']):
     occl += [1.0 if m['occ'] else 0.0, m['cx'], m['hx'], m['depth'], m['top'], tl]
     for c in cl:
         clouds += [c['ox'], c['oy'], c['oz'], c['seed'], len(lobes) // 6, len(c['lobes'])]
