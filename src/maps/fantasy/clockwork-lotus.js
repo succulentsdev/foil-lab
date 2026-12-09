@@ -142,6 +142,19 @@ export default {
     glow: { a: 0xffc060, b: 0x6affc0, rings: 0.9 },
     ring: { x: CENTRE.x, z: CENTRE.z, wavelength: RING_WL, speed: 1.6 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x3d2638, fogMid: 0xc98878, fogHorizon: 0xfae3c6, fogStart: 25, fogEnd: 4500, fogHeightFalloff: 0.02, rim: 0.3, exposure: 1.06, key: 0xffe2b0,   // heavy golden height fog
+    water: { shallow: 0x6ad8a8, mid: 0x1e9a78, deep: 0x06322a, bands: [1.2, 6], foamWidth: 1.1, ripple: 0.8 },
+  },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.75, bloom: { strength: 0.45, radius: 0.65 },
+    fog: { density: 0.0016, falloff: 0.03, sunPower: 5 },   // warm golden mist hugging the water round the torii
+    shafts: { color: 0xffd890, gain: 0.5 },
+    water: { micro: 0.5, distortion: 0.04, absorb: [0.4, 0.1, 0.14], foamWidth: 1.1, foam: 0.6 },
+    particles: 1.6, bounce: 0x6a5a2a,
+  },
   particles: { count: 700, color: 0xffb0c8, color2: 0xffe0a0, size: 0.22, shape: 'petal', box: [100, 18, 100], y: [0.3, 18], rise: 0.02, brightness: 1.0 },
   trail: { mode: 'foam', width: 1.0, life: 18, brightness: 0.8 },
 
@@ -171,11 +184,11 @@ export default {
     const petalMat = kit.fx({ name: 'lotus.petals', features: ['CORAL'], color: 0xffd8e8, color2: 0xff7ab8, emissive: 0xffc070, emissive2: 0xff5aa8, params: [1, 1, 0.05, 1.1], rim: 0xffe8f0, rimPow: 2.2, spec: 0.4, side: THREE.DoubleSide });
     const podMat = kit.fx({ name: 'lotus.pod', features: ['GLOW', 'PULSE'], color: 0xffd070, emissive: 0xffb040, params2: [0, 1, 0.9, 0] });
     const padMat = kit.fx({ name: 'lotus.pad', features: ['GRAD', 'DETAIL'], color: 0x1a5a3a, color2: 0x6ab86a, params: [1, 1, 0, 0.06], detail: [3, 0.04, 0.4, 0.55], rim: 0xc8e8a0, rimPow: 3, spec: 0.35, side: THREE.DoubleSide });
-    const stoneMat = kit.fx({ name: 'lotus.torii', features: ['GRAD', 'DETAIL', 'WET'], color: 0x6a2a22, color2: 0xb04a32, params: [1, 1, 0, 40], params2: [0, 1, 1.2, 0], detail: [0.5, 0.08, 0.1, 0.88], rim: 0xffb090, rimPow: 3, spec: 0.1 });
-    const greatMat = kit.fx({ name: 'lotus.great', features: ['GRAD', 'DETAIL', 'WET'], color: 0x5a3a36, color2: 0xa87a62, params: [1, 1, 0, 110], params2: [0, 1, 1.5, 0], detail: [0.25, 0.15, 0.1, 0.88], rim: 0xffc8a0, rimPow: 3, spec: 0.1 });
-    const goldMat = kit.fx({ name: 'lotus.gold', features: ['METAL', 'DETAIL'], color: 0xd8a040, detail: [0.6, 0.004, 0.4, 0.25], rim: 0xffe0a0, rimPow: 3, spec: 0.9 });
+    const stoneMat = kit.fx({ name: 'lotus.torii', ultra: { rough: [0.72, 0.88], roughMix: 1 }, features: ['GRAD', 'DETAIL', 'WET'], color: 0x6a2a22, color2: 0xb04a32, params: [1, 1, 0, 40], params2: [0, 1, 1.2, 0], detail: [0.5, 0.08, 0.1, 0.88], rim: 0xffb090, rimPow: 3, spec: 0.1 });
+    const greatMat = kit.fx({ name: 'lotus.great', ultra: { rough: [0.78, 0.92], roughMix: 1 }, features: ['GRAD', 'DETAIL', 'WET'], color: 0x5a3a36, color2: 0xa87a62, params: [1, 1, 0, 110], params2: [0, 1, 1.5, 0], detail: [0.25, 0.15, 0.1, 0.88], rim: 0xffc8a0, rimPow: 3, spec: 0.1 });
+    const goldMat = kit.fx({ name: 'lotus.gold', ultra: { rough: [0.12, 0.35], roughMix: 1 }, features: ['METAL', 'DETAIL'], color: 0xd8a040, detail: [0.6, 0.004, 0.4, 0.25], rim: 0xffe0a0, rimPow: 3, spec: 0.9 });
     const glyphMat = kit.fx({ name: 'lotus.glyph', features: ['GLOW', 'PULSE'], color: 0x2a1a08, emissive: 0xffc860, params2: [0, 1, 0.5, 0.02] });
-    const obelMat = kit.fx({ name: 'lotus.obelisk', features: ['GRAD', 'DETAIL'], color: 0x4a4250, color2: 0x8a7a80, params: [1, 1, 0, 48], detail: [0.4, 0.06, 0.1, 0.88], rim: 0xffc8b0, rimPow: 3, spec: 0.1 });
+    const obelMat = kit.fx({ name: 'lotus.obelisk', ultra: { rough: [0.8, 0.92], roughMix: 1 }, features: ['GRAD', 'DETAIL'], color: 0x4a4250, color2: 0x8a7a80, params: [1, 1, 0, 48], detail: [0.4, 0.06, 0.1, 0.88], rim: 0xffc8b0, rimPow: 3, spec: 0.1 });
     const beamMat = kit.fx({ name: 'lotus.beam', features: ['BEAM'], color: 0xffd890, params: [0.5, 0, 0, 150], alpha: 0.5, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const koiMat = kit.fx({ name: 'lotus.koi', features: ['GLOW'], color: 0xffffff, emissive: 0x3a1a00, alpha: 0.7, additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const lanternMat = kit.fx({ name: 'lotus.lantern', features: ['GLOW', 'PULSE'], color: 0xffa860, emissive: 0xff8a30, params2: [0, 1, 1.2, 0] });

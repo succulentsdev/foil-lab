@@ -169,6 +169,19 @@ export default {
     waveHeight: 0.5, foamAmount: 0.1,
     glow: { a: 0xff5a10, b: 0xffc040, magma: 0.85 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x1f0c12, fogMid: 0x8f250c, fogHorizon: 0xf4a261, fogStart: 30, fogEnd: 3500, fogHeightFalloff: 0.012, rim: 0.3, exposure: 1.02,   // the HDR magma cracks come from the ultra block's hdr overdrive
+    bloom: { strength: 0.5 },
+    water: { shallow: 0x3a2420, mid: 0x1a1214, deep: 0x07060a, bands: [1, 4], foamWidth: 1.0 },
+  },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 1.1, bloom: { strength: 0.55, radius: 0.65 },   // the fissures are the only thing past 1.0: they bloom, the crust stays dark
+    fog: { density: 0.0012, falloff: 0.03, sunPower: 5 },
+    water: { micro: 0.8, distortion: 0.06, absorb: [0.6, 0.6, 0.6], foamWidth: 1.0, foam: 0.35 },
+    particles: 1.8, bounce: 0x5a1a06,
+  },
   particles: { count: 800, color: 0xff7a20, color2: 0xffd060, size: 0.14, shape: 'spark', box: [80, 25, 80], y: [0.5, 30], rise: 0.7, brightness: 1.2, additive: true },
   trail: { mode: 'glow', color: 0xff8a30, color2: 0xffd070, width: 1.2, life: 14, brightness: 1.1 },
 
@@ -198,13 +211,13 @@ export default {
   buildScene(group, kit) {
     const r = rng(15), hi = kit.hi;
     // black basalt veined with fire near the water; obsidian glass that mirrors the red sky; lava and steam
-    const basaltMat = kit.fx({ name: 'lava.basalt', features: ['DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x1a1618, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.05, 0.05, 9, 1.1], detail: [0.5, 0.06, 0.1, 0.9], rim: 0x5a1a08, rimPow: 3, spec: 0.1 });
-    const crustMat = kit.fx({ name: 'lava.crust', features: ['DETAIL', 'VEINS'], color: 0x1c1618, emissive: 0xff6a14, emissive2: 0xffe070, params: [0.09, 0.05, 16, 1.4], detail: [0.9, 0.05, 0.1, 0.92], rim: 0x6a2008, rimPow: 3, spec: 0.1 });
+    const basaltMat = kit.fx({ name: 'lava.basalt', ultra: { rough: [0.8, 0.92], roughMix: 1, wet: 1.0 }, features: ['DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x1a1618, emissive: 0xff4a08, emissive2: 0xffb030, params: [0.05, 0.05, 9, 1.1], detail: [0.5, 0.06, 0.1, 0.9], rim: 0x5a1a08, rimPow: 3, spec: 0.1 });
+    const crustMat = kit.fx({ name: 'lava.crust', ultra: { rough: [0.82, 0.94], roughMix: 1, wet: 0.8 }, features: ['DETAIL', 'VEINS'], color: 0x1c1618, emissive: 0xff6a14, emissive2: 0xffe070, params: [0.09, 0.05, 16, 1.4], detail: [0.9, 0.05, 0.1, 0.92], rim: 0x6a2008, rimPow: 3, spec: 0.1 });
     const obsidianMat = kit.fx({ name: 'lava.obsidian', features: ['METAL', 'VEINS'], color: 0x0c0a10, emissive: 0xff3a08, emissive2: 0xff9a20, params: [0.03, 0.03, 22, 0.6], detail: [0.5, 0, 0, 0.1], rim: 0x3a0a02, rimPow: 4, spec: 1.0 });
     const fallMat = kit.fx({ name: 'lava.falls', features: ['BEAM'], color: 0xff7a1a, params: [3.0, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const steamMat = kit.fx({ name: 'lava.steam', features: ['BEAM'], color: 0xe8b8a0, params: [0.55, 1, 1, 1], additive: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const ringMat = kit.fx({ name: 'lava.vent.rings', features: ['RIPPLE'], color: 0xff7a20, params: [0.14, 5, 0.9, 1.4], additive: true, transparent: true, depthWrite: false });
-    const pumiceMat = kit.fx({ name: 'lava.pumice', features: ['DETAIL', 'SPECKLE'], color: 0x5a524e, color2: 0x8a7a70, detail: [2, 0.02, 0.5, 0.9], rim: 0x6a2a10, rimPow: 3, spec: 0.1 });
+    const pumiceMat = kit.fx({ name: 'lava.pumice', ultra: { rough: [0.85, 0.95], roughMix: 1 }, features: ['DETAIL', 'SPECKLE'], color: 0x5a524e, color2: 0x8a7a70, detail: [2, 0.02, 0.5, 0.9], rim: 0x6a2a10, rimPow: 3, spec: 0.1 });
     const farMat = kit.fx({ name: 'lava.far', features: ['FAR', 'DETAIL', 'VEINS', 'SOFTBANDS'], color: 0x161214, emissive: 0xff4a08, emissive2: 0xffa020, params: [0.006, 0.05, 90, 0.5], detail: [0.03, 1.5, 0.1, 0.93], rim: 0x5a1a08, rimPow: 2.5, spec: 0.1, side: THREE.DoubleSide });
     const smokeMat = kit.fx({ name: 'lava.far.smoke', features: ['FAR', 'DETAIL'], color: 0x2a201e, emissive: 0x3a1206, detail: [0.01, 6, 0.3, 0.95], alpha: 0.8, transparent: true, depthWrite: false, rim: 0x6a2a10, rimPow: 2 });
     const craterMat = kit.fx({ name: 'lava.far.crater', features: ['FAR', 'GLOW', 'PULSE'], color: 0xff5a10, emissive: 0xff8a20, params2: [0, 1, 0.5, 0], additive: true, transparent: true, depthWrite: false });
