@@ -7,7 +7,7 @@
   "loa": 20.7,
   "beam": 5.0,
   "hullDepth": 1.8,
-  "mastHeight": 28.5,
+  "mastHeight": 26.5,
   "draft": 4.05,
   "waterlineOffsetY": 0.55,
   "hasFoils": true,
@@ -46,16 +46,18 @@
   "deckRecess": [
     { "_what": "Luna Rossa: four crew pits a side (trim, two cyclor pits, helm), dark clear carbon inside",
       "x0": -1.55, "x1": 0.75, "z0": 0.76, "z1": 1.72, "floor": 1.22, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 },
-    { "x0": -4.15, "x1": -1.95, "z0": 0.76, "z1": 1.72, "floor": 1.14, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 },
-    { "x0": -6.75, "x1": -4.55, "z0": 0.76, "z1": 1.72, "floor": 1.14, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 },
-    { "x0": -9.6, "x1": -7.15, "z0": 0.76, "z1": 1.72, "floor": 1.22, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 }
+    { "_fix": "Dec 8 audit: the aft pits broke through the hull underside at their outboard wall (up to 0.21 m, under the thin outer edge); walls now 1.55 m off centre and the two aft floors raised, so >= 6 cm of hull stays under every pit",
+      "x0": -4.15, "x1": -1.95, "z0": 0.76, "z1": 1.55, "floor": 1.14, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 },
+    { "x0": -6.75, "x1": -4.55, "z0": 0.76, "z1": 1.55, "floor": 1.31, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 },
+    { "x0": -9.6, "x1": -7.15, "z0": 0.76, "z1": 1.55, "floor": 1.46, "edge": 0.12, "lip": 0.07, "lipWidth": 0.09, "mirror": true, "dark": true, "darkRough": 0.6 }
   ],
   "sidePockets": [
-    { "_what": "recessed dark-carbon foil-arm sockets high on the hull sides, just under the shoulder", "x0": -0.5, "x1": 1.05, "y0": 0.95, "y1": 1.55, "depth": 0.22, "edge": 0.14, "mirror": true }
+    { "_what": "recessed dark-carbon foil-arm sockets high on the hull sides, just under the shoulder", "x0": -0.5, "x1": 1.05, "y0": 0.95, "y1": 1.55, "depth": 0.22, "edge": 0.35, "mirror": true,
+      "_fix": "Dec 8 audit: edge 0.14 -> 0.35 fairs the pocket into the topsides (it read as a boxed step with a vertical aft wall)" }
   ],
   "prod": {
-    "_what": "2.1 m bowsprit",
-    "x0": 8.6,
+    "_what": "2.1 m bowsprit; x0 9.9 (was 8.6) so it leaves through the stem instead of lying along the foredeck",
+    "x0": 9.9,
     "y0": 1.24,
     "r0": 0.09,
     "x1": 12.45,
@@ -78,7 +80,8 @@
       "z": 0
     },
     "Pivot_Rudder": {
-      "x": -0.512,
+      "_fix": "Dec 8 audit: x was -0.512 (-10.60 m, 0.6 m aft of the rudder stock at appendages.rudders[0].x = -10.0 m)",
+      "x": -0.48309,
       "y": -0.15,
       "z": 0
     },
