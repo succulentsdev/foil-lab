@@ -12,6 +12,7 @@ Shader "FoilLab/BoatLit"
         _Roughness ("Roughness (three)", Range(0, 1)) = 0.5
         _Metalness ("Metalness", Range(0, 1)) = 0
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 1
+        [Toggle] _VertexColors ("Vertex colours (linear, multiply the albedo)", Float) = 0
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     SubShader
@@ -35,13 +36,13 @@ Shader "FoilLab/BoatLit"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor, _BaseMap_ST;
-                float _Roughness, _Metalness, _EnvIntensity, _Cull;
+                float _Roughness, _Metalness, _EnvIntensity, _Cull, _VertexColors;
             CBUFFER_END
             TEXTURE2D(_BaseMap); SAMPLER(sampler_BaseMap);
             float3 _FlHemiSky, _FlHemiGround;
 
             struct Attributes { float3 positionOS : POSITION; float3 normalOS : NORMAL; float2 uv : TEXCOORD0; float4 color : COLOR; };
-            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; };
+            struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float3 normalWS : TEXCOORD1; float2 uv : TEXCOORD2; float3 vcol : TEXCOORD3; };
 
             Varyings Vert(Attributes IN)
             {
@@ -50,13 +51,14 @@ Shader "FoilLab/BoatLit"
                 o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(IN.normalOS);
                 o.uv = TRANSFORM_TEX(IN.uv, _BaseMap);
+                o.vcol = _VertexColors > 0.5 ? IN.color.rgb : float3(1, 1, 1);
                 return o;
             }
 
             float4 Frag(Varyings i, bool front : SV_IsFrontFace) : SV_Target
             {
                 float3 n = normalize(i.normalWS); n = front ? n : -n;
-                float3 albedo = _BaseColor.rgb * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
+                float3 albedo = _BaseColor.rgb * i.vcol * SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, i.uv).rgb;
                 InputData d = (InputData)0;
                 d.positionWS = i.positionWS;
                 d.positionCS = i.positionCS;

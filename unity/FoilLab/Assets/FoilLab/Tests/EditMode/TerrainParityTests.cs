@@ -27,6 +27,11 @@ namespace FoilLab.Tests
         public void LandmarkBakesReadAsWritten(string name, string golden) =>
             Check(Path.Combine("landmarks", name + ".bytes"), golden, name);
 
+        // extract_boat.mjs: boat.js's static Hobie geometry (fltb v2), read by BoatBakeView
+        [Test]
+        public void BoatBakeReadsAsWritten() =>
+            Check(Path.Combine("boat", "boat-hobie.bytes"), "BoatBake-hobie.txt", "hobie");
+
         static void Check(string bakePath, string goldenName, string tag)
         {
             var b = TerrainBake.Read(File.ReadAllBytes(Baked(bakePath)), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));

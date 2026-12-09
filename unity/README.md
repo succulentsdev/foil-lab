@@ -30,7 +30,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4d-1 godrays.js volumetric godrays (raymarch, bilateral blur, depth-aware composite) with the palette shaft tint, clouds.js occlusion and the God rays slider | **done, awaiting first compile in Unity** |
 | 4d-2 landmarks.js meshes (maps, night windows, glows, accent lights, far-prop culling, contact AO, unifyMaterial) and buoys.js channel buoys | **done, awaiting first compile in Unity** |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
-| 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | next |
+| 6a Detailed boat model, static part: boat.js's Hobie hulls (vertex colours), tramp, crossbars and fittings baked from createBoat() | **done, awaiting first compile in Unity** |
+| 6b Detailed boat model, moving part: mast, sails, battens, rigging, foil sets, rudders, crew (boat.js update()), the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -379,6 +380,23 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   vignette overlay. Not ported, all off on the web by default or with nothing to drive: the grade's shafts / sun halo
   (?gradesun=1), ShaftsPass (?shafts=1), the .cube LUT (no look sets one), the godrays tint (no godrays pass here).
 - Clouds farther than the camera's 42 km far plane are clipped (the web draws them in its 90 km far pass).
+
+### Phase 6a contents: boat.js static geometry
+
+- `tools/extract_boat.mjs` (run: `node --import ./unity/tools/stub/register-boat.mjs unity/tools/extract_boat.mjs`) builds
+  `createBoat({merge:true})` in Node and bakes the Hobie root's direct children that boat.js's own `dynamic` set does not
+  move, in fltb v2 (`Data/Baked/boat/boat-hobie.bytes`, 10 meshes, 8 materials, 0.23 MiB gz; `Golden/BoatBake-hobie.txt`):
+  `hullStbd` / `hullPort` (4150 vertices each, linear vertex colours), `tramp`, and the seven merged crossbar / casting /
+  fitting meshes. Matrices are the rest pose in the boat frame (+x bow, +y up, +z starboard).
+- `tools/stub/three-boat.mjs`, `hooks-boat.mjs`, `register-boat.mjs`, `BufferGeometryUtils-shim.mjs`: three for this bake
+  (three-terrain.mjs plus a `mergeGeometries` shim and TorusGeometry, LatheGeometry, CapsuleGeometry, CircleGeometry,
+  MeshPhysicalMaterial, ShaderChunk, Raycaster stand-ins). The stand-ins follow r160's algorithms but are not its verbatim
+  source (no network to fetch it); none of them is in the baked set (they build the crew, trapeze rings, pod nacelle).
+- `BoatBakeView.cs`: builds the meshes (bake matrix applied, z mirrored, winding reversed) under the boat's transform, on
+  `FoilLab/BoatLit`, which gains a `_VertexColors` switch. Hobie class only; other classes hide it. `BoatDebugView` leaves its
+  stand-in hull out while the bake is shown; its mast, sails, foils, rudders and crew CG stay until 6b.
+- Not yet: boat.js's material patches (waterline wet band, bounce light, warm rim, rig fade), shadow-caster trimming rules.
+- `TerrainParityTests.BoatBakeReadsAsWritten` checks every array's hash as read back.
 
 ### Phase 4d-2 contents: landmarks and buoys
 

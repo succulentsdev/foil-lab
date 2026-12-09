@@ -26,6 +26,9 @@ namespace FoilLab
         void OnDisable() { if (runner != null) runner.Rebuilt -= Rebuild; }
         void Start() { if (runner != null && runner.Sim != null) Rebuild(); }
 
+        /// <summary>BoatBakeView calls this after it shows or hides the baked hull.</summary>
+        public void RebuildIfNeeded() { if (isActiveAndEnabled && runner != null && runner.Sim != null) Rebuild(); }
+
         Material Mat(Material m, Color c)
         {
             if (m != null) return m;
@@ -52,7 +55,8 @@ namespace FoilLab
             _root.SetParent(transform, false);
             var sim = runner.Sim; var b = sim.Boat;
 
-            Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.93f, 0.92f, 0.89f)));
+            var baked = GetComponent<BoatBakeView>();   // phase 6a: boat.js's own Hobie hull replaces the stand-in
+            if (baked == null || !baked.ReplacesDebugHull) Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.93f, 0.92f, 0.89f)));
             Part("Rig", RigMesh(b), Mat(rigMaterial, new Color(0.12f, 0.16f, 0.22f)));
 
             int nSeg = sim.MainSegments.Count + sim.RudderSegments.Count;
