@@ -1,0 +1,126 @@
+{
+  "boat": "ac40",
+  "reference": "02_side_full_bow_right.png",
+  "reference_mask": "outline",
+  "iou": 0.9602,
+  "iou_min": 0.88,
+  "station_tol_pct": 6.0,
+  "status": "FAIL",
+  "fail_reasons": [
+    "x=0.00: deck +17% too high",
+    "x=1.00: deck -15% too low"
+  ],
+  "stations": [
+    {
+      "x": 0.0,
+      "ref_top": 0.0016,
+      "ref_bot": -0.0134,
+      "hull_top": 0.0047,
+      "hull_bot": -0.0134,
+      "err_top": 17.1,
+      "err_bot": 0.0,
+      "err_depth": 17.1
+    },
+    {
+      "x": 0.1,
+      "ref_top": 0.0159,
+      "ref_bot": -0.0272,
+      "hull_top": 0.0166,
+      "hull_bot": -0.0253,
+      "err_top": 1.4,
+      "err_bot": -4.3,
+      "err_depth": -2.9
+    },
+    {
+      "x": 0.2,
+      "ref_top": 0.0366,
+      "ref_bot": -0.0478,
+      "hull_top": 0.0341,
+      "hull_bot": -0.0441,
+      "err_top": -3.0,
+      "err_bot": -4.4,
+      "err_depth": -7.4
+    },
+    {
+      "x": 0.3,
+      "ref_top": 0.0497,
+      "ref_bot": -0.0566,
+      "hull_top": 0.0516,
+      "hull_bot": -0.0541,
+      "err_top": 1.8,
+      "err_bot": -2.4,
+      "err_depth": -0.6
+    },
+    {
+      "x": 0.4,
+      "ref_top": 0.0547,
+      "ref_bot": -0.0609,
+      "hull_top": 0.0559,
+      "hull_bot": -0.0591,
+      "err_top": 1.1,
+      "err_bot": -1.6,
+      "err_depth": -0.5
+    },
+    {
+      "x": 0.5,
+      "ref_top": 0.0566,
+      "ref_bot": -0.0634,
+      "hull_top": 0.0584,
+      "hull_bot": -0.0603,
+      "err_top": 1.6,
+      "err_bot": -2.6,
+      "err_depth": -1.0
+    },
+    {
+      "x": 0.6,
+      "ref_top": 0.0609,
+      "ref_bot": -0.0609,
+      "hull_top": 0.0609,
+      "hull_bot": -0.0591,
+      "err_top": 0.0,
+      "err_bot": -1.5,
+      "err_depth": -1.5
+    },
+    {
+      "x": 0.7,
+      "ref_top": 0.0609,
+      "ref_bot": -0.0591,
+      "hull_top": 0.0609,
+      "hull_bot": -0.0572,
+      "err_top": 0.0,
+      "err_bot": -1.6,
+      "err_depth": -1.6
+    },
+    {
+      "x": 0.8,
+      "ref_top": 0.0609,
+      "ref_bot": -0.0566,
+      "hull_top": 0.0609,
+      "hull_bot": -0.0534,
+      "err_top": 0.0,
+      "err_bot": -2.7,
+      "err_depth": -2.7
+    },
+    {
+      "x": 0.9,
+      "ref_top": 0.0591,
+      "ref_bot": -0.0478,
+      "hull_top": 0.0597,
+      "hull_bot": -0.0459,
+      "err_top": 0.6,
+      "err_bot": -1.8,
+      "err_depth": -1.2
+    },
+    {
+      "x": 1.0,
+      "ref_top": 0.0316,
+      "ref_bot": -0.0222,
+      "hull_top": 0.0234,
+      "hull_bot": -0.0241,
+      "err_top": -15.1,
+      "err_bot": 3.5,
+      "err_depth": -11.6
+    }
+  ],
+  "units": "heights in LOA fractions about each hull's box centre; err_* in % of reference depth"
+}

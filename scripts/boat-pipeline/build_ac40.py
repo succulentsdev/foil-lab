@@ -181,8 +181,8 @@ X_STERN, X_BOW = -LOA / 2, LOA / 2
 # 35 % about 20-25 % shallower, keel sweeping up into a tight forefoot, fine V planform).
 FORWARD_HULL = "reference"
 BOW_REV = 0.05                   # stem nearly plumb, top a touch aft of the forefoot
-R_FORE = 0.50 if FORWARD_HULL == "reference" else 0.10   # profile radius where the stem turns into the forefoot
-R_TOP = 0.22 if FORWARD_HULL == "reference" else 0.0     # profile radius where the foredeck rolls down into the stem
+R_FORE = 0.30 if FORWARD_HULL == "reference" else 0.10   # profile radius where the stem turns into the forefoot
+R_TOP = 0.14 if FORWARD_HULL == "reference" else 0.0     # profile radius where the foredeck rolls down into the stem
 RF = 0.02                        # fillet round the thin ducktail transom edge
 
 
@@ -202,9 +202,9 @@ def _st(vals):
 
 
 #              x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
-Z_SHEER_ST = [0.740, 0.777, 0.813, 0.849, 0.885, 0.920, 0.955, 0.991, 1.027, 1.063, 1.100]   # sheerline (m above WL)
-Z_KEEL_ST = [0.400, 0.093, -0.102, -0.213, -0.266, -0.300, -0.400, -0.500, -0.550, -0.470, -0.260]  # keel line
-Z_DECK_ST = [0.010, 0.052, 0.087, 0.091, 0.095, 0.098, 0.100, 0.066, 0.038, 0.030, 0.000]   # centreline deck rise over sheer
+Z_SHEER_ST = [0.470, 0.588, 0.840, 0.974, 1.028, 1.054, 1.087, 1.097, 1.107, 1.098, 1.100]   # sheerline (m above WL)
+Z_KEEL_ST = [0.270, 0.136, -0.092, -0.213, -0.267, -0.280, -0.267, -0.240, -0.200, -0.106, -0.020]  # keel line
+Z_DECK_ST = [0.010, 0.030, 0.050, 0.060, 0.060, 0.060, 0.060, 0.050, 0.040, 0.030, 0.000]   # centreline deck rise over sheer
 # Chine as a FRACTION of the local hull depth: z_chine = Z_keel + f * (Z_sheer - Z_keel), so 0 = keel line, 1 = sheerline.
 # Sampled from a natural cubic spline through the QA anchors f(0)=.55 f(.25)=.52 f(.5)=.48 f(.7)=.30 f(.85)=.12 f(1)=.05:
 # a broad topside (about half the depth) from the transom to the foil arm, one continuous sweep down to a tall wall at the bow.
