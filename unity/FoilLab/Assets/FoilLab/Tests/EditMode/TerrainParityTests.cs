@@ -32,6 +32,32 @@ namespace FoilLab.Tests
         public void BoatBakeReadsAsWritten() =>
             Check(Path.Combine("boat", "boat-hobie.bytes"), "BoatBake-hobie.txt", "hobie");
 
+        // extract_class_boats.mjs: classBoats.js's nine models (fltb v2 + node tree and tracks), read by ClassBoatView
+        [TestCase("hobie16")] [TestCase("nacra17")] [TestCase("ilca")] [TestCase("49er")] [TestCase("skiff18")]
+        [TestCase("imoca")] [TestCase("ac75")] [TestCase("ac50")] [TestCase("jclass")]
+        public void ClassBakeReadsAsWritten(string id)
+        {
+            Check(Path.Combine("boat", $"class-{id}.bytes"), $"ClassBake-{id}.txt", id);
+            var b = TerrainBake.Read(File.ReadAllBytes(Baked(Path.Combine("boat", $"class-{id}.bytes"))), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            var root = JsonUtility.FromJson<ClassRoot>(b.Root);
+            Assert.Greater(root.nodes.Length, 1, "node tree");
+            Assert.AreEqual(-1, root.nodes[0].parent);
+            for (int i = 1; i < root.nodes.Length; i++) { Assert.That(root.nodes[i].parent, Is.InRange(0, i - 1), "parents come first"); Assert.AreEqual(16, root.nodes[i].rest.Length); }
+            bool side = false;
+            foreach (var t in root.tracks)
+            {
+                Assert.That(t.node, Is.InRange(1, root.nodes.Length - 1)); Assert.AreEqual(t.xs.Length, t.ms.Length);
+                foreach (var m in t.ms) Assert.AreEqual(16, m.Length);
+                side |= t.driver == "D";
+            }
+            if (side) Assert.Greater(root.tau, 0.05f, "crew side smoothing");
+            foreach (var e in b.Meshes) Assert.That(JsonUtility.FromJson<ClassExtra>(e.Extra).node, Is.InRange(0, root.nodes.Length - 1), e.Name);
+        }
+        [System.Serializable] sealed class ClassNode { public int parent; public float[] rest; }
+        [System.Serializable] sealed class ClassTrack { public int node; public string driver; public float[] xs; public float[][] ms; }
+        [System.Serializable] sealed class ClassRoot { public ClassNode[] nodes; public ClassTrack[] tracks; public float tau; }
+        [System.Serializable] sealed class ClassExtra { public int node; }
+
         static void Check(string bakePath, string goldenName, string tag)
         {
             var b = TerrainBake.Read(File.ReadAllBytes(Baked(bakePath)), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));

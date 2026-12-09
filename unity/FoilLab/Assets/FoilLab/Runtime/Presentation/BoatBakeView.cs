@@ -109,15 +109,15 @@ namespace FoilLab
                     }
                 }
                 go.transform.SetParent(parent, false);
-                go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(e);
+                go.AddComponent<MeshFilter>().sharedMesh = BuildMesh(e, _meshes);
                 var mr = go.AddComponent<MeshRenderer>();
-                mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = Mat(shader, B.Materials[e.Material]));
+                mr.sharedMaterial = mats[e.Material] ?? (mats[e.Material] = Mat(shader, B.Materials[e.Material], _mats));
                 mr.shadowCastingMode = (e.Flags & TerrainBake.Flags.CastShadow) != 0 ? ShadowCastingMode.On : ShadowCastingMode.Off;
                 mr.receiveShadows = (e.Flags & TerrainBake.Flags.ReceiveShadow) != 0;
             }
         }
 
-        Material Mat(Shader shader, TerrainBake.MaterialInfo info)
+        internal static Material Mat(Shader shader, TerrainBake.MaterialInfo info, List<Material> own)
         {
             var m = new Material(shader) { name = "boat " + info.type };
             m.SetVector("_BaseColor", new Vector4(info.color[0], info.color[1], info.color[2], 1));   // linear already
@@ -127,13 +127,13 @@ namespace FoilLab
             m.SetFloat("_VertexColors", info.vertexColors ? 1 : 0);
             if (info.type == "MeshPhysicalMaterial" && info.vertexColors) m.SetVector("_Wet", new Vector4(0.09f, 0.78f, 0, 0));   // the hull gelcoat: LOOK.boat waterlineBand / waterlineDark
             m.SetFloat("_Cull", (float)(info.side == 2 ? CullMode.Off : info.side == 1 ? CullMode.Front : CullMode.Back));
-            _mats.Add(m);
+            own.Add(m);
             return m;
         }
 
         /// <summary>The baked mesh in the sim's right-handed boat frame (+x bow, +y up, +z starboard) with its bake matrix applied,
         /// then z mirrored and the winding reversed (SimToUnity). Normals take the matrix's 3x3 (rigid or uniform scale).</summary>
-        Mesh BuildMesh(TerrainBake.MeshEntry e)
+        internal static Mesh BuildMesh(TerrainBake.MeshEntry e, List<Mesh> own)
         {
             var P = e.Get("position").Floats; var nrm = e.Get("normal")?.Floats; var uv = e.Get("uv")?.Floats; var col = e.Get("color")?.Floats;
             int n = P.Length / 3; var M = e.Matrix;   // column-major
@@ -168,7 +168,7 @@ namespace FoilLab
             SimToUnity.FlipWinding(tri);
             mesh.SetTriangles(tri, 0, true);
             if (nv == null) mesh.RecalculateNormals();
-            _meshes.Add(mesh);
+            own.Add(mesh);
             return mesh;
         }
     }

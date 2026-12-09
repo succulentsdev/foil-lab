@@ -56,19 +56,21 @@ namespace FoilLab
             var sim = runner.Sim; var b = sim.Boat;
 
             var baked = GetComponent<BoatBakeView>();   // phase 6a: boat.js's own Hobie hull replaces the stand-in
-            if (baked == null || !baked.ReplacesDebugHull) Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.93f, 0.92f, 0.89f)));
+            var cv = GetComponent<ClassBoatView>();   // phase 7a: a class boat's own model replaces every stand-in part
+            bool cls = cv != null && cv.ReplacesDebug;
+            if (!cls && (baked == null || !baked.ReplacesDebugHull)) Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.93f, 0.92f, 0.89f)));
             var sv = GetComponent<BoatSailsView>();   // phase 6b-1: boat.js's mast and sails replace the stand-in rig and sails
             bool realRig = sv != null && sv.ReplacesDebugRig;
-            Part("Rig", RigMesh(b), Mat(rigMaterial, new Color(0.12f, 0.16f, 0.22f))).gameObject.SetActive(!realRig);
+            Part("Rig", RigMesh(b), Mat(rigMaterial, new Color(0.12f, 0.16f, 0.22f))).gameObject.SetActive(!realRig && !cls);
 
             int nSeg = sim.MainSegments.Count + sim.RudderSegments.Count;
             _foilVerts = new Vector3[nSeg * 8];
             _foils = QuadMesh("Foils", nSeg);
-            Part("Foils", _foils, Mat(foilMaterial, new Color(0.58f, 0.64f, 0.72f))).gameObject.SetActive(baked == null || !baked.ReplacesDebugHull);   // 6b-2: boat.js's foil sets and rudders replace the ribbons
+            Part("Foils", _foils, Mat(foilMaterial, new Color(0.58f, 0.64f, 0.72f))).gameObject.SetActive(!cls && (baked == null || !baked.ReplacesDebugHull));   // 6b-2: boat.js's foil sets and rudders replace the ribbons
 
             _sailVerts = new Vector3[16];
             _sails = QuadMesh("Sails", 2);   // each sail a quad with its leech corner doubled (a triangle)
-            Part("Sails", _sails, Mat(sailMaterial, new Color(0.95f, 0.76f, 0.1f))).gameObject.SetActive(!realRig);
+            Part("Sails", _sails, Mat(sailMaterial, new Color(0.95f, 0.76f, 0.1f))).gameObject.SetActive(!realRig && !cls);
 
             var crew = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(crew.GetComponent<Collider>());
@@ -77,7 +79,7 @@ namespace FoilLab
             crew.transform.localScale = Vector3.one * Mathf.Clamp((float)b.Hull.Length * 0.06f, 0.25f, 1.2f);
             crew.GetComponent<MeshRenderer>().sharedMaterial = Mat(crewMaterial, new Color(0.91f, 0.38f, 0.17f));
             var rv = GetComponent<BoatRigView>();   // phase 6b-3: boat.js's crew figure replaces the CG ball
-            if (rv != null && rv.ReplacesDebugCrew) crew.SetActive(false);
+            if ((rv != null && rv.ReplacesDebugCrew) || cls) crew.SetActive(false);
             _crew = crew.transform;
             UpdateDynamic();
         }
