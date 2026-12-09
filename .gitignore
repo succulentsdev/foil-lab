@@ -10,3 +10,4 @@ node_modules/
 # Boat pipeline scratch output
 scripts/boat-pipeline/work/
 __pycache__/
+.claude/handoff.md
