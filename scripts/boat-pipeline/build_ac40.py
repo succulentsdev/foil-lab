@@ -190,21 +190,37 @@ def _sx(tbl):
     return [(x * SX, v) for x, v in tbl]
 
 
+# ---- Longitudinal profile: explicit 11-station control points (QA stations) -------------------------------------------
+# Index i sits at x/LOA = i/10 (0 = transom, 10 = stem tip). interp() is a monotone cubic Hermite spline, so moving ONE
+# value reshapes only the two spans beside that station and never overshoots. qa_pipeline/boat_qa.py --mode compare
+# prints err_top / err_bot at these same 11 stations (e.g. "x=0.50: deck +19% too high" -> lower Z_SHEER_ST[5]/Z_DECK_ST[5]).
+ST = tuple(i / 10 for i in range(11))
+
+
+def _st(vals):
+    return [(X_STERN + t * LOA, v) for t, v in zip(ST, vals)]
+
+
+#              x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
+Z_SHEER_ST = [0.740, 0.777, 0.813, 0.849, 0.885, 0.920, 0.955, 0.991, 1.027, 1.063, 1.100]   # sheerline (m above WL)
+Z_KEEL_ST = [0.400, 0.093, -0.102, -0.213, -0.266, -0.280, -0.280, -0.280, -0.280, -0.280, -0.180]  # keel line
+Z_DECK_ST = [0.010, 0.052, 0.087, 0.091, 0.095, 0.098, 0.100, 0.066, 0.038, 0.030, 0.000]   # centreline deck rise over sheer
+DECK_CROWN_SHARE = 0.4           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
+
+
 # Half-breadth at the high hard chine (the widest point): fine ogive entry over the forward 35 %
 # closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
 HB = _sx([(-5.90, 1.12), (-5.30, 1.30), (-4.50, 1.47), (-3.50, 1.58), (-2.50, 1.65), (-0.50, 1.69),
           (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
           (5.72, 0.18), (5.90, 0.004)])
 # tall forward freeboard curving smoothly down to the low aft deck
-SHEER = _sx([(-5.90, 0.74), (-3.00, 0.83), (0.00, 0.92), (3.00, 1.01), (5.90, 1.10)])   # straight, taut sheer
+SHEER = _st(Z_SHEER_ST)
 # depth of the high chine (aero shoulder) below the sheer: max beam sits high, just under the deck edge
 CHINE_DROP = _sx([(-5.90, 0.12), (-5.30, 0.18), (-4.50, 0.23), (-2.00, 0.25), (1.50, 0.26), (4.00, 0.28),
                   (5.90, 0.30)])
 # centreline keel line (bottom of the bustle): deepest under the cockpits, curving smoothly up through
 # a long forefoot into the tall stem, and rising aft to a transom with real structural depth
-KEEL = _sx([(-5.90, 0.40), (-5.40, 0.26), (-4.80, 0.11), (-4.00, -0.04), (-3.00, -0.16), (-2.00, -0.235),
-            (-1.00, -0.270), (-0.05, -0.280), (1.20, -0.280), (2.80, -0.280), (3.90, -0.280), (4.60, -0.280),
-            (5.20, -0.250), (5.55, -0.190), (5.78, -0.120), (5.90, -0.050)])
+KEEL = _st(Z_KEEL_ST)
 # height of the rounded central bustle (skeg) above the keel line, and its half-width
 BUSTLE = _sx([(-5.90, 0.05), (-4.80, 0.12), (-3.50, 0.26), (-1.50, 0.34), (1.00, 0.34), (2.80, 0.26),
               (3.80, 0.14), (4.60, 0.05), (5.20, 0.01), (5.90, 0.00)])
@@ -215,10 +231,7 @@ BUSTLE_W = _sx([(-5.90, 0.22), (-4.50, 0.28), (-2.00, 0.33), (0.00, 0.34), (2.50
 FLANK_P = _sx([(-5.90, 0.80), (-4.50, 0.58), (-1.00, 0.50), (2.00, 0.56), (3.60, 0.72), (4.60, 0.88),
                (5.90, 0.95)])
 SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
-SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.02), (-4.40, 0.05), (-3.50, 0.07), (-1.00, 0.07), (1.50, 0.06),
-               (3.00, 0.03), (4.20, 0.0), (5.90, 0.0)])
-# deck crown: gentle aft, a full convex crown on the foredeck running into the bow tip
-CROWN = _sx([(-5.90, 0.01), (0.00, 0.03), (1.50, 0.04), (3.00, 0.05), (4.50, 0.05), (5.90, 0.04)])
+DECK = _st(Z_DECK_ST)
 # Lean forward hull (Grant, Dec 8): forward 35 % about 20-25 % shallower, a finer knife V-entry and a
 # lower foredeck crown. Each table takes over from the one above only forward of the foil pockets and
 # mast, so everything aft of x = 0.9 is unchanged.
@@ -231,15 +244,13 @@ BUSTLE_F = _sx([(1.60, 0.31), (2.80, 0.18), (3.80, 0.07), (4.60, 0.02), (5.20, 0
 BUSTLE_W_F = _sx([(1.60, 0.31), (2.50, 0.24), (3.80, 0.12), (4.60, 0.05), (5.20, 0.02), (5.90, 0.01)])
 # Reference forward hull (photos): keel nearly level to the stem, full round nose in plan; the flank and bustle keep the
 # base tables (strong concave undercut carried well forward, as in the American Magic photo).
-KEEL_R = _sx([(0.90, -0.280), (2.40, -0.280), (4.00, -0.280), (4.70, -0.280), (5.20, -0.262), (5.55, -0.232),
-              (5.78, -0.200), (5.90, -0.180)])
 HB_R = _sx([(1.00, 1.67), (2.00, 1.60), (3.00, 1.46), (3.80, 1.27), (4.50, 1.03), (5.10, 0.76), (5.40, 0.58),
             (5.60, 0.44), (5.70, 0.396), (5.78, 0.336), (5.84, 0.252), (5.87, 0.183), (5.89, 0.108), (5.897, 0.059),
             (5.90, 0.004)])          # nose: an ellipse 0.30 m long x 0.42 m half-width, round in plan
 if FORWARD_HULL == "reference":
-    KEEL_FW, HB_FW, FLANK_P_FW, BUSTLE_FW, BUSTLE_W_FW = KEEL_R, HB_R, FLANK_P, BUSTLE, BUSTLE_W
+    HB_FW, FLANK_P_FW, BUSTLE_FW, BUSTLE_W_FW = HB_R, FLANK_P, BUSTLE, BUSTLE_W
 else:
-    KEEL_FW, HB_FW, FLANK_P_FW, BUSTLE_FW, BUSTLE_W_FW = KEEL_F, HB_F, FLANK_P_F, BUSTLE_F, BUSTLE_W_F
+    HB_FW, FLANK_P_FW, BUSTLE_FW, BUSTLE_W_FW = HB_F, FLANK_P_F, BUSTLE_F, BUSTLE_W_F
 
 
 def _fwd(old, new, x, a, b):
@@ -249,7 +260,7 @@ def _fwd(old, new, x, a, b):
 
 
 def keel_z(x):
-    return _fwd(KEEL, KEEL_FW, x, 0.9, 1.6)
+    return interp(KEEL, x) if FORWARD_HULL == "reference" else _fwd(KEEL, KEEL_F, x, 0.9, 1.6)
 
 
 LIV_BELOW = 0.08                 # side band UVs run this far onto the flank below the chine
@@ -311,10 +322,11 @@ def spine_w(x):
 
 def deck_z(x, y=0.0):
     yd = deck_hb(x)
-    c = interp(CROWN, x) * min(1.0, yd / 0.8) * (1 - min(abs(y) / max(yd, 1e-6), 1.0) ** 2)
+    rise = interp(DECK, x)
+    c = DECK_CROWN_SHARE * min(1.0, yd / 0.8) * (1 - min(abs(y) / max(yd, 1e-6), 1.0) ** 2)
     q = abs(y) / spine_w(x)
-    sp = interp(SPINE_H, x) * math.cos(0.5 * math.pi * q) ** 2 if q < 1 else 0.0
-    return interp(SHEER, x) + (c + sp) * (1 - 0.40 * ramp(x, 1.2 * SX, 3.0 * SX) ** 2 * (3 - 2 * ramp(x, 1.2 * SX, 3.0 * SX)))
+    sp = (1 - DECK_CROWN_SHARE) * math.cos(0.5 * math.pi * q) ** 2 if q < 1 else 0.0
+    return interp(SHEER, x) + rise * (c + sp)
 
 
 def ramp(v, a, b):
