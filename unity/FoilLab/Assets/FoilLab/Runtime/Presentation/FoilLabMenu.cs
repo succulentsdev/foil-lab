@@ -5,7 +5,7 @@
 // with picks goes straight in. In game a Menu button (and M) opens the side panel with the same picks plus Fine-tune
 // graphics and Back to title; Esc closes it. Boat switches in place (the panel's class swap); Lake and Graphics reload
 // (they are baked in at start: EnvironmentView reads FoilLabLaunch.Gfx in Awake). Only Coeur d'Alene and the web's
-// boats exist in this port yet: the other lakes and the fantasy maps are listed but disabled until Phase 6.
+// boats exist in this port yet; lakes and fantasy maps are listed, and enabled once their data is wired in the Inspector.
 // Menu art: unity/FoilLab/Assets/FoilLab/Resources/FoilLabMenu/*.jpg (copied from assets/menu).
 // Setup: a second UIDocument (Sort Order above the panel's) sharing the Panel Settings asset, then this component.
 using System;
@@ -47,14 +47,22 @@ namespace FoilLab
             ("cda", "Lake Coeur d'Alene", "Idaho, home water"), ("tahoe", "Lake Tahoe", "Tahoe City"), ("sfbay", "SF Bay", "Berkeley Circle"),
             ("garda", "Lake Garda", "Riva / Torbole"), ("hoodriver", "Columbia Gorge", "Hood River"),
         };
-        static readonly HashSet<string> Baked = new HashSet<string> { "cda" };
+        static readonly HashSet<string> Baked = new HashSet<string> { "cda" }, BakedMaps = new HashSet<string>();
+        // index.js FANTASY_MAPS (id, name, category)
+        static readonly (string id, string name, string sub)[] Maps =
+        {
+            ("bioluminescent-trench", "Bioluminescent Night Trench", "Fantasy"), ("sunken-megacity", "Sunken Megacity", "Fantasy"), ("cloud-sea", "Cloud Sea / Sky Islands", "Fantasy"),
+            ("volcanic-caldera", "Volcanic Caldera", "Fantasy"), ("antarctic-labyrinth", "Antarctic Iceberg Labyrinth", "Fantasy"), ("flooded-canopy", "The Flooded Canopy", "Psychedelic"),
+            ("prismatic-salt-flats", "The Prismatic Salt Flats", "Psychedelic"), ("astral-coral-reverie", "The Astral Coral Reverie", "Psychedelic"),
+            ("clockwork-lotus", "The Clockwork Lotus Sanctuary", "Psychedelic"), ("chromatic-mirage", "The Chromatic Mirage Canyon", "Psychedelic"),
+        };
         static readonly (string id, string name, string sub)[] Gfx =
         {
             ("high", "Firewatch", "Full look: reflections, bloom, sharp shadows"), ("mobile", "Lite", "Same style, runs smoother on phones"),
         };
 
         VisualElement _root, _title, _setup, _sheet, _gear;
-        string _game, _boat, _lake, _gfx;
+        string _game, _boat, _lake, _gfx, _map;
         readonly List<Action> _refresh = new List<Action>();
 
         void OnEnable()
@@ -66,6 +74,8 @@ namespace FoilLab
             _root.style.position = Position.Absolute; _root.style.left = 0; _root.style.right = 0; _root.style.top = 0; _root.style.bottom = 0;
             var tv = FindFirstObjectByType<TerrainView>();
             if (tv != null) foreach (var l in Lakes) if (tv.HasLake(l.id)) Baked.Add(l.id);
+            var fv = FindFirstObjectByType<FantasyMapView>(FindObjectsInactive.Include);
+            if (fv != null) foreach (var m in Maps) if (fv.HasMap(m.id)) BakedMaps.Add(m.id);
             ReadPicks();
             if (FoilLabLaunch.InGame || !titleOnStart) Boot();
             else ShowTitle();
@@ -78,18 +88,20 @@ namespace FoilLab
         static string DeviceGfx() => Screen.width < 820 || SystemInfo.processorCount <= 4 || Application.isMobilePlatform ? "mobile" : "high";
         void ReadPicks()
         {
-            if (FoilLabLaunch.InGame) { _game = FoilLabLaunch.Game; _boat = FoilLabLaunch.Boat; _lake = FoilLabLaunch.Lake; _gfx = FoilLabLaunch.Gfx ?? DeviceGfx(); return; }
-            _game = PlayerPrefs.GetString(Store + "game", "lake") == "fantasy" ? "fantasy" : "lake";
+            if (FoilLabLaunch.InGame) { _game = FoilLabLaunch.Game; _boat = FoilLabLaunch.Boat; _lake = FoilLabLaunch.Lake; _map = FoilLabLaunch.Map; _gfx = FoilLabLaunch.Gfx ?? DeviceGfx(); return; }
+            var mp = PlayerPrefs.GetString(Store + "map", ""); _map = BakedMaps.Contains(mp) ? mp : null;
+            _game = PlayerPrefs.GetString(Store + "game", "lake") == "fantasy" && BakedMaps.Count > 0 ? "fantasy" : "lake";
+            if (_game == "fantasy" && _map == null) foreach (var m in Maps) if (BakedMaps.Contains(m.id)) { _map = m.id; break; }
             var b = PlayerPrefs.GetString(Store + "boat", "hobie"); _boat = Array.IndexOf(BoatClasses.Ids, b) >= 0 ? b : "hobie";
             var l = PlayerPrefs.GetString(Store + "lake", "cda"); _lake = Baked.Contains(l) ? l : "cda";
             var q = PlayerPrefs.GetString(QualityKey, ""); _gfx = q == "high" || q == "mobile" ? q : DeviceGfx();
         }
-        void WriteStore() { PlayerPrefs.SetString(Store + "game", _game); PlayerPrefs.SetString(Store + "boat", _boat); PlayerPrefs.SetString(Store + "lake", _lake); PlayerPrefs.Save(); }
+        void WriteStore() { PlayerPrefs.SetString(Store + "game", _game); PlayerPrefs.SetString(Store + "boat", _boat); PlayerPrefs.SetString(Store + "lake", _lake); PlayerPrefs.SetString(Store + "map", _map ?? ""); PlayerPrefs.Save(); }
         void Go(bool inGame)
         {
             WriteStore();
             PlayerPrefs.SetString(QualityKey, _gfx); PlayerPrefs.Save();
-            FoilLabLaunch.InGame = inGame; FoilLabLaunch.Game = _game; FoilLabLaunch.Boat = _boat; FoilLabLaunch.Lake = _lake; FoilLabLaunch.Gfx = _gfx;
+            FoilLabLaunch.InGame = inGame; FoilLabLaunch.Game = _game; FoilLabLaunch.Boat = _boat; FoilLabLaunch.Lake = _lake; FoilLabLaunch.Map = _game == "fantasy" ? _map : null; FoilLabLaunch.Gfx = _gfx;
             SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
         }
 
@@ -108,8 +120,8 @@ namespace FoilLab
             bool last = PlayerPrefs.HasKey(Store + "game");
             foreach (var g in Games)
             {
-                var gg = g; bool ready = g.id == "lake";
-                var card = Card(g.img, () => { if (!ready) return; _game = gg.id; ShowSetup(); }, ready);
+                var gg = g; bool ready = g.id == "lake" || BakedMaps.Count > 0;
+                var card = Card(g.img, () => { if (!ready) return; _game = gg.id; if (_game == "fantasy" && _map == null) foreach (var m in Maps) if (BakedMaps.Contains(m.id)) { _map = m.id; break; } ShowSetup(); }, ready);
                 Style(card, s => { s.flexGrow = 1; s.flexBasis = 0; s.marginLeft = 10; s.marginRight = 10; s.SetRadius(22); });
                 var text = CardText(card, g.name, ready ? g.sub : "Coming to the Unity port in Phase 6.", 30, 15);
                 var goLbl = FoilLabPanel.Text(!ready ? "Soon" : g.id == _game && last ? "Last sailed  ›" : "Play  ›", 14, FoilLabPanel.Ink);
@@ -140,7 +152,7 @@ namespace FoilLab
             var sailbar = FoilLabPanel.Row(); _setup.Add(sailbar);
             Style(sailbar, s => { s.justifyContent = Justify.SpaceBetween; s.alignItems = Align.Center; s.SetPadding(14, 24); s.backgroundColor = FoilLabPanel.Glass; });
             var sum = FoilLabPanel.Text("", 15, FoilLabPanel.Ink); sum.enableRichText = true; sailbar.Add(sum);
-            _refresh.Add(() => sum.text = $"<b>{BoatClasses.Create(_boat).Name}</b>   {LakeName(_lake)} · {GfxName(_gfx)}");
+            _refresh.Add(() => sum.text = $"<b>{BoatClasses.Create(_boat).Name}</b>   {(_game == "fantasy" ? MapName(_map) : LakeName(_lake))} · {GfxName(_gfx)}");
             Button sail = null;
             sail = FoilLabPanel.Btn("⛵  Sail", () => { sail.text = "Rigging…"; sail.SetEnabled(false); Go(true); });
             Style(sail, s => { s.fontSize = 17; s.backgroundColor = FoilLabPanel.Accent; s.color = new Color(0.02f, 0.06f, 0.1f); s.SetPadding(10, 28); s.SetRadius(24); });
@@ -164,9 +176,19 @@ namespace FoilLab
                 Checked(card, () => _boat == bid);
                 boats.Add(card);
             }
-            var lakeS = FoilLabPanel.Section(parent, inGame ? "Lake · reloads" : "Lake");
+            var fantasy = _game == "fantasy";
+            var lakeS = FoilLabPanel.Section(parent, fantasy ? (inGame ? "Map · reloads" : "Map") : inGame ? "Lake · reloads" : "Lake");
             var lakes = FoilLabPanel.Row(); lakes.style.flexWrap = Wrap.Wrap; lakeS.Add(lakes);
-            foreach (var l in Lakes)
+            if (fantasy) foreach (var m in Maps)
+            {
+                var mm = m; bool ready = BakedMaps.Contains(m.id);
+                var tile = Card("map-" + m.id, () => { if (!ready) return; if (inGame && mm.id != _map) { _map = mm.id; Go(true); } else { _map = mm.id; Refresh(); } }, ready);
+                Style(tile, s => { s.width = inGame ? 128 : 200; s.height = inGame ? 84 : 112; s.marginRight = 8; s.marginBottom = 8; });
+                CardText(tile, m.name, ready ? m.sub : "Not wired", inGame ? 13 : 15, 11);
+                Checked(tile, () => _map == mm.id);
+                lakes.Add(tile);
+            }
+            else foreach (var l in Lakes)
             {
                 var ll = l; bool ready = Baked.Contains(l.id);
                 var tile = Card("lake-" + l.id, () => { if (!ready) return; if (inGame && ll.id != _lake) { _lake = ll.id; Go(true); } else { _lake = ll.id; Refresh(); } }, ready);
@@ -257,6 +279,7 @@ namespace FoilLab
         // ---- builders
         void SetPanelVisible(bool on) { if (panel != null) { var d = panel.GetComponent<UIDocument>(); if (d != null) d.rootVisualElement.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; } }
         static void Style(VisualElement e, Action<IStyle> f) => f(e.style);
+        static string MapName(string id) { foreach (var m in Maps) if (m.id == id) return m.name; return id ?? ""; }
         static string LakeName(string id) { foreach (var l in Lakes) if (l.id == id) return l.name.Replace("Lake ", ""); return id; }
         static string GfxName(string id) => id == "mobile" ? "Lite" : "Firewatch";
         static VisualElement MakeScreen()

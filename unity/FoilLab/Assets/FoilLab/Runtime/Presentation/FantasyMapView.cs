@@ -59,6 +59,9 @@ namespace FoilLab
         static readonly int IdTime = Shader.PropertyToID("uTime"), IdSkyTime = Shader.PropertyToID("uSkyTime"), IdWrapC = Shader.PropertyToID("uWrapC"), IdWrapT = Shader.PropertyToID("uWrapT");
         static readonly int IdWind = Shader.PropertyToID("uWind"), IdExposure = Shader.PropertyToID("toneMappingExposure"), IdKind = Shader.PropertyToID("FL_ToneMapKind");
 
+        /// <summary>True when `maps` carries the baked tile and metadata for this id (the menu lists only those).</summary>
+        public bool HasMap(string id) { if (maps != null) foreach (var m in maps) if (m != null && m.id == id && m.bake != null && m.meta != null) return true; return false; }
+
         void Awake()
         {
             var id = !string.IsNullOrEmpty(FoilLabLaunch.Map) ? FoilLabLaunch.Map : mapId;
