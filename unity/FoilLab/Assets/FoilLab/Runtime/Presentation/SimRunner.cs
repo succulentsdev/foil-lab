@@ -75,6 +75,9 @@ namespace FoilLab
             Build(id);
         }
 
+        /// <summary>runtime.js windBegin: set TWS / TWA for one step and return the undo. Null on the lakes.</summary>
+        public Func<FoilSim, float, Action> WindBegin;
+
         void FixedUpdate()
         {
             if (Sim == null || paused) return;
@@ -86,7 +89,9 @@ namespace FoilLab
                 _appliedControls = settings.controls.Clone();
             }
             Waves?.Update(H, Sim.Ctl.Tws * SimMath.KT, -Math.PI / 2);
+            var restore = WindBegin?.Invoke(Sim, H);   // a fantasy map bends the wind for this step (FantasyMapView.WindBegin); undone after
             var o = Sim.Step(H);
+            restore?.Invoke();
             Demo?.Tick(o, H);
             _prevPos = _currPos; _prevRot = _currRot;
             SimToUnity.BoatPose(o, out _currPos, out _currRot);

@@ -78,6 +78,7 @@ namespace FoilLab
             if (trailShader == null) trailShader = Shader.Find("FoilLab/FantasyTrail");
             if (fxShader == null || skyShader == null || waterShader == null || particleShader == null || trailShader == null) { Debug.LogWarning("FantasyMapView: FoilLab/FantasyFx / Sky / Water / Particles / Trail not found"); enabled = false; return; }
             Id = a.id; _maps_anim = a.anim;
+            if (runner != null) runner.WindBegin = WindBegin;
             _meta = JsonUtility.FromJson<Meta>(a.meta.text.Replace("\"params\"", "\"params_\""));
             Tile = _meta.tile; if (_meta.spawn != null) Spawn = new Vector2(_meta.spawn.x, _meta.spawn.z);
             { var wf = FantasyWinds.ForView(a.id, a.wind != null ? a.wind.text : null, Tile); if (wf != null) WindField = wf; }
@@ -100,6 +101,31 @@ namespace FoilLab
             var f = WindField(a, b, _time);
             return new FantasyWind { Speed = float.IsFinite(f.Speed) ? Mathf.Max(0, f.Speed) : 1, Direction = float.IsFinite(f.Direction) ? f.Direction : -Mathf.PI / 2,
                 Turbulence = Mathf.Clamp01(f.Turbulence), Updraft = f.Updraft, Drag = Mathf.Clamp01(f.Drag) };
+        }
+
+        // runtime.js windBegin: the map's field at the boat -> this step's TWS / TWA (smoothed over 0.6 s). A direction shift is a lift or header: the helm keeps its heading,
+        // the sails see the shifted wind. Returns the undo for after Sim.Step.
+        bool _wInit; double _wMult = 1, _wDir = -Math.PI / 2, _wTurb, _wUp, _wDrag, _wEffTws, _wEffTwa;
+        static double WrapA(double a) => Math.Atan2(Math.Sin(a), Math.Cos(a));
+        Action WindBegin(FoilLab.Sim.FoilSim sim, float dt)
+        {
+            if (sim == null || !isActiveAndEnabled) return null;
+            var st = sim.St; var ctl = sim.Ctl; const double BASE = -Math.PI / 2;
+            var f = Field((float)st.Px, (float)st.Pz);
+            double k = _wInit ? 1 - Math.Exp(-dt / 0.6) : 1; _wInit = true;
+            _wMult += (f.Speed - _wMult) * k; _wDir += WrapA(f.Direction - _wDir) * k; _wTurb += (f.Turbulence - _wTurb) * k; _wUp += (f.Updraft - _wUp) * k; _wDrag += (f.Drag - _wDrag) * k;
+            double g = Math.Sin(_time * 1.7) * 0.5 + Math.Sin(_time * 4.3 + 1.1) * 0.3 + Math.Sin(_time * 0.53 + 2.0) * 0.2, gust = g * _wTurb;
+            bool flying = sim.Out != null && sim.Out.Flight > 0.9;
+            double mult = _wMult * (1 + 0.35 * gust) * (1 + 0.05 * Math.Max(0, _wUp));
+            if (!flying && _wDrag > 0) mult *= 1 - 0.55 * _wDrag;
+            double shift = WrapA(_wDir - BASE) + gust * 0.12;
+            double psi = st.Psi, fx = Math.Cos(psi), fz = -Math.Sin(psi), sx = Math.Sin(psi), sz = Math.Cos(psi); int side = st.TackSide;
+            double TwaOf(double d) { double wx = -Math.Cos(d), wz = -Math.Sin(d); return Math.Atan2((wx * sx + wz * sz) * side, wx * fx + wz * fz); }
+            double dTwa = WrapA(TwaOf(BASE + shift) - TwaOf(BASE)) * 180 / Math.PI;
+            double baseTws = ctl.Tws, baseTwa = ctl.Twa;
+            _wEffTws = baseTws * mult; _wEffTwa = Math.Min(180, Math.Max(-30, baseTwa + dTwa));
+            ctl.Tws = _wEffTws; ctl.Twa = _wEffTwa;
+            return () => { if (ctl.Tws == _wEffTws) ctl.Tws = baseTws; if (ctl.Twa == _wEffTwa) ctl.Twa = baseTwa; };
         }
 
         void ApplyAtmosphere()
@@ -416,6 +442,7 @@ namespace FoilLab
 
         void OnDestroy()
         {
+            if (runner != null && runner.WindBegin != null) runner.WindBegin = null;
             RenderPipelineManager.beginCameraRendering -= MirrorBegin; RenderPipelineManager.endCameraRendering -= MirrorEnd;
             if (_rt != null) _rt.Release();
             foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); }
