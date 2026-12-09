@@ -142,6 +142,43 @@ namespace FoilLab
         }
 
         TextAsset _maps_anim;
+        // planar mirror (runtime.js prepass): half-res, the camera mirrored in y = 0 with the near plane clipped to the water; everything but the water and the trail
+        float _mirrorAmt; Camera _rc; RenderTexture _rt; MeshRenderer _waterR;
+        static readonly Matrix4x4 UvBias = new Matrix4x4(new Vector4(0.5f, 0, 0, 0), new Vector4(0, 0.5f, 0, 0), new Vector4(0, 0, 0.5f, 0), new Vector4(0.5f, 0.5f, 0.5f, 1));
+        static void MirrorBegin(ScriptableRenderContext c, Camera cam) { if (cam.name == "FantasyMirrorCam") GL.invertCulling = true; }
+        static void MirrorEnd(ScriptableRenderContext c, Camera cam) { if (cam.name == "FantasyMirrorCam") GL.invertCulling = false; }
+
+        void RenderMirror()
+        {
+            var cam = viewCamera;
+            if (_waterMat == null) return;
+            if (_mirrorAmt <= 0 || cam == null || cam.transform.position.y < 0.02f) { _waterMat.SetFloat("uMirror", 0); return; }
+            int w = Mathf.Max(64, cam.pixelWidth / 2), h = Mathf.Max(64, cam.pixelHeight / 2);
+            if (_rt == null || _rt.width != w || _rt.height != h)
+            {
+                if (_rt != null) _rt.Release();
+                _rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf) { name = "fantasy mirror", wrapMode = TextureWrapMode.Clamp };
+                _waterMat.SetTexture("uReflTex", _rt);
+            }
+            if (_rc == null)
+            {
+                var go = new GameObject("FantasyMirrorCam"); go.transform.SetParent(transform, false);
+                _rc = go.AddComponent<Camera>(); _rc.enabled = false;
+                RenderPipelineManager.beginCameraRendering += MirrorBegin; RenderPipelineManager.endCameraRendering += MirrorEnd;
+                _waterR = _water.GetComponent<MeshRenderer>();
+            }
+            _rc.CopyFrom(cam); _rc.enabled = false; _rc.targetTexture = null;
+            var p = cam.transform.position; _rc.transform.position = new Vector3(p.x, -p.y, p.z);
+            _rc.worldToCameraMatrix = cam.worldToCameraMatrix * Matrix4x4.Scale(new Vector3(1, -1, 1));
+            var m = _rc.worldToCameraMatrix; var cn = m.MultiplyVector(Vector3.up).normalized; var cp = m.MultiplyPoint(Vector3.zero);
+            _rc.projectionMatrix = _rc.CalculateObliqueMatrix(new Vector4(cn.x, cn.y, cn.z, -Vector3.Dot(cp, cn)));
+            _waterMat.SetMatrix("uReflMatrix", UvBias * _rc.projectionMatrix * _rc.worldToCameraMatrix * F);   // the shader works in the web frame
+            _waterMat.SetFloat("uMirror", _mirrorAmt);
+            _waterR.enabled = false; _trail?.SetVisible(false);
+            var rq = new RenderPipeline.StandardRequest { destination = _rt };
+            if (RenderPipeline.SupportsRenderRequest(_rc, rq)) RenderPipeline.SubmitRenderRequest(_rc, rq); else { _rc.targetTexture = _rt; _rc.Render(); _rc.targetTexture = null; }
+            _waterR.enabled = true; _trail?.SetVisible(true);
+        }
         // FANM (extract_fantasy.mjs): gzip { u32 magic, u32 frames, u32 meshes; per mesh u32 bake index, u32 instances, f32[frames * instances * 12] }
         Dictionary<int, float[]> ReadAnim(TextAsset ta)
         {
@@ -296,7 +333,7 @@ namespace FoilLab
                 foreach (var e in _meta.w)
                 {
                     if (e.v == null) continue;
-                    if (e.n == "uMirror") { _waterMat.SetFloat(e.n, 0); continue; }   // the planar mirror is not ported
+                    if (e.n == "uMirror") { _mirrorAmt = e.v[0]; _waterMat.SetFloat(e.n, 0); continue; }   // set once the mirror renders (RenderMirror)
                     if (e.v.Length == 1) _waterMat.SetFloat(e.n, e.v[0]);
                     else if (e.v.Length == 3) _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], 0));
                     else if (e.v.Length == 4) { _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], e.v[3])); if (e.n == "uRing") { _ring = new Vector4(e.v[0], e.v[1], e.v[2], e.v[3]); _hasRing = true; } }
@@ -374,10 +411,13 @@ namespace FoilLab
                 var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = b.layer };
                 Graphics.RenderMeshPrimitives(rp, b.mesh, 0, b.count);
             }
+            RenderMirror();
         }
 
         void OnDestroy()
         {
+            RenderPipelineManager.beginCameraRendering -= MirrorBegin; RenderPipelineManager.endCameraRendering -= MirrorEnd;
+            if (_rt != null) _rt.Release();
             foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); }
             foreach (var m in _mats) Destroy(m);
             foreach (var m in _meshes) Destroy(m);

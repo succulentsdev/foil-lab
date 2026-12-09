@@ -24,7 +24,7 @@ Shader "FoilLab/FantasyWater"
 
             float uTime;   // the converted stage declares the rest (waves, colours, sky, fog)
             static float3 vW; static float vR; static float4 vRefl;
-            float2 uCenter; float uDispFade;
+            float2 uCenter; float uDispFade; float4x4 uReflMatrix;
             #include "Generated/FantasyWaterFS.hlsl"
 
             struct Attributes { float3 positionOS : POSITION; };
@@ -51,7 +51,7 @@ Shader "FoilLab/FantasyWater"
 
             float4 Frag(Varyings IN) : SV_Target
             {
-                vW = IN.w; vR = IN.r; vRefl = 0;
+                vW = IN.w; vR = IN.r; vRefl = mul(uReflMatrix, float4(IN.w, 1.0));
                 _glFragColor = float4(0, 0, 0, 1);
                 fa_water_main();
                 float4 c = _glFragColor;

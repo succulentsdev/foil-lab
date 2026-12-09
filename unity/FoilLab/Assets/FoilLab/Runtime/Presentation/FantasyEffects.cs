@@ -170,6 +170,7 @@ namespace FoilLab
             }
         }
 
+        public void SetVisible(bool on) { if (_go != null) _go.SetActive(on); }
         public void Dispose() { if (_go != null) UnityEngine.Object.Destroy(_go); if (_mesh != null) UnityEngine.Object.Destroy(_mesh); if (_mat != null) UnityEngine.Object.Destroy(_mat); }
     }
 }
