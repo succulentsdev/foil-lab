@@ -1,0 +1,4 @@
+{
+  "_readme": "Per-boat overrides for boat_qa.py, keyed by folder name. Targets (loa, beam, draft, mast_height, metres) replace assets/models/boats/manifest.json's spec for the audit. Framing fixes: deck_z (metres above the waterline; the Hull & Foils BBox keeps vertices up to deck_z + 2.5 m), bow (+x | -x | +y | -y if a model is not in the +X-bow frame), waterline_z. Example entry below (keys starting with _ are ignored).",
+  "_example-ac40": { "deck_z": 1.5, "bow": "+x", "mast_height": 17.92 }
+}
