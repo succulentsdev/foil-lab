@@ -186,6 +186,7 @@ namespace FoilLab.Tests
             var towns = new[] { new TownMesh.Town { Centre = new Vector2(0, 470), Radius = 90, Count = 20, Seed = 3 } };
             Assert.AreEqual(0, TownMesh.Houses(q, towns).vertexCount % 24);
             Assert.AreEqual(0, TownMesh.Cypresses(q, towns).vertexCount % 24);
+            Assert.AreEqual(0, TownMesh.Olives(q, towns).vertexCount % 24);
             var c = TownMesh.Castle(q, new Vector2(0, 500), 0f);
             Assert.AreEqual(0, c.vertexCount % 24);
             Assert.AreEqual(27.77f, c.bounds.max.y - (float)q.HeightAt(0, 500), 0.2f);   // keep roof top: (39.5 + 1.6) x 0.7 - 1 above the ground

@@ -44,6 +44,7 @@ Shader "FoilLab/TerrainGround"
             CBUFFER_START(UnityPerMaterial)
                 float _Roughness, _EnvMapIntensity;
             CBUFFER_END
+            float _FlSnowLine, _FlCliffTint;       // Unity-side per-lake additions (LakeShoreProps): snow above this height (world m above the lake), pale limestone on steep slopes
             float uFwOn;                         // FirewatchView: the Firewatch layer is on
             float3 _FlHemiSky, _FlHemiGround;    // env.js HemisphereLight (linear x intensity), as BoatLit
 
@@ -112,6 +113,16 @@ Shader "FoilLab/TerrainGround"
                 float3 normal = normalize(mul(V3, FL_ToWeb(nWS)));   // three's view-space normal
                 float terWet;
                 ter_surface(diffuseColor, roughnessFactor, normal, terWet);
+                if (_FlSnowLine > 0.0)   // snow: thin patchy line, steep faces shed it
+                {
+                    float sn = smoothstep(_FlSnowLine, _FlSnowLine + 90.0, vTerH + 25.0 * sin(vTerLocal.x * 0.013) * sin(vTerLocal.y * 0.017)) * (1.0 - smoothstep(0.30, 0.55, vTerSlope));
+                    diffuseColor.rgb = lerp(diffuseColor.rgb, float3(0.62, 0.66, 0.72), sn);
+                }
+                if (_FlCliffTint > 0.0)   // limestone: steep, high faces go pale grey-cream
+                {
+                    float cl = smoothstep(0.28, 0.5, vTerSlope) * smoothstep(8.0, 30.0, vTerH) * _FlCliffTint;
+                    diffuseColor.rgb = lerp(diffuseColor.rgb, float3(0.36, 0.33, 0.27), cl);
+                }
                 nWS = FL_ToWeb(mul(transpose(V3), normal));           // back to Unity world (V3 is orthonormal)
                 float3 fwAlb = diffuseColor.rgb;                      // flattenTerrain: before <lights_fragment_begin>
 

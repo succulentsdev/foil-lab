@@ -141,12 +141,23 @@ namespace FoilLab
             Add("garda houses", TownMesh.Houses(q, towns), mat);
             var groves = new List<TownMesh.Town>();
             foreach (var t in towns) groves.Add(new TownMesh.Town { Centre = t.Centre, Radius = t.Radius * 1.8f, Count = 120, Seed = t.Seed + 10 });
+            var olives = new List<TownMesh.Town>();
+            foreach (var t in towns) olives.Add(new TownMesh.Town { Centre = t.Centre, Radius = t.Radius * 2.6f, Count = 220, Seed = t.Seed + 20 });
+            Add("garda olives", TownMesh.Olives(q, olives), mat);
             Add("garda cypress", TownMesh.Cypresses(q, groves), mat);
             Add("scaliger castle", TownMesh.Castle(q, g.ToWeb(45.7647, 10.8085), Mathf.Atan2(g.Dir(60).y, g.Dir(60).x)), mat, 0.002f);   // 6.7 km out: keep it drawn
         }
 
+        // Per-lake terrain look driven through two shader globals (TerrainGround.shader): snow above a line, pale limestone cliffs.
+        static void SetTerrainLook(string lake)
+        {
+            Shader.SetGlobalFloat("_FlSnowLine", lake == "tahoe" ? 430f : 0f);       // Tahoe: ~2,500 m geo, the high Sierra crest
+            Shader.SetGlobalFloat("_FlCliffTint", lake == "garda" ? 0.8f : 0f);      // Garda: Monte Baldo / Limone limestone
+        }
+
         void Start()
         {
+            SetTerrainLook(FoilLabLaunch.Lake);
             TerrainQueries q = null;
             foreach (var tv in FindObjectsByType<TerrainView>(FindObjectsSortMode.None)) if (tv.Queries != null) { q = tv.Queries; break; }
             var shader = Shader.Find("FoilLab/Terrain");

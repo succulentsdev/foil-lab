@@ -62,6 +62,20 @@ namespace FoilLab
             return k.ToMesh("cypress");
         }
 
+        /// <summary>Olives: low rounded silver-green crowns (5-7 m real) on the terraced slopes above the villages.</summary>
+        public static Mesh Olives(TerrainQueries q, IReadOnlyList<Town> groves)
+        {
+            var k = new MeshKit(); var rng = new System.Random(11); var leaf = new Color(0.075f, 0.095f, 0.05f, 1); var bark = new Color(0.05f, 0.04f, 0.03f, 1);
+            foreach (var t in groves)
+                foreach (var p in Sites(q, t, 40, 600, 220))
+                {
+                    float h = (4.5f + 2.5f * (float)rng.NextDouble()) * 0.7f, w = h * 0.75f, y = (float)q.HeightAt(p.x, p.y) - 0.2f, yaw = (float)rng.NextDouble() * 6.2832f;
+                    k.BoxYaw(new Vector3(p.x, y + h * 0.2f, p.y), yaw, new Vector3(0.25f, h * 0.2f, 0.25f), bark);
+                    k.BoxYaw(new Vector3(p.x, y + h * 0.65f, p.y), yaw, new Vector3(w * 0.5f, h * 0.3f, w * 0.5f), leaf);
+                }
+            return k.ToMesh("olives");
+        }
+
         /// <summary>Scaliger Castle, Malcesine: a walled courtyard 90 x 50 m on a rock, four corner towers, and the 33 m keep (all x 0.7), long axis along yaw.</summary>
         public static Mesh Castle(TerrainQueries q, Vector2 at, float yaw)
         {
