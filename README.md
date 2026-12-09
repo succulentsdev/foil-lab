@@ -22,8 +22,8 @@ building footprints and trees are now real data baked from lidar/OSM, not
 placeholders, and the terrain ships pre-baked assets under
 `assets/baked/`. The controls panel has a Water style toggle (Firewatch /
 Classic) that switches the water between the palette-flattened firewatch
-water and the classic green see-through body (`?water=classic` starts on
-classic). The water lab is in the in-game Menu: "Water lab" in normal
+water and the classic green see-through body. Classic is the default;
+`?water=firewatch` starts on firewatch. The water lab is in the in-game Menu: "Water lab" in normal
 mode, "Back to the normal sim" in lab mode.
 
 Physics pass (Dec 2026): the heading is now dynamic. Yaw rate comes from

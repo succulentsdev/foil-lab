@@ -20,9 +20,9 @@ export const FW_ON = ON;   // perf audit: app.js picks the Firewatch-lite water 
 if (ON) installFogChunks();
 
 // ---- water toggle: 'firewatch' (palette-flattened water) or 'classic' (the DW Beer-Lambert body).
-// Default firewatch; ?water=classic starts classic. One uniform, no recompile: flattenWater gates its
+// Default classic; ?water=firewatch starts firewatch. One uniform, no recompile: flattenWater gates its
 // palette flatten + foam tint on uFwWater, and on uDay so the night DW optics are never flattened.
-let waterMode = (typeof location !== 'undefined' && /[?&]water=classic\b/.test(location.search)) ? 'classic' : 'firewatch';
+let waterMode = (typeof location !== 'undefined' && /[?&]water=firewatch\b/.test(location.search)) ? 'firewatch' : 'classic';
 function applyWaterMode() { PU.uFwWater.value = waterMode === 'firewatch' ? 1 : 0; }
 
 // ---- matte material unification + shadow tint (built-in lit materials) ----
@@ -315,7 +315,7 @@ export function installFirewatch({ renderer, scene, env, FAR_LAYER = 1, exclude 
     }
   }
 
-  applyWaterMode();   // ?water=classic starts on the classic body
+  applyWaterMode();   // classic body by default; ?water=firewatch opts into palette water
   return { update, patchObject, P, setTimeOfDay, sky, clouds, enabled: true,
     setWater(mode) { if (mode === 'firewatch' || mode === 'classic') { waterMode = mode; applyWaterMode(); } },
     get water() { return waterMode; } };

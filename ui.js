@@ -283,8 +283,8 @@ function markup() {
             <button type="button" class="fl-seg-btn" id="fl-sea-chop" data-sea="chop" aria-pressed="false">Chop</button>
           </div>
           <div class="fl-seg" role="group" aria-label="Water style" data-roving>
-            <button type="button" class="fl-seg-btn" id="fl-water-firewatch" data-water="firewatch" aria-pressed="true" title="Firewatch water: palette body colours, sky horizon at grazing angles">Firewatch</button>
-            <button type="button" class="fl-seg-btn" id="fl-water-classic" data-water="classic" aria-pressed="false" title="Classic water: the green see-through body, lit by the firewatch sun">Classic</button>
+            <button type="button" class="fl-seg-btn" id="fl-water-firewatch" data-water="firewatch" aria-pressed="false" title="Firewatch water: palette body colours, sky horizon at grazing angles">Firewatch</button>
+            <button type="button" class="fl-seg-btn" id="fl-water-classic" data-water="classic" aria-pressed="true" title="Classic water: the green see-through body, lit by the firewatch sun">Classic</button>
           </div>
           <div class="fl-seg" role="group" aria-label="Helm" data-roving>
             <button type="button" class="fl-seg-btn" id="fl-helm-auto" data-helm="auto" aria-pressed="false" title="Autopilot sails the shoreline loop: NIC, City Park, the Resort, gybe, and back">Auto loop</button>
@@ -431,7 +431,7 @@ export function createUI(root, handlers = {}) {
     collapsed: false,
     tod: 'night',
     sea: 'calm',
-    water: 'firewatch',
+    water: 'classic',
     quality: 'auto', qualityTier: 'high', style: 'default',
     autoRake: true,
   };

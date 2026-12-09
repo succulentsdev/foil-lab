@@ -108,7 +108,7 @@ for (const k of C_KEYS) PU['uP_' + k] = { value: P.c[k] };
 for (const k of N_KEYS) PU['uP_' + k] = { value: 0 };
 // water toggle (firewatchAtmosphere.js): 1 = firewatch palette water, 0 = classic DW water. Not a preset
 // key, so setTimeOfDay never resets it; the water shader reads it directly.
-PU.uFwWater = { value: 1 };
+PU.uFwWater = { value: 0 };
 export const PALETTE_GLSL = 'uniform sampler2D uFwRamp; uniform vec3 uFwSunDir;\n'
   + C_KEYS.map((k) => `uniform vec3 uP_${k};`).join(' ') + '\n'
   + N_KEYS.map((k) => `uniform float uP_${k};`).join(' ') + '\n';

@@ -984,7 +984,7 @@ export function start(opts = {}) {
   });
   setAssist(MAN.assist, { quiet: true });   // Full (the old behaviour) unless ?assist= says otherwise
   setWind(Q_WIND || 'steady', { quiet: true });
-  // water toggle: start the UI on the mode the firewatch pass actually installed (?water=classic starts classic; ?fw=0 is classic)
+  // water toggle: start the UI on the mode the firewatch pass actually installed (classic by default; ?water=firewatch opts in; ?fw=0 is classic)
   if (fw && fw.water && isFn(ui, 'setWater')) ui.setWater(fw.water);
   // keep a URL ?quality= / #quality= in step with the choice (it outranks storage), reloading if asked
   function setUrlQuality(choice, reload, saved = false) {
