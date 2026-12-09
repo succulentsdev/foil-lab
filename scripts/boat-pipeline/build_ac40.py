@@ -292,9 +292,9 @@ NU = 36
 
 # Appendage / rig stations
 X_FOIL = -0.05 * SX              # cant axis just aft of the mast
-FOIL_TIP_Z = -3.35               # wing root: 3.50 m draft to the drooped wing tips
+FOIL_TIP_Z = -2.98               # blueprint draft 2.98 m (foils down)
 X_MAST = 0.40 * SX
-MAST_LEN = 17.92
+MAST_LEN = 18.00
 MAST_RAKE = math.radians(3.0)
 SPREADER_H = 9.30
 SPREADER_L = 1.00
