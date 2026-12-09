@@ -214,7 +214,7 @@ F_CHINE_ST = [0.55, 0.535, 0.523, 0.518, 0.511, 0.48, 0.409, 0.3, 0.172, 0.085, 
 # topside becomes a concave cove sweeping in from the wide shoulder (tulip section, as in the head-on GB1 photo) and the
 # diagonal chine crease reads as the shadow line in the side photos. 0 = chine under the deck edge (aft, midships).
 #              x/LOA: 0.0  0.1  0.2  0.3  0.4  0.5   0.6   0.7   0.8   0.9   1.0
-Z_SCOOP_ST = [0.0, 0.05, 0.20, 0.45, 0.62, 0.72, 0.72, 0.62, 0.50, 0.38, 0.20]
+Z_SCOOP_ST = [0.0, 0.0, 0.04, 0.08, 0.12, 0.14, 0.28, 0.50, 0.62, 0.50, 0.20]
 SCOOP = _st(Z_SCOOP_ST)
 DECK_CROWN_SHARE = 0.6           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
 
@@ -231,14 +231,14 @@ SHEER = _st(Z_SHEER_ST)
 # a long forefoot into the tall stem, and rising aft to a transom with real structural depth
 KEEL = _st(Z_KEEL_ST)
 # height of the rounded central bustle (skeg) above the keel line, and its half-width
-BUSTLE = _sx([(-5.90, 0.05), (-4.80, 0.12), (-3.50, 0.26), (-1.50, 0.34), (1.00, 0.34), (2.80, 0.26),
-              (3.80, 0.14), (4.60, 0.05), (5.20, 0.01), (5.90, 0.00)])
-BUSTLE_W = _sx([(-5.90, 0.22), (-4.50, 0.28), (-2.00, 0.33), (0.00, 0.34), (2.50, 0.29), (3.80, 0.18),
-                (4.60, 0.09), (5.20, 0.04), (5.90, 0.02)])
+BUSTLE = _sx([(-5.90, 0.05), (-4.80, 0.10), (-3.50, 0.18), (-1.50, 0.22), (1.00, 0.22), (2.80, 0.18),
+              (3.80, 0.12), (4.60, 0.06), (5.20, 0.02), (5.90, 0.00)])   # central keel blade (head-on photo)
+BUSTLE_W = _sx([(-5.90, 0.20), (-4.50, 0.24), (-2.00, 0.30), (0.00, 0.32), (2.50, 0.30), (3.80, 0.24),
+                (4.60, 0.16), (5.20, 0.09), (5.90, 0.03)])
 # flank exponent below the chine: < 1 tucks the side deeply inward (concave undercut) into the bustle,
 # easing to a plain V at the bow
-FLANK_P = _sx([(-5.90, 0.80), (-4.50, 0.58), (-1.00, 0.50), (2.00, 0.56), (3.60, 0.72), (4.60, 0.88),
-               (5.90, 0.95)])
+FLANK_P = _sx([(-5.90, 0.90), (-4.50, 0.85), (-1.00, 0.80), (2.00, 0.80), (3.60, 0.82), (4.60, 0.88),
+               (5.90, 0.95)])   # shallow, slightly concave V from chine to blade (~20 deg deadrise)
 SPINE_W = 0.48                   # half-width of the raised centre spine (aft of the foredeck)
 DECK = _st(Z_DECK_ST)
 # Lean forward hull (Grant, Dec 8): forward 35 % about 20-25 % shallower, a finer knife V-entry and a
@@ -314,7 +314,7 @@ def edge_hb(x):
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
     dr = min(1.0, (interp(SHEER, x) - chine_z(x)) / 0.22)          # the shoulder closes up into the ducktail
-    return 0.045 * s * max(dr, 0.35), 0.012 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
+    return 0.045 * s * max(dr, 0.35), 0.05 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
 
 
 def chine_hb(x):
