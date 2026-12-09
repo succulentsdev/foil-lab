@@ -53,6 +53,27 @@ namespace FoilLab.Tests
             if (side) Assert.Greater(root.tau, 0.05f, "crew side smoothing");
             foreach (var e in b.Meshes) Assert.That(JsonUtility.FromJson<ClassExtra>(e.Extra).node, Is.InRange(0, root.nodes.Length - 1), e.Name);
         }
+        // 7d-2d: FantasyWinds.cs is a hand port of each map's windField(); every golden sample (x z t -> speed direction turbulence updraft drag) must come back
+        [TestCase("bioluminescent-trench", 2400)] [TestCase("sunken-megacity", 2880)] [TestCase("cloud-sea", 3000)] [TestCase("volcanic-caldera", 2600)] [TestCase("antarctic-labyrinth", 2880)]
+        [TestCase("flooded-canopy", 1600)] [TestCase("prismatic-salt-flats", 3000)] [TestCase("astral-coral-reverie", 2600)] [TestCase("clockwork-lotus", 2400)] [TestCase("chromatic-mirage", 2600)]
+        public void FantasyWindMatchesWeb(string id, double tile)
+        {
+            var wp = Baked(Path.Combine("fantasy", $"fantasy-{id}-wind.json"));
+            var f = FantasyWinds.Create(id, File.Exists(wp) ? File.ReadAllText(wp) : null, tile);
+            Assert.IsNotNull(f, id);
+            var ci = CultureInfo.InvariantCulture; int n = 0;
+            foreach (var line in File.ReadAllLines(Path.Combine(Golden.Dir, $"FantasyWind-{id}.txt")))
+            {
+                if (line.StartsWith("#") || line.Trim().Length == 0) continue;
+                var q = line.Split(' '); var v = new double[q.Length]; for (int i = 0; i < q.Length; i++) v[i] = double.Parse(q[i], ci);
+                var r = f(v[0], v[1], v[2]);
+                Assert.AreEqual(v[3], r.speed, 1e-6, $"{id} speed @{line}"); Assert.AreEqual(v[4], r.direction, 1e-6, $"{id} direction @{line}");
+                Assert.AreEqual(v[5], r.turbulence, 1e-6, $"{id} turbulence @{line}"); Assert.AreEqual(v[6], r.updraft, 1e-6, $"{id} updraft @{line}");
+                if (v.Length > 7) Assert.AreEqual(v[7], r.drag, 1e-6, $"{id} drag @{line}");
+                n++;
+            }
+            Assert.Greater(n, 100, id);
+        }
         [Serializable] sealed class FantasyMetaProbe { public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
         // extract_fantasy.mjs (7d): each fantasy map's tile as buildScene() builds it, fx options in the material extras, metadata beside it
         [TestCase("bioluminescent-trench")] [TestCase("sunken-megacity")] [TestCase("cloud-sea")] [TestCase("volcanic-caldera")] [TestCase("antarctic-labyrinth")]

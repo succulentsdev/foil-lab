@@ -13,7 +13,7 @@ namespace FoilLab
 {
     public sealed class FantasyMapView : MonoBehaviour
     {
-        [Serializable] public sealed class MapAssets { public string id; [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake; [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta; }
+        [Serializable] public sealed class MapAssets { public string id; [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake; [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta; [Tooltip("Data/Baked/fantasy/fantasy-<id>-wind.json")] public TextAsset wind; }
         [SerializeField] MapAssets[] maps;
         [Tooltip("FoilLab/FantasyFx, FantasySky, FantasyWater, FantasyParticles and FantasyTrail (found by name if empty)")] [SerializeField] Shader fxShader, skyShader, waterShader, particleShader, trailShader;
         [SerializeField] SimRunner runner;
@@ -45,7 +45,7 @@ namespace FoilLab
         readonly List<GameObject> _hidden = new List<GameObject>();
         GameObject _sky; Material _skyMat;
         FantasyParticles _particles; FantasyTrail _trail;
-        /// <summary>The map's windField(x, z, t) in tile coordinates (7d-2c ports the ten maps'). Until then: the slider's wind, straight.</summary>
+        /// <summary>The map's windField(x, z, t) in tile coordinates (FantasyWinds, 7d-2d). Falls back to the slider's wind, straight.</summary>
         public Func<float, float, float, FantasyWind> WindField = (x, z, t) => new FantasyWind { Speed = 1, Direction = -Mathf.PI / 2 };
         GameObject _water; Material _waterMat; Mesh _waterMesh;
         readonly Vector4[] _waveA = new Vector4[14], _waveB = new Vector4[14];
@@ -75,6 +75,7 @@ namespace FoilLab
             Id = a.id;
             _meta = JsonUtility.FromJson<Meta>(a.meta.text.Replace("\"params\"", "\"params_\""));
             Tile = _meta.tile; if (_meta.spawn != null) Spawn = new Vector2(_meta.spawn.x, _meta.spawn.z);
+            { var wf = FantasyWinds.ForView(a.id, a.wind != null ? a.wind.text : null, Tile); if (wf != null) WindField = wf; }
             _bake = TerrainBake.Read(a.bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
             // the lake world gives way to the map (runtime.js hideLakeWorld)
             foreach (var go in new[] { FindFirstObjectByType<EnvironmentView>()?.gameObject, FindFirstObjectByType<TerrainView>()?.gameObject })
