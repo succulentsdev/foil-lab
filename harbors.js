@@ -1,0 +1,126 @@
+// harbors.js — landmarks for the harbour / ocean areas (?lake=sydney, goldengate, ocean, ...), from assets/harbors.json.
+//
+// createLandmarks(scene, { area, heightAt, isWater }) → { group, setShift(x, z), setMode('day'|'night'), update(), points,
+//   obstacles, footprints, nightLights, dispose }   (same shape app.js uses for the CdA landmarks.js)
+// Kinds (all positions lat/lon via latLonToWorld; `k`):
+//   suspension {at, bearing, main, side, towerH, deckH, width, color}   arch {at, bearing, span, archH, deckH, width}
+//   opera {at, bearing}   tower {shape: needle|cyl|box|pyramid, at, h, r, color}   lighthouse {at, h, r, bands}
+//   fort {at, w, d, h, color, towerH}   cluster {at, r, n, hMin, hMax, seed}  (a skyline of boxes)
+// Bridges are built at WORLD_SCALE (so they meet the scaled shores); buildings keep real size at scaled positions.
+// Terrain-dependent placement uses heightAt (+ on land). Visual only: no physics, no collision.
+import * as THREE from 'three';
+import { latLonToWorld, bearingToDir, WORLD_SCALE } from './world.js';
+
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0.05, ...o });
+const rng = (seed) => { let s = (seed * 9301 + 49297) % 233280; return () => ((s = (s * 9301 + 49297) % 233280) / 233280); };
+const yawOf = (deg) => { const d = bearingToDir(deg); return Math.atan2(-d.z, d.x); };   // local +x → compass bearing
+
+let DATA = {};
+try { DATA = await (await fetch(new URL('./assets/harbors.json', import.meta.url))).json(); } catch (e) { /* no data: empty scene */ }
+
+export function createLandmarks(scene, opts = {}) {
+  const id = opts.area && opts.area.harbor;
+  const group = new THREE.Group(); group.name = `harbor-${id || 'none'}`;
+  const api = { group, points: [], obstacles: [], footprints: [], nightLights: [], setShift() {}, setMode() {}, update() {}, dispose() {} };
+  const data = DATA[id];
+  if (!data) return api;
+  const hAt = typeof opts.heightAt === 'function' ? opts.heightAt : () => 0;
+  const ground = (x, z) => Math.max(0, hAt(x, z) || 0);
+  const owned = [], night = [];   // night: materials lit in Night mode
+  const own = (o) => { owned.push(o); return o; };
+  const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const g = own(new THREE.BoxGeometry(w, h, d)); const o = new THREE.Mesh(g, m); o.position.set(x, y + h / 2, z); return o; };
+  const cyl = (r0, r1, h, m, x = 0, y = 0, z = 0, seg = 16) => { const g = own(new THREE.CylinderGeometry(r1, r0, h, seg)); const o = new THREE.Mesh(g, m); o.position.set(x, y + h / 2, z); return o; };
+  const place = (L, yaw = 0, sc = 1) => {   // a group at the landmark's lat/lon, on the ground
+    const g = new THREE.Group(), p = latLonToWorld(L.at[0], L.at[1]);
+    g.position.set(p.x, 0, p.z); g.rotation.y = yaw; g.scale.setScalar(sc); g.name = L.name || L.k; g.userData.p = p;
+    group.add(g); return g;
+  };
+  const beaconLight = (g, y, color) => { const m = own(new THREE.MeshBasicMaterial({ color, fog: false })); const o = new THREE.Mesh(own(new THREE.SphereGeometry(0.9, 8, 6)), m); o.position.y = y; g.add(o); night.push(m); return o; };
+  const cable = (pts, r, m) => new THREE.Mesh(own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 6)), m);
+
+  const kinds = {
+    suspension(L) {   // towers at ±main/2 along local x; deck runs through with side spans; catenary cables + suspenders
+      const g = place(L, yawOf(L.bearing + 90), WORLD_SCALE), m = mat(L.color || '#c0361f', { roughness: 0.6 }), M = L.main, S = L.side, T = L.towerH, D = L.deckH, W = L.width;
+      g.add(box(M + 2 * S, 4.5, W, m, 0, D - 4.5, 0));
+      for (const sx of [-M / 2, M / 2]) {
+        for (const sz of [-W / 2 + 1, W / 2 - 1]) g.add(box(5, T + 20, 5, m, sx, -20, sz));
+        for (const y of [D + 8, (D + T) / 2 + 20, T - 9]) g.add(box(4, 5, W, m, sx, y, 0));
+      }
+      const sag = (x0, x1, y0, y1, ym, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n, x = x0 + (x1 - x0) * t, y = y0 + (y1 - y0) * t - 4 * (ym) * t * (1 - t); return new THREE.Vector3(x, y, 0); });
+      const top = T - 5, low = D + 3, mid = (top - low) * 0.95;
+      for (const sz of [-W / 2 - 0.6, W / 2 + 0.6]) {
+        const spans = [[-M / 2 - S, -M / 2, D + 1, top, 0], [-M / 2, M / 2, top, top, mid], [M / 2, M / 2 + S, top, D + 1, 0]];
+        for (const [x0, x1, y0, y1, ym] of spans) {
+          const pts = sag(x0, x1, y0, y1, ym).map((v) => (v.z = sz, v)); g.add(cable(pts, 1.2, m));
+          if (ym > 0) { const pos = []; for (let i = 3; i < pts.length - 2; i++) pos.push(pts[i].x, pts[i].y, sz, pts[i].x, D - 1, sz); const lg = own(new THREE.BufferGeometry()); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.add(new THREE.LineSegments(lg, own(new THREE.LineBasicMaterial({ color: new THREE.Color(L.color || '#c0361f') })))); }
+        }
+      }
+      for (const sx of [-M / 2, M / 2]) beaconLight(g, T + 3, 0xff3030).position.x = sx;
+    },
+    arch(L) {   // steel through-arch: two parabolic chords, hangers, deck, four granite pylons
+      const g = place(L, yawOf(L.bearing), WORLD_SCALE), m = mat('#7c8186', { roughness: 0.7 }), s = L.span, H = L.archH, D = L.deckH, W = L.width, ch = (a, dy) => Array.from({ length: 33 }, (_, i) => { const t = i / 32 * 2 - 1; return new THREE.Vector3(t * s / 2, D + (H - D) * (1 - t * t) + dy, a); });
+      g.add(box(s + 360, 6, W, m, 0, D - 6, 0));
+      const pos = [];
+      for (const z of [-W / 2 + 4, W / 2 - 4]) {
+        g.add(cable(ch(z, 0), 3.2, m)); g.add(cable(ch(z, -14 * 0.6), 3.2, m).translateY(-8));
+        for (let i = 2; i < 31; i++) { const v = ch(z, 0)[i]; pos.push(v.x, v.y, z, v.x, D, z); }
+      }
+      const lg = own(new THREE.BufferGeometry()); lg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.add(new THREE.LineSegments(lg, own(new THREE.LineBasicMaterial({ color: 0x6d7378 }))));
+      for (const sx of [-s / 2, s / 2]) for (const sz of [-W / 2 - 4, W / 2 + 4]) g.add(box(16, 89, 14, mat('#a9a08f'), sx, -10, sz));
+    },
+    opera(L) {   // podium + paired shell sails stepping down toward the harbour (quarter-spheres)
+      const g = place(L, yawOf(L.bearing + 90)), white = mat('#f0ece2', { roughness: 0.35, emissive: 0x000000 }), pod = mat('#c9b99a');
+      g.add(box(120, 8, 185, pod, 0, -6, 0));
+      const sailGeo = own(new THREE.SphereGeometry(1, 20, 14, 0, Math.PI, 0, Math.PI / 2));
+      [[-26, 67, 38, 30], [-2, 52, 36, 36], [24, 40, 34, 30], [48, 28, 26, 26]].forEach(([z, h, w, len], i) => {
+        for (const side of [-1, 1]) {
+          const sail = new THREE.Mesh(sailGeo, white); sail.scale.set(w * 0.8, h, len * 1.25); sail.position.set(side * (14 + i * 2), 2, z * 1.1);
+          sail.rotation.set(side * 0.30, side > 0 ? Math.PI / 2 : -Math.PI / 2, 0); sail.rotation.order = 'YXZ'; g.add(sail);
+        }
+      });
+      night.push(white);
+    },
+    tower(L) {
+      const g = place(L), m = mat(L.color || '#d8d8d0'), h = L.h, r = L.r, y = ground(g.userData.p.x, g.userData.p.z); g.position.y = y - 2;
+      if (L.shape === 'pyramid') { const o = new THREE.Mesh(own(new THREE.ConeGeometry(r * 1.45, h, 4)), m); o.position.y = h / 2; o.rotation.y = Math.PI / 4; g.add(o); g.add(box(5, 40, r * 2.4, m, -r * 0.9, h * 0.5, 0)); g.add(box(5, 40, r * 2.4, m, r * 0.9, h * 0.5, 0)); }
+      else if (L.shape === 'box') { g.add(box(r * 2.2, h * 0.8, r * 2.2, m)); g.add(cyl(r * 0.5, r * 0.7, h * 0.2, mat('#6e6a5e'), 0, h * 0.8, 0, 4)); }
+      else if (L.shape === 'needle') { g.add(cyl(r * 1.5, r, h * 0.9, m)); g.add(cyl(L.podR || 12, L.podR || 12, 14, mat('#c9a24a', { emissive: 0x000000 }), 0, h * (L.podAt || 0.8), 0, 20)); g.add(cyl(0.6, 1.2, h * 0.28, m, 0, h * 0.78, 0, 8)); beaconLight(g, h * 1.04, 0xff3030); }
+      else { g.add(cyl(r * 1.15, r, h, m)); g.add(cyl(r * 1.3, r * 1.3, 4, mat('#b8ad98'), 0, h - 2, 0, 16)); }
+    },
+    lighthouse(L) {
+      const g = place(L), r = L.r, h = L.h, y = ground(g.userData.p.x, g.userData.p.z); g.position.y = y - 1;
+      const white = mat('#f4f1ea', { roughness: 0.5 }), red = mat('#c23a2c');
+      const n = L.bands || 0; if (n) { const bh = h / (n * 2); for (let i = 0; i < n * 2; i++) g.add(cyl(r * (1.2 - 0.3 * (i / (n * 2))), r * (1.2 - 0.3 * ((i + 1) / (n * 2))), bh, i % 2 ? red : white, 0, i * bh, 0, 14)); } else g.add(cyl(r * 1.25, r * 0.85, h, white, 0, 0, 0, 14));
+      g.add(cyl(r * 1.3, r * 1.3, 0.8, mat('#2b2b2b'), 0, h, 0, 14)); g.add(cyl(r * 0.7, r * 0.7, r * 1.4, mat('#cfe8f0', { transparent: true, opacity: 0.55 }), 0, h + 0.8, 0, 12));
+      const cap = new THREE.Mesh(own(new THREE.ConeGeometry(r * 0.95, r * 1.2, 12)), red); cap.position.y = h + 0.8 + r * 2; g.add(cap);
+      beaconLight(g, h + 0.8 + r * 0.7, 0xfff0b0);
+    },
+    fort(L) {
+      const g = place(L), y = ground(g.userData.p.x, g.userData.p.z); g.position.y = y; g.rotation.y = L.bearing != null ? yawOf(L.bearing) : 0;
+      const m = mat(L.color || '#a99a7c'), w = L.w, d = L.d, h = L.h, t = 3.5;
+      g.add(box(w, h, d, m)); g.add(box(w * 0.7, h * 0.55, d * 0.6, mat('#8f8268'), 0, h, 0));
+      for (const [x, z] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) g.add(cyl(t * 1.2, t * 1.2, h * 1.25, m, x, 0, z, 10));
+      if (L.towerH) { g.add(cyl(3.2, 2.6, L.towerH, mat('#e4dfd2'), w * 0.2, h, 0, 12)); beaconLight(g, h + L.towerH + 2, 0xfff0b0).position.x = w * 0.2; }
+    },
+    cluster(L) {   // a skyline: n boxes, tallest toward the centre
+      const p = latLonToWorld(L.at[0], L.at[1]), R = rng(L.seed || 1), n = L.n, geo = own(new THREE.BoxGeometry(1, 1, 1));
+      const m = own(mat('#9fa6ad', { roughness: 0.55, metalness: 0.2, emissive: 0x000000 })); night.push(m);
+      const im = new THREE.InstancedMesh(geo, m, n), M4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color(), up = new THREE.Vector3(0, 1, 0);
+      for (let i = 0; i < n; i++) {
+        const a = R() * Math.PI * 2, rr = L.r * Math.sqrt(R()) * WORLD_SCALE, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr, k = 1 - rr / (L.r * WORLD_SCALE);
+        const h = L.hMin + (L.hMax - L.hMin) * Math.pow(R(), 1.6) * (0.35 + 0.65 * k), w = 18 + R() * 26, d = 18 + R() * 26, y = ground(x, z);
+        if (y <= 0.3) { M4.makeScale(0, 0, 0); } else M4.compose(new THREE.Vector3(x, y - 3 + h / 2, z), q.setFromAxisAngle(up, R() * Math.PI), new THREE.Vector3(w, h + 3, d));
+        im.setMatrixAt(i, M4); im.setColorAt(i, c.setHSL(0.58 + R() * 0.08, 0.06 + R() * 0.1, 0.55 + R() * 0.3));
+      }
+      im.name = L.name || 'cluster'; im.frustumCulled = false; group.add(im);
+    },
+  };
+  for (const L of data.landmarks || []) { const f = kinds[L.k]; if (f) try { f(L); } catch (e) { console.warn('harbor landmark', L.name, e); } }
+  group.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.userData.nearOnly = false; } });
+  for (const L of data.landmarks || []) if (L.name) api.points.push({ name: L.name, ...latLonToWorld(L.at[0], L.at[1]) });
+
+  api.setShift = (x, z) => { group.position.set(x || 0, 0, z || 0); group.updateMatrixWorld(true); };
+  api.setMode = (m) => { for (const x of night) { if (x.emissive) { x.emissive.set(0xffc880); x.emissiveIntensity = m === 'night' ? 0.55 : 0; } else x.visible = true; } };
+  api.dispose = () => { scene.remove(group); owned.forEach((o) => o.dispose && o.dispose()); };
+  return api;
+}

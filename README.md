@@ -79,6 +79,13 @@ the lake or map and the graphics (Firewatch or Lite). If the scene is blank
 white on a weak machine, pick Lite. A link can skip the title:
 `?boat=ac75&lake=tahoe&quality=high` or `?boat=hobie&map=cloud-sea`.
 
+**Harbours and open ocean** (`?lake=ocean`, `sydney`, `goldengate`): coastlines, hills and
+landmarks live in `assets/harbors.json`. `python -I tools/bake_area_dem.py /tmp/dem sydney` bakes
+them offline (no DEM tiles) and `harbors.js` builds the landmarks (bridges, Opera House, towers,
+lighthouses, forts, skylines). The ocean level starts in the Deep ocean water preset with chop on.
+Coastlines are stylised, not surveyed. To add a harbour: an entry in `areas.js` and in
+`tools/bake_area_dem.py` AREAS (same origin and bearing), then its block in `harbors.json`.
+
 **Race to Alaska** (`?lake=r2ak`): Port Townsend → Victoria → Seymour Narrows →
 Bella Bella → Ketchikan, compressed into one channel. Sail through the start
 gate to start the clock; the light beam marks the next gate. The checked-in

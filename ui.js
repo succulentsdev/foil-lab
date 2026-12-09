@@ -322,7 +322,7 @@ function markup() {
         <section class="fl-sec" aria-labelledby="fl-h-scene">
           <h3 class="fl-sec-h" id="fl-h-scene">Scene</h3>
           <label class="fl-qrow"><span class="fl-q-k">Sky</span><select class="fl-select" id="fl-sel-sky">${SKY_OPTS.map(o => `<option value="${o}">${o[0].toUpperCase() + o.slice(1)}</option>`).join('')}</select></label>
-          <label class="fl-qrow"><span class="fl-q-k">Lake</span><select class="fl-select" id="fl-sel-lake"><optgroup label="Lakes">${Object.keys(AREAS).map(o => `<option value="${o}"${o === AREA_ID && !fantasyFromURL() ? ' selected' : ''}>${AREAS[o].name}</option>`).join('')}</optgroup><optgroup label="Fantasy &amp; Mystical">${FANTASY_MAPS.map(m => `<option value="fantasy:${m.id}"${m.id === fantasyFromURL() ? ' selected' : ''}>${m.name}</option>`).join('')}</optgroup></select></label>
+          <label class="fl-qrow"><span class="fl-q-k">Lake</span><select class="fl-select" id="fl-sel-lake"><optgroup label="Lakes, harbours &amp; ocean">${Object.keys(AREAS).map(o => `<option value="${o}"${o === AREA_ID && !fantasyFromURL() ? ' selected' : ''}>${AREAS[o].name}</option>`).join('')}</optgroup><optgroup label="Fantasy &amp; Mystical">${FANTASY_MAPS.map(m => `<option value="fantasy:${m.id}"${m.id === fantasyFromURL() ? ' selected' : ''}>${m.name}</option>`).join('')}</optgroup></select></label>
           <label class="fl-qrow"><span class="fl-q-k">Water</span><select class="fl-select" id="fl-sel-water">${Object.keys(WATER_OPTS).map(o => `<option value="${o}">${WATER_OPTS[o]}</option>`).join('')}</select></label>
         </section>
 

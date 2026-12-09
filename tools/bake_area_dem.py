@@ -14,16 +14,19 @@ Source: AWS Terrain Tiles (Mapzen "terrarium" PNG, public, no key):
 Output (same format as CDABlenderProject/pipeline/export_sim_dem.py for cda-*.png):
   assets/areas/<id>-near|mid|far.png, frame = areas.js origin/bearing, pixel (i, j) centre =
   (-half + (i+.5)*px, -half + (j+.5)*px), R*256+G = (h - lakeLevel + 200) * 10, B > 127 = water.
+Harbours (assets/harbors.json, offline): coastlines + hills are hand-authored (lat/lon polygons, gaussian hills), no DEM
+tiles needed. Areas listed there are baked by harbor_height(); see areas.js for the matching entries.
 Water = flood fill from the origin through pixels within `tol` m of the lake level sampled at the origin
 (hydro-flattened lakes/rivers in the DEM), so other basins and low fields stay land.
 """
 import io
+import json
 import sys
 import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,6 +40,10 @@ AREAS = {
     "sfbay": dict(lat=37.8600, lon=-122.3450, bearing=100, tol=0.6, level=0.0),
     "garda": dict(lat=45.8450, lon=10.8550, bearing=200, tol=1.0),
     "hoodriver": dict(lat=45.7190, lon=-121.5000, bearing=90, tol=1.0),
+    # harbours: coastline / hills in assets/harbors.json (keep origin + bearing in sync with areas.js)
+    "ocean": dict(lat=36.0, lon=-125.0, bearing=0, tol=0.3, level=0.0),
+    "sydney": dict(lat=-33.8545, lon=151.2340, bearing=265, tol=0.3, level=0.0),
+    "goldengate": dict(lat=37.8280, lon=-122.4480, bearing=252, tol=0.3, level=0.0),
     # race: keep course (geo m, x north / z east) in sync with areas.js AREAS.r2ak.race.gates
     "r2ak": dict(lat=50.1367, lon=-125.3533, bearing=0, tol=1.0, level=0.0, race=dict(
         course=[(-2100, 1900), (-900, 300), (700, -500), (1300, -2100), (2250, -2250)],
@@ -46,6 +53,7 @@ AREAS = {
                    (52.1600, -128.1330, 345, 750), (55.3370, -131.6470, 315, 750)])),
 }
 OFFLINE = False
+HARBORS = json.loads((ROOT / "assets" / "harbors.json").read_text()) if (ROOT / "assets" / "harbors.json").exists() else {}
 # name: (half geo m, pixels, zoom, water clamp m) - as export_sim_dem.py
 LEVELS = {"near": (1600, 1024, 14, -0.2), "mid": (8000, 1024, 12, -1.0), "far": (40000, 512, 10, None)}
 
@@ -140,16 +148,51 @@ def race_height(a, raw, gx, gz, z):
     return h * t + np.minimum(h, -6) * (1 - t)
 
 
+def latlon_to_geo(a, lat, lon):
+    north = np.radians(np.asarray(lat) - a["lat"]) * R_EARTH
+    east = np.radians(np.asarray(lon) - a["lon"]) * R_EARTH * np.cos(np.radians(a["lat"]))
+    B = np.radians(a["bearing"])
+    return east * np.sin(B) + north * np.cos(B), east * np.sin(B + np.pi / 2) + north * np.cos(B + np.pi / 2)
+
+
+def harbor_height(a, H, gx, gz, px):
+    """Procedural harbour heights (m above sea) on the geo grid gx, gz (rows run along +z, columns along +x)."""
+    n = gx.shape[0]
+    half = -gx[0, 0] + px / 2
+    water = np.full((n, n), H.get("base", "land") == "water")
+    for op in H.get("ops", []):  # polygons in order: later ones paint over earlier ones
+        pts = [latlon_to_geo(a, la, lo) for la, lo in op["p"]]
+        img = Image.new("L", (n, n), 0)
+        ImageDraw.Draw(img).polygon([((x + half) / px - 0.5, (z + half) / px - 0.5) for x, z in pts], fill=1)
+        m = np.asarray(img, bool)
+        water = np.where(m, op["t"] == "water", water)
+    dl = ndi.distance_transform_edt(~water) * px  # land: distance from the water
+    dw = ndi.distance_transform_edt(water) * px   # water: distance from the land
+    base = H.get("baseH", 20.0)
+    n1, n2 = _noise(gx, gz, 11, 120, 1200), _noise(gx, gz, 12, 400, 4000)
+    land = 0.8 + np.minimum(dl * 0.05, 3.0) + base * np.clip((dl - 40) / 700, 0, 1) * (0.7 + 0.3 * n2) + 2.0 * n1 * np.clip(dl / 100, 0, 1)
+    for lat, lon, h, r, *e in H.get("hills", []):
+        x0, z0 = latlon_to_geo(a, lat, lon)
+        k = e[0] if e else 2.0
+        land = land + h * np.exp(-(np.hypot(gx - x0, gz - z0) / r) ** k) * np.clip(dl / 60, 0, 1)
+    sea = -np.minimum(0.5 + dw * 0.04, 25.0)
+    return np.where(water, sea, land)
+
+
 def bake(aid, raw):
     a = AREAS[aid]
     OUT.mkdir(parents=True, exist_ok=True)
     level = a.get("level")
+    harb = HARBORS.get(aid)
     for name, (half, n, z, wclamp) in LEVELS.items():
         px = 2 * half / n
         c = -half + (np.arange(n) + 0.5) * px
         gx, gz = np.meshgrid(c, c)  # rows run along +z
         lat, lon = geo_to_latlon(a, gx, gz)
-        h = race_height(a, raw, gx, gz, z) if "race" in a else sample(raw, lat, lon, z)
+        if harb is not None:
+            h = harbor_height(a, harb, gx, gz, px)
+        else:
+            h = race_height(a, raw, gx, gz, z) if "race" in a else sample(raw, lat, lon, z)
         ci = n // 2
         if level is None:  # lake level = median DEM height in ~100 m around the origin (near level)
             r = max(1, int(100 / px))
@@ -178,5 +221,7 @@ if __name__ == "__main__":
     args = [x for x in sys.argv[1:] if x != "--offline"]
     raw_dir = Path(args[0])
     for aid in (args[1:] or AREAS):
+        if aid in HARBORS:
+            OFFLINE = True
         print(aid)
         bake(aid, raw_dir / aid)

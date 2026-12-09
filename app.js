@@ -194,6 +194,7 @@ export function start(opts = {}) {
     post: () => import('./post.js'),
     buoys: () => import('./buoys.js'),
     r2ak: () => import('./r2ak.js'),
+    harbors: () => import('./harbors.js'),   // ?lake=sydney / goldengate / ocean landmarks (assets/harbors.json)
     assets: () => import('./assetLoader.js'),
     // optional .hdr / .glb drop-ins (assets/manifest.json); none = no change
     models: () => import('./models/index.js'),  // img2threejs procedural models
@@ -299,11 +300,11 @@ export function start(opts = {}) {
   const isWater = (x, z) => (fantasyOn() ? true : terrain && isFn(terrain, 'isWater') ? terrain.isWater(x + sx(), z + sz()) : true);
   const heightAt = (x, z) => (fantasyOn() ? 0 : terrain && isFn(terrain, 'heightAt') ? terrain.heightAt(x + sx(), z + sz()) : 0);
 
-  const _landmarksMod = LAB || !IS_CDA ? Promise.resolve(null) : load('landmarks');   // start module fetch in parallel with terrain data
+  const _landmarksMod = LAB || !(IS_CDA || AREA.harbor) ? Promise.resolve(null) : load(IS_CDA ? 'landmarks' : 'harbors');   // start module fetch in parallel with terrain data
   const landmarksReady = terrainReady.then((t) => (t ? _landmarksMod : null)).then((mod) => {
     const _t0 = performance.now();
     if (!mod || typeof mod.createLandmarks !== 'function' || !terrain) return null;
-    const lm = safe('createLandmarks', () => mod.createLandmarks(scene, { heightAt, isWater, distanceToShore, quality: FAST_DEV ? 'low' : quality, patchGround: isFn(terrain, 'patchGround') ? terrain.patchGround : undefined }));
+    const lm = safe('createLandmarks', () => mod.createLandmarks(scene, { area: AREA, heightAt, isWater, distanceToShore, quality: FAST_DEV ? 'low' : quality, patchGround: isFn(terrain, 'patchGround') ? terrain.patchGround : undefined }));
     if (!lm) return null;
     if (lm.group) {
       if (!lm.group.parent) scene.add(lm.group);
@@ -1001,6 +1002,14 @@ export function start(opts = {}) {
       else if (win.history && isFn(win.history, 'replaceState')) win.history.replaceState(null, '', u.href);
       if (reload && !isFn(loc, 'replace') && isFn(loc, 'reload')) loc.reload();
     } catch (e) { if (reload && isFn(loc, 'reload')) loc.reload(); }
+  }
+  // area default water + sea (areas.js AREA.water / AREA.sea): the open-ocean level starts in the ocean preset with chop on
+  if (AREA.water && WATER_LOOKS[AREA.water] && !LAB) {
+    const W = WATER_LOOKS[AREA.water];
+    setWaterLook(W.c, W.n); waterAmp = W.amp;
+    if (isFn(waves, 'setAmpScale')) waves.setAmpScale(W.amp);
+    if (AREA.sea && isFn(waves, 'setMode')) { waves.setMode(AREA.sea); ui.setSea(waves.mode); }
+    if (isFn(ui, 'setScene')) ui.setScene('water', AREA.water);
   }
   ui.setFoil(sim.ctl.foil);
   if (isFn(ui, 'setQuality')) ui.setQuality(Q.choice, tier);
