@@ -40,6 +40,21 @@ namespace FoilLab
         /// <summary>True while a class boat's own model is shown (BoatDebugView hides its stand-in then).</summary>
         public bool ReplacesDebug => _active != null;
 
+        /// <summary>The shown class model's root (null when none): GlbBoatView hangs the glb hull on it.</summary>
+        public Transform ActiveRoot => _active?.Root;
+
+        /// <summary>Hide the model's meshes with these names (none given: the ones named hull*), as attachClassHulls does for a glb hull.</summary>
+        public void HideMeshes(string[] names)
+        {
+            if (_active == null) return;
+            foreach (var r in _active.Root.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                bool inGlb = false; for (var t = r.transform.parent; t != null && t != _active.Root; t = t.parent) if (t.name.StartsWith("glb-")) inGlb = true;
+                if (inGlb) continue;
+                if (names != null && names.Length > 0 ? Array.IndexOf(names, r.gameObject.name) >= 0 : r.gameObject.name.StartsWith("hull")) r.enabled = false;
+            }
+        }
+
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { Build(); }

@@ -1,0 +1,423 @@
+{
+ "boats": [
+  {
+   "slug": "laser-dinghy",
+   "name": "Laser Dinghy",
+   "classId": "ilca",
+   "model": "models/boats/laser-dinghy/model.glb",
+   "replace": [
+    "hull_ilca",
+    "cockpit_ilca"
+   ],
+   "waterlineY": 0.12,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.75,
+      0.28,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -2.1201,
+      0.22,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      0.3017,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ac75",
+   "name": "AC75",
+   "classId": "ac75",
+   "model": "models/boats/ac75/model.glb",
+   "replace": [
+    "hull_ac75",
+    "hull_bustle",
+    "stripe_ac75",
+    "pad_ac75"
+   ],
+   "waterlineY": 0.55,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      1.8009,
+      1.25,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -10.5984,
+      -0.15,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      0.4968,
+      0.7,
+      -2.2
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      0.4968,
+      0.7,
+      2.2
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "ac50",
+   "name": "AC50",
+   "classId": "ac50",
+   "model": "models/boats/ac50/model.glb",
+   "replace": [
+    "hull_ac50",
+    "beam_ac50",
+    "pod_ac50",
+    "net_ac50"
+   ],
+   "waterlineY": 0.35,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      1.005,
+      1.25,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -7.605,
+      -0.05,
+      -3.803
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -7.605,
+      -0.05,
+      3.803
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      0.795,
+      0.25,
+      -3.5489
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      0.795,
+      0.25,
+      3.5489
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "49er",
+   "name": "49er",
+   "classId": "49er",
+   "model": "models/boats/49er/model.glb",
+   "replace": [],
+   "waterlineY": 0.14,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.5988,
+      0.33,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -2.495,
+      0.16,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      0.3493,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "hobie-16",
+   "name": "Hobie 16",
+   "classId": "hobie16",
+   "model": "models/boats/hobie-16/model.glb",
+   "replace": [
+    "hull_hobie16",
+    "frame_hobie16",
+    "tramp_hobie16"
+   ],
+   "waterlineY": 0.245,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.49,
+      0.6545,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.4551,
+      1.1533,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -2.59,
+      0.29,
+      -1.005
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -2.59,
+      0.29,
+      1.005
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "j-class",
+   "name": "J-Class",
+   "classId": "jclass",
+   "model": "models/boats/j-class/model.glb",
+   "replace": [],
+   "waterlineY": 1.3,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      2.4,
+      1.63,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      2.4,
+      2.95,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -9.8,
+      -0.55,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "18ft-skiff",
+   "name": "18ft Skiff",
+   "classId": "skiff18",
+   "model": "models/boats/18ft-skiff/model.glb",
+   "replace": [],
+   "waterlineY": 0.13,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.3,
+      0.469,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.271,
+      1.018,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder",
+     "p": [
+      -3.395,
+      0.4,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Centerboard",
+     "p": [
+      -0.25,
+      -0.129,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "nacra-17",
+   "name": "Nacra 17",
+   "classId": "nacra17",
+   "model": "models/boats/nacra-17/model.glb",
+   "replace": [],
+   "waterlineY": 0.12,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      0.03,
+      0.4832,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      0.0147,
+      0.7026,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -2.685,
+      0.2,
+      -1.115
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -2.685,
+      0.2,
+      1.115
+     ]
+    },
+    {
+     "name": "Daggerboard_Port",
+     "p": [
+      -0.62,
+      0.412,
+      -1.132
+     ]
+    },
+    {
+     "name": "Daggerboard_Stbd",
+     "p": [
+      -0.62,
+      0.412,
+      1.132
+     ]
+    }
+   ]
+  },
+  {
+   "slug": "imoca",
+   "name": "IMOCA 60 (foiling)",
+   "classId": "imoca",
+   "model": "models/boats/imoca/model.glb",
+   "replace": [],
+   "waterlineY": 0.4,
+   "pivots": [
+    {
+     "name": "Pivot_Mast",
+     "p": [
+      -0.75,
+      1.9925,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Boom",
+     "p": [
+      -0.806,
+      2.7906,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Keel",
+     "p": [
+      -1.6,
+      -0.0479,
+      0
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Port",
+     "p": [
+      -0.1,
+      0.7126,
+      -2.774
+     ]
+    },
+    {
+     "name": "Pivot_Foil_Stbd",
+     "p": [
+      -0.1,
+      0.7126,
+      2.774
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Port",
+     "p": [
+      -9.3,
+      0.55,
+      -1.55
+     ]
+    },
+    {
+     "name": "Pivot_Rudder_Stbd",
+     "p": [
+      -9.3,
+      0.55,
+      1.55
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -36,7 +36,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 6b-3 Battens, telltales, jib roll, windex, crew and its tiller extension / sheet tail / trapeze wires (HobieSails, HobieCrew, BoatCrewDraw) | **done, awaiting first compile in Unity** |
 | 6c Sail cloth shader (BoatSail), boat.js's bounce / caustic / rim / nav-light / wet-band patch (BoatLit + BoatLookDriver) | **done, awaiting first compile in Unity** |
 | 7a Class boats (classBoats.js, nine models): node-tree bake + animation tracks (extract_class_boats.mjs), ClassBoatView playback | **done, awaiting first compile in Unity** |
-| 7b glb boats; 7c other lakes; 7d fantasy maps | after 7a |
+| 7b glb boats (manifest + optional glTFast loader, GlbBoatView) | **done, awaiting first compile in Unity** |
+| 7c other lakes; 7d fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -472,6 +473,16 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   (slerp between samples, nearest across the sail's z-flip, side blended by the smoothed side). `BoatDebugView` hides its stand-in then.
   `BoatBakeView.BuildMesh` / `Mat` are shared. `TerrainParityTests.ClassBakeReadsAsWritten` checks the bakes (hashes, tree, tracks).
 - Not yet: the AC foil flaps and anything `update(S)` drives beyond those five inputs, the refractive hull pass, the class sails' cloth shader.
+
+### Phase 7b contents: glb boats
+
+- `tools/extract_boat_manifest.mjs`: `assets/models/boats/manifest.json` -> `Data/Baked/boat/glb-boats.json` (nine class stand-ins: slug, class, model path,
+  replaced class meshes, waterline y from `glbWaterlineY` or the spec). The .glb files are never read or baked.
+- `GlbBoatView` (needs the class view): for the sim's class, loads `StreamingAssets/boats/<slug>/model.glb` (copy or symlink `assets/models/boats`),
+  hides the class meshes the glb replaces, raises it to the waterline, and swaps its materials for BoatLit. Loading is `FoilLab.Glb`'s
+  `GlbTFastLoader`, compiled only when glTFast (and, for Draco files, Draco for Unity) is installed; otherwise the procedural hull stays.
+- Assumption to check on first load: glTFast's X flip, undone by a 180 degree turn about y. Not yet: the glb's foil arms / rudders driven in place
+  of the class model's drawn foils (`glbFoils`), livery, per-material overrides, underwater tint, and the standalone `ac72` / `ac40` boats.
 
 ### Phase 4d-2 contents: landmarks and buoys
 

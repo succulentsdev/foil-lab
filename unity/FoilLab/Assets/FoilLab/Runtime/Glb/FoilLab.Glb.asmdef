@@ -1,0 +1,17 @@
+{
+    "name": "FoilLab.Glb",
+    "rootNamespace": "FoilLab",
+    "references": [ "FoilLab.Runtime", "glTFast" ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [ "FOILLAB_GLTFAST" ],
+    "versionDefines": [
+        { "name": "com.unity.cloud.gltfast", "expression": "", "define": "FOILLAB_GLTFAST" },
+        { "name": "com.atteneder.gltfast", "expression": "", "define": "FOILLAB_GLTFAST" }
+    ],
+    "noEngineReferences": false
+}

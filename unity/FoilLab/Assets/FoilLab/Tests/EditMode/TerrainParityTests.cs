@@ -53,6 +53,17 @@ namespace FoilLab.Tests
             if (side) Assert.Greater(root.tau, 0.05f, "crew side smoothing");
             foreach (var e in b.Meshes) Assert.That(JsonUtility.FromJson<ClassExtra>(e.Extra).node, Is.InRange(0, root.nodes.Length - 1), e.Name);
         }
+        // extract_boat_manifest.mjs: the .glb boats' manifest as GlbBoatView reads it
+        [Test]
+        public void GlbBoatManifestParses()
+        {
+            var m = JsonUtility.FromJson<GlbManifest>(File.ReadAllText(Baked(Path.Combine("boat", "glb-boats.json"))));
+            Assert.AreEqual(9, m.boats.Length);
+            foreach (var b in m.boats) { Assert.IsNotEmpty(b.slug); Assert.IsNotEmpty(b.classId); StringAssert.EndsWith("model.glb", b.model); Assert.GreaterOrEqual(b.waterlineY, 0f); }
+            Assert.AreEqual(1.3f, System.Array.Find(m.boats, b => b.classId == "jclass").waterlineY, 1e-6f, "BOAT_CLASSES jclass hull.glbWaterlineY");
+        }
+        [System.Serializable] sealed class GlbEntry { public string slug, classId, model; public float waterlineY; }
+        [System.Serializable] sealed class GlbManifest { public GlbEntry[] boats; }
         [System.Serializable] sealed class ClassNode { public int parent; public float[] rest; }
         [System.Serializable] sealed class ClassTrack { public int node; public string driver; public float[] xs; public float[][] ms; }
         [System.Serializable] sealed class ClassRoot { public ClassNode[] nodes; public ClassTrack[] tracks; public float tau; }
