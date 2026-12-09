@@ -53,6 +53,7 @@ namespace FoilLab.Tests
             if (side) Assert.Greater(root.tau, 0.05f, "crew side smoothing");
             foreach (var e in b.Meshes) Assert.That(JsonUtility.FromJson<ClassExtra>(e.Extra).node, Is.InRange(0, root.nodes.Length - 1), e.Name);
         }
+        [Serializable] sealed class FantasyMetaProbe { public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
         // extract_fantasy.mjs (7d): each fantasy map's tile as buildScene() builds it, fx options in the material extras, metadata beside it
         [TestCase("bioluminescent-trench")] [TestCase("sunken-megacity")] [TestCase("cloud-sea")] [TestCase("volcanic-caldera")] [TestCase("antarctic-labyrinth")]
         [TestCase("flooded-canopy")] [TestCase("prismatic-salt-flats")] [TestCase("astral-coral-reverie")] [TestCase("clockwork-lotus")] [TestCase("chromatic-mirage")]
@@ -63,11 +64,14 @@ namespace FoilLab.Tests
             StringAssert.Contains($"\"id\":\"{id}\"", meta);
             StringAssert.Contains("\"atmosphere\"", meta);
             StringAssert.Contains("\"waterUniforms\"", meta);
+            StringAssert.Contains("\"w\":[{\"n\":\"uDeep\"", meta);   // the water's resolved uniforms
             StringAssert.Contains("\"u\":[{\"n\":\"uSunDir\"", meta);   // the resolved sky / light / fog uniforms
             var fb = TerrainBake.Read(File.ReadAllBytes(Baked(Path.Combine("fantasy", $"fantasy-{id}.bytes"))), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
             Assert.Greater(fb.Materials.Count, 0);
             foreach (var mi in fb.Materials) { StringAssert.Contains("\"feat\":", mi.json); StringAssert.Contains("\"color\":[", mi.json); }
             Assert.Greater(File.ReadAllLines(Path.Combine(Golden.Dir, $"FantasyWind-{id}.txt")).Length, 100, "wind samples");
+            var fm = JsonUtility.FromJson<FantasyMetaProbe>(meta);
+            Assert.Greater(fm.particles.count, 0, "particles"); Assert.Greater(fm.trail.life, 0f, "trail");
         }
         // extract_boat_manifest.mjs: the .glb boats' manifest as GlbBoatView reads it
         [Test]

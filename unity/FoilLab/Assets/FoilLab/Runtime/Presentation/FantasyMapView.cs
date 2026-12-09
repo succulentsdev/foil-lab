@@ -15,14 +15,14 @@ namespace FoilLab
     {
         [Serializable] public sealed class MapAssets { public string id; [Tooltip("Data/Baked/fantasy/fantasy-<id>.bytes")] public TextAsset bake; [Tooltip("Data/Baked/fantasy/fantasy-<id>.json")] public TextAsset meta; }
         [SerializeField] MapAssets[] maps;
-        [Tooltip("FoilLab/FantasyFx and FoilLab/FantasySky (found by name if empty)")] [SerializeField] Shader fxShader, skyShader;
+        [Tooltip("FoilLab/FantasyFx, FantasySky, FantasyWater, FantasyParticles and FantasyTrail (found by name if empty)")] [SerializeField] Shader fxShader, skyShader, waterShader, particleShader, trailShader;
         [SerializeField] SimRunner runner;
         [SerializeField] Camera viewCamera;
         [Tooltip("Used when FoilLabLaunch.Map is empty")] [SerializeField] string mapId = "";
 
         [Serializable] sealed class UEntry { public string n; public float[] v; }
         [Serializable] sealed class XZ { public float x, z; }
-        [Serializable] sealed class Meta { public string id, name; public float tile = 2400, exposure = 1; public XZ spawn; public UEntry[] u; }
+        [Serializable] sealed class Meta { public string id, name; public float tile = 2400, exposure = 1, waveHeight = 1; public XZ spawn; public UEntry[] u, w; public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
         [Serializable] sealed class FxExtra
         {
             public int feat; public float[] color, color2, emissive, emissive2, rim, params_, params2, detail, sway;
@@ -43,6 +43,13 @@ namespace FoilLab
         readonly List<Mesh> _meshes = new List<Mesh>();
         readonly List<GameObject> _hidden = new List<GameObject>();
         GameObject _sky; Material _skyMat;
+        FantasyParticles _particles; FantasyTrail _trail;
+        /// <summary>The map's windField(x, z, t) in tile coordinates (7d-2c ports the ten maps'). Until then: the slider's wind, straight.</summary>
+        public Func<float, float, float, FantasyWind> WindField = (x, z, t) => new FantasyWind { Speed = 1, Direction = -Mathf.PI / 2 };
+        GameObject _water; Material _waterMat; Mesh _waterMesh;
+        readonly Vector4[] _waveA = new Vector4[14], _waveB = new Vector4[14];
+        readonly double[] _ax = new double[14], _az = new double[14], _ak = new double[14], _aom = new double[14], _ba = new double[14], _bha = new double[14], _bph = new double[14], _blam = new double[14];
+        Vector4 _ring; bool _hasRing; Vector3 _lastBoat; Vector3 _boatVel;
         float _savedExposure, _savedKind; bool _toneSaved;
         float _time;
 
@@ -60,7 +67,10 @@ namespace FoilLab
             if (viewCamera == null) viewCamera = Camera.main;
             if (fxShader == null) fxShader = Shader.Find("FoilLab/FantasyFx");
             if (skyShader == null) skyShader = Shader.Find("FoilLab/FantasySky");
-            if (fxShader == null || skyShader == null) { Debug.LogWarning("FantasyMapView: FoilLab/FantasyFx / FantasySky not found"); enabled = false; return; }
+            if (waterShader == null) waterShader = Shader.Find("FoilLab/FantasyWater");
+            if (particleShader == null) particleShader = Shader.Find("FoilLab/FantasyParticles");
+            if (trailShader == null) trailShader = Shader.Find("FoilLab/FantasyTrail");
+            if (fxShader == null || skyShader == null || waterShader == null || particleShader == null || trailShader == null) { Debug.LogWarning("FantasyMapView: FoilLab/FantasyFx / Sky / Water / Particles / Trail not found"); enabled = false; return; }
             Id = a.id;
             _meta = JsonUtility.FromJson<Meta>(a.meta.text.Replace("\"params\"", "\"params_\""));
             Tile = _meta.tile; if (_meta.spawn != null) Spawn = new Vector2(_meta.spawn.x, _meta.spawn.z);
@@ -71,6 +81,18 @@ namespace FoilLab
             ApplyAtmosphere();
             Build();
             BuildSky();
+            BuildWater();
+            _particles = new FantasyParticles(particleShader, _meta.particles, QualitySettings.GetQualityLevel() == 0, Field);
+            _trail = new FantasyTrail(trailShader, _meta.trail, transform, gameObject.layer);
+        }
+
+        // runtime.js field(): tile coordinates, sanitised
+        FantasyWind Field(float x, float z)
+        {
+            float T = Tile, a = x - T * Mathf.Round(x / T), b = z - T * Mathf.Round(z / T);
+            var f = WindField(a, b, _time);
+            return new FantasyWind { Speed = float.IsFinite(f.Speed) ? Mathf.Max(0, f.Speed) : 1, Direction = float.IsFinite(f.Direction) ? f.Direction : -Mathf.PI / 2,
+                Turbulence = Mathf.Clamp01(f.Turbulence), Updraft = f.Updraft, Drag = Mathf.Clamp01(f.Drag) };
         }
 
         void ApplyAtmosphere()
@@ -194,6 +216,73 @@ namespace FoilLab
             var r = _sky.GetComponent<MeshRenderer>(); r.sharedMaterial = _skyMat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
         }
 
+
+        // runtime.js polarGrid: dense under the camera, sparse to the horizon (150 rings x 192 segments, 0.6 m .. 30 km), built in the web frame (z mirrored here)
+        static Mesh PolarGrid(float rMin = 0.6f, float rMax = 30000f, int rings = 150, int segs = 192)
+        {
+            int n = (rings + 1) * segs + 1; var v = new Vector3[n]; var idx = new List<int>();
+            for (int j = 0; j <= rings; j++)
+            {
+                float r = rMin * Mathf.Pow(rMax / rMin, j / (float)rings);
+                for (int i = 0; i < segs; i++) { float a = i / (float)segs * Mathf.PI * 2f; v[1 + j * segs + i] = new Vector3(Mathf.Cos(a) * r, 0, -Mathf.Sin(a) * r); }
+            }
+            for (int i = 0; i < segs; i++) idx.AddRange(new[] { 0, 1 + i, 1 + (i + 1) % segs });
+            for (int j = 0; j < rings; j++)
+                for (int i = 0; i < segs; i++)
+                {
+                    int a = 1 + j * segs + i, b = 1 + j * segs + (i + 1) % segs, c = a + segs, d = b + segs;
+                    idx.AddRange(new[] { a, c, b, b, c, d });   // web winding with two of each triple swapped: the mirror
+                }
+            var mesh = new Mesh { name = "fantasy water grid", indexFormat = IndexFormat.UInt32, vertices = v };
+            mesh.SetTriangles(idx, 0, false);
+            mesh.bounds = new Bounds(Vector3.zero, Vector3.one * (rMax * 2f));
+            return mesh;
+        }
+
+        void BuildWater()
+        {
+            _waterMesh = PolarGrid();
+            _waterMat = new Material(waterShader) { name = "fantasy water" };
+            if (_meta.w != null)
+                foreach (var e in _meta.w)
+                {
+                    if (e.v == null) continue;
+                    if (e.n == "uMirror") { _waterMat.SetFloat(e.n, 0); continue; }   // the planar mirror is not ported
+                    if (e.v.Length == 1) _waterMat.SetFloat(e.n, e.v[0]);
+                    else if (e.v.Length == 3) _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], 0));
+                    else if (e.v.Length == 4) { _waterMat.SetVector(e.n, new Vector4(e.v[0], e.v[1], e.v[2], e.v[3])); if (e.n == "uRing") { _ring = new Vector4(e.v[0], e.v[1], e.v[2], e.v[3]); _hasRing = true; } }
+                    if (e.n == "uDispFade") Shader.SetGlobalFloat(e.n, e.v[0]);
+                }
+            _water = new GameObject("FantasyWater") { layer = gameObject.layer };
+            _water.transform.SetParent(transform, false);
+            _water.AddComponent<MeshFilter>().sharedMesh = _waterMesh;
+            var r = _water.AddComponent<MeshRenderer>(); r.sharedMaterial = _waterMat; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
+            if (runner != null && runner.Waves != null) runner.Waves.SetAmpScale(_meta.waveHeight);   // runtime.js: the map sets its own sea
+        }
+
+        void UpdateWater(double px, double pz, float dt)
+        {
+            Vector3 cam = viewCamera != null ? viewCamera.transform.position : Vector3.zero;
+            _waterMat.SetVector("uCenter", new Vector4(cam.x, -cam.z, 0, 0));   // web xz of the camera
+            Shader.SetGlobalVector("uCenter", new Vector4(cam.x, -cam.z, 0, 0));
+            var boat = new Vector3((float)px, 0, (float)pz);
+            if (dt > 0) { _boatVel = (boat - _lastBoat) / dt; if (_boatVel.sqrMagnitude > 2500f) _boatVel = Vector3.zero; }
+            _lastBoat = boat;
+            Shader.SetGlobalVector("uBoat", new Vector4(boat.x, 0, boat.z, 0)); Shader.SetGlobalVector("uBoatVel", new Vector4(_boatVel.x, 0, _boatVel.z, 0));
+            Shader.SetGlobalFloat("uWaveT", runner != null && runner.Sim != null ? (float)runner.Sim.St.T : _time);
+            if (runner != null && runner.Waves != null)
+            {
+                runner.Waves.FillUniforms(_ax, _az, _ak, _aom, _ba, _bha, _bph, _blam);
+                for (int i = 0; i < 14; i++) { _waveA[i] = new Vector4((float)_ax[i], (float)_az[i], (float)_ak[i], (float)_aom[i]); _waveB[i] = new Vector4((float)_ba[i], (float)_bha[i], (float)_bph[i], (float)_blam[i]); }
+                Shader.SetGlobalVectorArray("uWaveA", _waveA); Shader.SetGlobalVectorArray("uWaveB", _waveB);
+            }
+            if (_hasRing)   // keep the ring-ripple centre on the copy of the tile nearest the boat
+            {
+                float T = Tile, cx = _ring.x, cz = _ring.y;
+                _waterMat.SetVector("uRing", new Vector4(cx + T * Mathf.Round(((float)px - cx) / T), cz + T * Mathf.Round(((float)pz - cz) / T), _ring.z, _ring.w));
+            }
+        }
+
         void LateUpdate()
         {
             if (_bake == null) return;
@@ -202,6 +291,14 @@ namespace FoilLab
             if (runner != null && runner.Sim != null) { px = runner.Sim.St.Px; pz = runner.Sim.St.Pz; }   // web frame
             Shader.SetGlobalFloat(IdTime, _time); Shader.SetGlobalFloat(IdSkyTime, _time);
             Shader.SetGlobalVector(IdWrapC, new Vector4((float)px, (float)pz, 0, 0));
+            UpdateWater(px, pz, Time.deltaTime);
+            if (viewCamera != null)
+            {
+                var cp = viewCamera.transform.position;
+                _particles.Update(_time, Time.deltaTime, (float)px, (float)pz, cp.x, -cp.z, 12f, viewCamera);
+                _particles.Draw(cp, gameObject.layer);
+            }
+            _trail.Update(_time, (float)px, (float)pz, (x, z) => runner != null && runner.Waves != null && runner.Sim != null ? (float)runner.Waves.HeightAt(x, z, runner.Sim.St.T) : 0f);
             if (_sky != null && viewCamera != null) _sky.transform.position = viewCamera.transform.position;
             float T = Tile;
             foreach (var m in _movers)   // runtime.js: tile children wrap round the boat
@@ -223,6 +320,9 @@ namespace FoilLab
             foreach (var m in _mats) Destroy(m);
             foreach (var m in _meshes) Destroy(m);
             if (_skyMat != null) Destroy(_skyMat);
+            _particles?.Dispose(); _trail?.Dispose();
+            if (_waterMat != null) Destroy(_waterMat);
+            if (_waterMesh != null) Destroy(_waterMesh);
             if (_toneSaved) { Shader.SetGlobalFloat(IdExposure, _savedExposure); Shader.SetGlobalFloat(IdKind, _savedKind); }
             foreach (var go in _hidden) if (go != null) go.SetActive(true);
         }

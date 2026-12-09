@@ -52,8 +52,11 @@ for (const entry of idx.FANTASY_MAPS) {
   const SKY_U = ['uSunDir', 'uSunCol', 'uAmbSky', 'uAmbGround', 'uFogCol', 'uFogSun', 'uFogDen', 'uFogHeight', 'uZenith', 'uMid', 'uHorizon', 'uBelow', 'uSunDisc', 'uSun',
     'uNebA', 'uNebB', 'uNebC', 'uNeb', 'uNebAxis', 'uAurA', 'uAurB', 'uAur', 'uCloudLit', 'uCloudDark', 'uCloud', 'uStars'];
   const u = SKY_U.map((n) => { const v = U[n].value; return { n, v: typeof v === 'number' ? [v] : v.toArray() }; });
+  const wm = mats.waterMaterial(U, null); mats.applyWater(wm, d.waterUniforms || {});   // the water's resolved uniforms: w = [{ n, v: [..] }]
+  const WATER_U = ['uDeep', 'uShallow', 'uFoam', 'uGlowA', 'uGlowB', 'uGlowC', 'uLook', 'uFx', 'uFx2', 'uLanes', 'uRing', 'uMirror', 'uSpecPow', 'uFoamAmt', 'uR0', 'uSalt', 'uDispFade'];
+  const w = WATER_U.map((n) => { const v = wm.uniforms[n].value; return { n, v: typeof v === 'number' ? [v] : v.toArray() }; });
   const meta = { ...clean({ id: d.id, name: d.name, tagline: d.tagline, category: d.category, tile: d.tile, spawn: d.spawn, waterUniforms: d.waterUniforms, particles: d.particles, trail: d.trail }),
-    exposure: (d.atmosphere && d.atmosphere.exposure) ?? 1, u };
+    exposure: (d.atmosphere && d.atmosphere.exposure) ?? 1, waveHeight: (d.waterUniforms && d.waterUniforms.waveHeight) ?? 1, u, w };
   writeFileSync(path.join(outDir, `fantasy-${d.id}.json`), JSON.stringify(meta));
   const wf = [`# windField(x, z, t) -> speed direction turbulence updraft drag, tile coordinates`];
   if (typeof d.windField === 'function') {
