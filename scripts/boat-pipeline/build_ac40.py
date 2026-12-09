@@ -231,10 +231,10 @@ SHEER = _st(Z_SHEER_ST)
 # a long forefoot into the tall stem, and rising aft to a transom with real structural depth
 KEEL = _st(Z_KEEL_ST)
 # height of the rounded central bustle (skeg) above the keel line, and its half-width
-BUSTLE = _sx([(-5.90, 0.06), (-4.80, 0.14), (-3.50, 0.26), (-1.50, 0.34), (1.00, 0.34), (2.80, 0.28),
-              (3.80, 0.20), (4.60, 0.12), (5.20, 0.05), (5.90, 0.0)])   # tall central keel blade
-BUSTLE_W = _sx([(-5.90, 0.14), (-4.50, 0.17), (-2.00, 0.20), (0.00, 0.22), (2.50, 0.20), (3.80, 0.16),
-                (4.60, 0.11), (5.20, 0.07), (5.90, 0.03)])   # narrow
+BUSTLE = _sx([(-5.90, 0.08), (-4.80, 0.20), (-3.50, 0.36), (-1.50, 0.45), (1.00, 0.45), (2.80, 0.40),
+              (3.80, 0.32), (4.60, 0.22), (5.20, 0.10), (5.90, 0.0)])   # broad blunt integrated keel (annotated head-on target)
+BUSTLE_W = _sx([(-5.90, 0.20), (-4.50, 0.26), (-2.00, 0.34), (0.00, 0.40), (2.50, 0.40), (3.80, 0.36),
+                (4.60, 0.30), (5.20, 0.20), (5.90, 0.08)])
 # flank exponent below the chine: < 1 tucks the side deeply inward (concave undercut) into the bustle,
 # easing to a plain V at the bow
 FLANK_P = _sx([(-5.90, 0.60), (-1.00, 0.65), (2.00, 0.65), (4.60, 0.60), (5.90, 0.50)])   # cheek hollow (Bezier handle share)
@@ -313,7 +313,7 @@ def edge_hb(x):
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
     dr = min(1.0, (interp(SHEER, x) - chine_z(x)) / 0.22)          # the shoulder closes up into the ducktail
-    return 0.12 * s * max(dr, 0.35), 0.14 * s * max(dr, 0.4), 0.18 * s * dr   # deck-edge r, chine r, tumblehome
+    return 0.12 * s * max(dr, 0.35), 0.22 * s * max(dr, 0.4), 0.12 * s * dr   # deck-edge r, chine r, tumblehome
 
 
 def chine_hb(x):
@@ -488,7 +488,7 @@ def raw_half(x, pocket=True):
     dsh = sh(1.0) - sh(0.97); dsh /= np.linalg.norm(dsh)
     fpt = lambda s: np.array(flank(x, s))
     dfl = fpt(0.97) - fpt(1.0); dfl /= np.linalg.norm(dfl)
-    a0 = min(rc, 0.3 * (zt - zc))
+    a0 = min(rc, 0.45 * (zt - zc))
     for t in np.linspace(0, 1, 9)[1:]:                   # shoulder, flaring out to the chine (concave bow scoop)
         p = sh(t)
         if t == 1.0:
