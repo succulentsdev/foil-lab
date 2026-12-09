@@ -11,7 +11,7 @@ export const AREAS = {
     bounds: { ax: -400, az: 0, bx: 400, bz: 0, r: 250 } },
   garda: { name: 'Lake Garda (Riva / Torbole)', origin: { lat: 45.845, lon: 10.855 }, bearing: 200, dem: 'areas/garda',
     bounds: { ax: -400, az: 0, bx: 400, bz: 0, r: 250 } },
-  hoodriver: { name: 'Columbia Gorge (Hood River)', origin: { lat: 45.719, lon: -121.5 }, bearing: 90, dem: 'areas/hoodriver',
+  hoodriver: { name: 'Columbia Gorge (Cascade Locks)', origin: { lat: 45.6760, lon: -121.8960 }, bearing: 60, dem: 'areas/hoodriver',
     bounds: { ax: -400, az: 0, bx: 400, bz: 0, r: 200 } },
 };
 const QS = typeof location !== 'undefined' ? `${location.search}${location.hash}` : '';

@@ -35,6 +35,7 @@ namespace FoilLab
 
         void Awake()
         {
+            if (FoilLabLaunch.Lake != "cda") { enabled = false; return; }   // these buoys mark the CdA course
             if (bake == null) { Debug.LogWarning("BuoysView: assign the buoys bake"); return; }
             var shader = terrainShader != null ? terrainShader : Shader.Find("FoilLab/Terrain");
             var B = TerrainBake.Read(bake.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));

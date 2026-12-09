@@ -1,33 +1,34 @@
-# terrain-low-hoodriver: createTerrain() bake, 28 meshes. name kind | attr:type:itemSize:count:fnv ... | index:count:fnv | inst:count:fnvM:fnvC
-# total bytes 4872939 fnv 1214813015
-terrain.far 0 | position:0:3:26561:4182788192 normal:0:3:26561:274614255 color:0:3:26561:1637672344 aDetail:0:1:26561:1712345134 | index:154836:431649511
-terrain.mid 0 | position:0:3:37241:3138138044 normal:0:3:37241:3271205335 color:0:3:37241:1323628538 aDetail:0:1:37241:1899522472 | index:204750:2584861395
-terrain.near 0 | position:0:3:26561:3835164006 normal:0:3:26561:1237024361 color:0:3:26561:2925776779 aDetail:0:1:26561:2162898041 | index:93552:399910909
-terrain.trees.fir0.t0 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:329:2561808167:97575273
-terrain.trees.fir0.t1 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:183:2291965254:2355775125
-terrain.trees.fir0.t2 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:283:2186087477:3855911155
-terrain.trees.fir0.t3 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:114:1621223362:1786453228
-terrain.trees.fir0.t4 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:19:3418845424:1064474483
-terrain.trees.fir0.t5 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:341:279884252:2847817758
-terrain.trees.fir0.t6 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:183:846935861:3184302023
-terrain.trees.fir1.t0 1 | position:0:3:99:3070034624 normal:0:3:99:1636757824 color:0:3:99:4030359085 | index:0:0 | inst:10:2807746313:2906789617
-terrain.trees.fir2.t0 1 | position:0:3:117:1769547964 normal:0:3:117:286947496 color:0:3:117:839707293 | index:0:0 | inst:12:3358071438:856441071
-terrain.trees.ponderosa0.t0 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:226:1705020453:505112981
-terrain.trees.ponderosa0.t1 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:187:2668396897:4052325558
-terrain.trees.ponderosa0.t2 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:8:617458182:3077487146
-terrain.trees.ponderosa0.t3 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:129:1986049169:1473661646
-terrain.trees.ponderosa0.t4 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:364:123166416:303580388
-terrain.trees.ponderosa0.t5 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:317:1709030374:1352182858
-terrain.trees.ponderosa0.t6 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:50:395832193:3458738593
-terrain.trees.ponderosa0.t7 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:19:1332947846:3670516674
-terrain.trees.ponderosa0.t8 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:148:2270050885:1257390910
-terrain.trees.ponderosa0.t9 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:163:2435044313:1976805053
-terrain.trees.ponderosa0.t10 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:119:1533000972:2767741884
-terrain.trees.ponderosa0.t11 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:12:3371918270:2137033732
-terrain.trees.ponderosa0.t12 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:257:2903009696:3337686192
-terrain.trees.ponderosa1.t0 1 | position:0:3:135:627154217 normal:0:3:135:3463141729 color:0:3:135:3121624277 | index:0:0 | inst:24:1807821382:3860748228
-terrain.trees.ponderosa2.t0 1 | position:0:3:165:895735359 normal:0:3:165:1924971628 color:0:3:165:442899985 | index:0:0 | inst:23:3669080770:163463623
-terrain.lights 2 | position:0:3:540:2969349748 aColor:0:3:540:856046562 aSize:0:1:540:4267339955 aPhase:0:1:540:1229071788 | index:0:0
+# terrain-low-hoodriver: createTerrain() bake, 29 meshes. name kind | attr:type:itemSize:count:fnv ... | index:count:fnv | inst:count:fnvM:fnvC
+# total bytes 4879478 fnv 2453898530
+terrain.far 0 | position:0:3:26561:4110942370 normal:0:3:26561:32466163 color:0:3:26561:1052979434 aDetail:0:1:26561:2293747350 | index:154890:2147637635
+terrain.mid 0 | position:0:3:37241:1438379505 normal:0:3:37241:2964122872 color:0:3:37241:2005716137 aDetail:0:1:37241:740404371 | index:202914:1565641618
+terrain.near 0 | position:0:3:26561:304133242 normal:0:3:26561:474082411 color:0:3:26561:3595880574 aDetail:0:1:26561:1649199397 | index:101382:3877627252
+terrain.trees.fir0.t0 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:227:158174662:2921676423
+terrain.trees.fir0.t1 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:209:3214949536:2605456795
+terrain.trees.fir0.t2 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:90:3346793605:4028839000
+terrain.trees.fir0.t3 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:16:1003335607:2549619517
+terrain.trees.fir0.t4 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:125:406367609:2397134994
+terrain.trees.fir0.t5 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:231:1398122309:1203477980
+terrain.trees.fir0.t6 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:177:3150601593:997788567
+terrain.trees.fir0.t7 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:7:1353970905:2377278389
+terrain.trees.fir0.t8 1 | position:0:3:60:3419690802 normal:0:3:60:3604690290 color:0:3:60:2653785112 | index:0:0 | inst:297:2749840808:2753743733
+terrain.trees.fir1.t0 1 | position:0:3:99:3070034624 normal:0:3:99:1636757824 color:0:3:99:4030359085 | index:0:0 | inst:28:4084398550:442156719
+terrain.trees.fir2.t0 1 | position:0:3:117:1769547964 normal:0:3:117:286947496 color:0:3:117:839707293 | index:0:0 | inst:19:3431960494:3128550134
+terrain.trees.ponderosa0.t0 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:355:1081843826:3632914842
+terrain.trees.ponderosa0.t1 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:259:822988201:3109981243
+terrain.trees.ponderosa0.t2 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:107:1952781828:2216749604
+terrain.trees.ponderosa0.t3 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:19:1217086917:1501882057
+terrain.trees.ponderosa0.t4 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:213:105742469:3632055275
+terrain.trees.ponderosa0.t5 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:277:1738460686:1898609166
+terrain.trees.ponderosa0.t6 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:128:2411060513:1980378733
+terrain.trees.ponderosa0.t7 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:110:3193588171:3780191328
+terrain.trees.ponderosa0.t8 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:11:2933582808:515518061
+terrain.trees.ponderosa0.t9 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:186:2865049657:154078536
+terrain.trees.ponderosa0.t10 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:242:1361023450:526075172
+terrain.trees.ponderosa0.t11 1 | position:0:3:57:2723938400 normal:0:3:57:1126517455 color:0:3:57:2407446813 | index:0:0 | inst:5:2700356048:3382788470
+terrain.trees.ponderosa1.t0 1 | position:0:3:135:627154217 normal:0:3:135:3463141729 color:0:3:135:3121624277 | index:0:0 | inst:38:2635994572:418495187
+terrain.trees.ponderosa2.t0 1 | position:0:3:165:895735359 normal:0:3:165:1924971628 color:0:3:165:442899985 | index:0:0 | inst:39:2688130906:1395388423
+terrain.lights 2 | position:0:3:540:3565290149 aColor:0:3:540:1993315229 aSize:0:1:540:4214591018 aPhase:0:1:540:2006217878 | index:0:0
 material {"type":"MeshStandardMaterial","name":"","key":"cda-terrain-ground","color":[0.8,0.9,1.05],"roughness":0.96,"metalness":0,"envMapIntensity":0.5,"side":0,"vertexColors":true,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uHazeColor":[0.012,0.02,0.042],"uSkyColor":[0.004,0.008,0.02],"uHazeDensity":0.00010204081632653063,"uHazeTint":[0.45,0.5,0.6],"uHazeH":909.9999999999999,"uHazeAmt":1,"uFogColor":[0.6,0.7,0.8],"uFogDensity":0,"uDayHaze":0,"uLightScale":0.07,"uFogSunDir":[-0.46976517610325336,0.23988008992506557,-0.8495753184846072],"uFogWarm":0.08,"uFwFogOn":0,"uFwFogNear":[0.6,0.7,0.8],"uFwFogMid":[0.5,0.6,0.75],"uFwFogFar":[0.7,0.78,0.88],"uFwFogBands":[950,4200],"uShoreOrigin":[0,0],"uShoreSize":4096,"uGroundFar":450,"uOrthoOn":0,"uOrthoNearHalf":1120,"uOrthoMidHalf":5600,"uFwOrthoAmt":0.82,"uFwOrthoWarm":[1,1,1]}}}
 material {"type":"MeshStandardMaterial","name":"","key":"cda-terrain-tree|treeLight1","color":[0.8,0.9,1.05],"roughness":0.88,"metalness":0,"envMapIntensity":0.45,"side":0,"vertexColors":true,"flatShading":false,"transparent":false,"opacity":1,"depthWrite":true,"blending":1,"patch":{"uniforms":{"uHazeColor":[0.012,0.02,0.042],"uSkyColor":[0.004,0.008,0.02],"uHazeDensity":0.00010204081632653063,"uHazeTint":[0.45,0.5,0.6],"uHazeH":909.9999999999999,"uHazeAmt":1,"uFogColor":[0.6,0.7,0.8],"uFogDensity":0,"uDayHaze":0,"uLightScale":0.07,"uFogSunDir":[-0.46976517610325336,0.23988008992506557,-0.8495753184846072],"uFogWarm":0.08,"uFwFogOn":0,"uFwFogNear":[0.6,0.7,0.8],"uFwFogMid":[0.5,0.6,0.75],"uFwFogFar":[0.7,0.78,0.88],"uFwFogBands":[950,4200],"uShoreOrigin":[0,0],"uShoreSize":4096,"uGroundFar":450,"uOrthoOn":0,"uOrthoNearHalf":1120,"uOrthoMidHalf":5600,"uFwOrthoAmt":0.82,"uFwOrthoWarm":[1,1,1],"uTreeSun":[-0.46976517610325336,0.23988008992506557,-0.8495753184846072],"uTreeRimCol":[0.62,0.34,0.14],"uTreeWrap":0.4,"uTreeGrad":[0.62,0.15,0.45],"uTreeTip":[1.12,1.06,0.9]},"treeLight":true}}
 material {"type":"ShaderMaterial","name":"terrain_lights","key":"","color":[1,1,1],"roughness":1,"metalness":0,"envMapIntensity":1,"side":0,"vertexColors":false,"flatShading":false,"transparent":true,"opacity":1,"depthWrite":false,"blending":2,"uniforms":{"uPxScale":900,"uTime":0,"uHazeDensity":0.00010204081632653063,"uIntensity":1.6}}

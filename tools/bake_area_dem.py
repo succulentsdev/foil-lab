@@ -31,7 +31,7 @@ AREAS = {
     "tahoe": dict(lat=39.1700, lon=-120.1200, bearing=100, tol=0.6),
     "sfbay": dict(lat=37.8600, lon=-122.3450, bearing=100, tol=0.6, level=0.0),
     "garda": dict(lat=45.8450, lon=10.8550, bearing=200, tol=1.0),
-    "hoodriver": dict(lat=45.7190, lon=-121.5000, bearing=90, tol=1.0),
+    "hoodriver": dict(lat=45.6760, lon=-121.8960, bearing=60, tol=1.0),
 }
 # name: (half geo m, pixels, zoom, water clamp m) - as export_sim_dem.py
 LEVELS = {"near": (1600, 1024, 14, -0.2), "mid": (8000, 1024, 12, -1.0), "far": (40000, 512, 10, None)}
