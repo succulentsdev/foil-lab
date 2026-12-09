@@ -3,7 +3,7 @@
 // mainsheet rods, jib clew ring, fairlead and two sheet rods, the rudder pivots' angle and the tiller bar with its joint. Pure maths
 // in the boat frame; rods are given by their two ends and radius (boat.js's setRod: a unit cylinder from a to b). Replayed against
 // boat.js by BoatSailsParityTests (the `R` records). Needs the sails' state (HobieSails) for the mast bend, clew and jib clew.
-// Not here: the crew-driven parts (the sheet tail, tiller extension and knob, trapeze wires) and the battens and telltales.
+// The crew-driven parts (sheet tail, tiller extension and knob, trapeze wires) follow HobieCrew; the battens are in HobieSails.
 using System;
 
 namespace FoilLab.Sim
@@ -36,17 +36,24 @@ namespace FoilLab.Sim
         public Rod ShroudS, ShroudP, AdjusterS, AdjusterP, Forestay, JibHalyard, TillerBar, Sheet0, Sheet1, Sheet2, Sheet3, JibSheet1, JibSheet2;
         /// <summary>The traveller block (the crew's mainsheet tail starts here).</summary>
         public (double x, double y, double z) Car => TravBlock;
+        /// <summary>The three telltale rods on the main's leech (from HobieSails).</summary>
+        public readonly Rod[] Telltales = new Rod[3];
+        /// <summary>Crew-driven (null crew leaves them unset): trapeze wires and their rings, tiller extension and knob, mainsheet tail.</summary>
+        public readonly Rod[] TrapWire = new Rod[2]; public readonly (double x, double y, double z)[] TrapRing = new (double, double, double)[2];
+        public Rod Extension, SheetTail; public (double x, double y, double z) ExtKnob;
         public (double x, double y, double z)[] RudderTips = new (double, double, double)[2];
 
         static double Clamp(double v, double a, double b) => v < a ? a : v > b ? b : v;
 
         /// <summary>boat.js update(): rudder = S.rudder (three rotation.y, rad: -RudderDeg in radians), awaLocal = S.wind.awaLocal.</summary>
-        public void Update(HobieSails sails, double rudder, double awaLocal)
+        public void Update(HobieSails sails, double rudder, double awaLocal, HobieCrew crew = null)
         {
             var h = sails.MastAxis(HoundsY); Hounds = (h.x, h.y, h.z);
             var tip = sails.MastAxis(MastTopY);
             MastCap = (tip.x, tip.y + 0.02, tip.z); MastCapYaw = sails.MastRotation;
             Windex = (tip.x, tip.y + 0.045, tip.z); WindexYaw = -awaLocal;
+
+            for (int i = 0; i < 3; i++) Telltales[i] = sails.Telltales[i];
 
             // standing rigging
             for (int i = 0; i < 2; i++)
@@ -92,6 +99,24 @@ namespace FoilLab.Sim
             var t0 = RudderTips[0]; var t1 = RudderTips[1];
             TillerBar = new Rod(t0.Item1, t0.Item2, t0.Item3, t1.Item1, t1.Item2, t1.Item3, 0.011);
             TillerUJ = ((t0.Item1 + t1.Item1) / 2, (t0.Item2 + t1.Item2) / 2, (t0.Item3 + t1.Item3) / 2);
+
+            // the crew-driven parts (boat.js update(), after updateCrew)
+            if (crew == null) return;
+            for (int i = 0; i < 2; i++)
+            {
+                double sgn = i == 0 ? 1 : -1; var c = Shroud[i];
+                double sx = h.x + (c[0] - h.x) * 0.78, sy = h.y + (c[1] - h.y) * 0.78, sz = h.z + (c[2] - h.z) * 0.78 - sgn * 0.04;   // stowed along the shroud
+                double w = (int)sgn == crew.Side ? crew.TrapW : 0;
+                double ex = sx + (crew.Hook.x - sx) * w, ey = sy + (crew.Hook.y - sy) * w, ez = sz + (crew.Hook.z - sz) * w;
+                TrapWire[i] = new Rod(h.x, h.y - 0.04, h.z, ex, ey, ez, 0.0028);
+                TrapRing[i] = (ex, ey, ez);
+            }
+            var uj = TillerUJ; var hand = crew.HandLPoint;
+            double dx = hand.x - uj.Item1, dy = hand.y - uj.Item2, dz = hand.z - uj.Item3;
+            double len = Math.Sqrt(dx * dx + dy * dy + dz * dz), ext = Math.Max(len + 0.12, 0.3), inv = len == 0 ? 0 : 1 / len;
+            ExtKnob = (uj.Item1 + dx * inv * ext, uj.Item2 + dy * inv * ext, uj.Item3 + dz * inv * ext);
+            Extension = new Rod(uj.Item1, uj.Item2, uj.Item3, ExtKnob.x, ExtKnob.y, ExtKnob.z, 0.011);
+            SheetTail = new Rod(TravBlock.x, TravBlock.y, TravBlock.z, crew.HandRPoint.x, crew.HandRPoint.y, crew.HandRPoint.z, 0.0035);   // main.car is the traveller block
         }
     }
 }

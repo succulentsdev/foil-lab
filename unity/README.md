@@ -33,7 +33,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 6a Detailed boat model, static part: boat.js's Hobie hulls (vertex colours), tramp, crossbars and fittings baked from createBoat() | **done, awaiting first compile in Unity** |
 | 6b-1 Mast, mainsail, jib: boat.js's sail dynamics and surfaces (HobieSails), replayed against boat.js | **done, awaiting first compile in Unity** |
 | 6b-2 Foil sets and rudders (baked, rudder pivots turned by the sim), standing rigging, mainsheet, jib sheet, tiller bar and fittings (HobieRig) | **done, awaiting first compile in Unity** |
-| 6b-3 Rest of the moving part: battens, telltales, jib roll and fittings, windex, crew and its tiller extension / sheet tail / trapeze wires; sail cloth shader; the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
+| 6b-3 Battens, telltales, jib roll, windex, crew and its tiller extension / sheet tail / trapeze wires (HobieSails, HobieCrew, BoatCrewDraw) | **done, awaiting first compile in Unity** |
+| 6c Sail cloth shader; the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -428,6 +429,16 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
 - The sail golden gained a rudder column and `R` records (every rod and fitting at 11 frames); `BoatSailsParityTests` checks them to
   3e-6. The JS transliteration check (0 difference) covers them too.
 - Not yet: windex, battens, telltales, the jib roll, crew (and with it the tiller extension, sheet tail, trapeze wires).
+
+### Phase 6b-3 contents: battens, telltales, roll, windex, crew
+
+- `HobieSails.cs` gained the battens, the three telltale rods and the jib roll (vertices, normals, colours); `BoatSailsView` draws the
+  battens and the roll (`_VertexColors`). `extract_boat.mjs` bakes the windex (`extra.windex`), which `BoatRigView` pivots to the wind.
+- `Runtime/Sim/HobieCrew.cs`: updateCrew (pose blend, tack mirror, two-bone IK, torso to shades) as 28 parts in the crew group's frame, plus
+  the hand, hook and eye points. `HobieRig` takes the crew and adds the tiller extension and knob, mainsheet tail and trapeze wires.
+  `BoatCrewDraw` draws the parts as Unity primitives (hiding the CG ball). The trapeze rings are balls, not tori.
+- The sail golden gained crew inputs (mode, x per frame) and `G` / `W` records; `BoatSailsParityTests` replays them (the sails, battens,
+  telltales and roll were checked against a JS transliteration at 0 difference; the crew has no transliteration check, only the golden test).
 
 ### Phase 4d-2 contents: landmarks and buoys
 

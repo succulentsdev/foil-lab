@@ -3,7 +3,7 @@
 // and rotation), mainPoint / updateMain, jibPoint / updateJib, normalsInPlace and orientOutward. Pure maths in the sim's
 // right-handed boat frame (+x bow, +y up, +z starboard); BoatSailsView puts it on screen. Replayed against boat.js's own
 // arrays by Tests/EditMode/BoatSailsParityTests.cs (Golden/BoatSails-hobie.txt, unity/tools/extract_boat_sails.mjs).
-// Not here yet: battens, telltales, sheets, the jib's furled roll and its fittings, standing rigging, the crew.
+// Also battens, telltales and the jib's furled roll (6b-3); the rigging is HobieRig, the crew still to come.
 using System;
 
 namespace FoilLab.Sim
@@ -51,6 +51,15 @@ namespace FoilLab.Sim
         public readonly float[] MastPos, MainPos, JibPos, MastNormal, MainNormal, JibNormal;
         /// <summary>The main's colour bands foot first: (first triangle index, triangle-index count, from, to) for each.</summary>
         public readonly (int start, int count, double from, double to)[] MainBands;
+        // battens (two strips each, +-4.5 mm off the cloth), telltales, the furled roll
+        static readonly double[] BattenV = { 0.12, 0.25, 0.38, 0.51, 0.63, 0.75, 0.86, 0.94 };
+        public const int BattenSeg = 12, RollRows = 20, RollSides = 10;
+        const double BattenW = 0.018, BattenOff = 0.0045;
+        static readonly double[] TelltaleV = { 0.42, 0.62, 0.8 };
+        public readonly float[] BattenPos, BattenNormal, RollPos, RollNormal, RollColor;
+        public readonly int[] BattenIndex, RollIndex;
+        public readonly Rod[] Telltales = new Rod[3];
+        double _rollLastF = double.NaN; bool _rollWound;
         public bool JibVisible { get; private set; } = true;
         /// <summary>The cloth shader's drive (M.sailU.uSailMotion: x pressure, y flutter) for the main and the jib.</summary>
         public double MainPressure, MainFlutter, JibPressure, JibFlutter;
@@ -107,7 +116,39 @@ namespace FoilLab.Sim
             MainIndex = GridIndex(_mr, MainCols);
             JibPos = new float[JibRows * JibCols * 3]; JibNormal = new float[JibPos.Length];
             JibIndex = GridIndex(JibRows, JibCols);
+            // battens: 16 strips of BattenSeg quads, each a pair of points (v - dv, v + dv) per step
+            BattenPos = new float[BattenV.Length * 2 * (BattenSeg + 1) * 2 * 3]; BattenNormal = new float[BattenPos.Length];
+            var bIdx = new System.Collections.Generic.List<int>();
+            for (int st = 0; st < BattenV.Length * 2; st++) for (int i = 0; i < BattenSeg; i++)
+            {
+                int o = st * (BattenSeg + 1) * 2 + i * 2;
+                bIdx.Add(o); bIdx.Add(o + 1); bIdx.Add(o + 2); bIdx.Add(o + 1); bIdx.Add(o + 3); bIdx.Add(o + 2);
+            }
+            BattenIndex = bIdx.ToArray();
+            // the furled roll: RollRows rings of RollSides points and a tip; colours from the jib's cloth with a spiral shade
+            RollPos = new float[(RollRows * RollSides + 1) * 3]; RollNormal = new float[RollPos.Length];
+            RollColor = new float[RollPos.Length];
+            double cr = SrgbToLinear(0xf2 / 255.0), cg = SrgbToLinear(0xc2 / 255.0), cb = SrgbToLinear(0x00 / 255.0);   // RIG.jibColor 0xf2c200 (three: sRGB -> linear)
+            int q = 0;
+            for (int r = 0; r < RollRows; r++) for (int k = 0; k < RollSides; k++)
+            {
+                double ph = 2 * PI * k / RollSides + ((double)r / (RollRows - 1)) * 34, sh = 0.72 + 0.28 * (0.5 + 0.5 * Math.Sin(ph));
+                RollColor[q++] = (float)(cr * sh); RollColor[q++] = (float)(cg * sh); RollColor[q++] = (float)(cb * sh);
+            }
+            RollColor[q++] = (float)(cr * 0.6); RollColor[q++] = (float)(cg * 0.6); RollColor[q++] = (float)(cb * 0.6);
+            var ri = new System.Collections.Generic.List<int>();
+            for (int r = 0; r < RollRows - 1; r++) for (int k = 0; k < RollSides; k++)
+            {
+                int a = r * RollSides + k, b = r * RollSides + (k + 1) % RollSides, c = (r + 1) * RollSides + (k + 1) % RollSides, d = (r + 1) * RollSides + k;
+                ri.Add(a); ri.Add(b); ri.Add(c); ri.Add(a); ri.Add(c); ri.Add(d);
+            }
+            int tipV = RollRows * RollSides;
+            for (int k = 0; k < RollSides; k++) { ri.Add((RollRows - 1) * RollSides + k); ri.Add((RollRows - 1) * RollSides + (k + 1) % RollSides); ri.Add(tipV); }
+            RollIndex = ri.ToArray();
         }
+
+        /// <summary>three's sRGB -> linear (a hex colour read in the sRGB working space).</summary>
+        static double SrgbToLinear(double c) => c < 0.04045 ? c * 0.0773993808049536 : Math.Pow(c * 0.9478672985781991 + 0.0521327014218009, 2.4);
 
         static int[] GridIndex(int rows, int cols)
         {
@@ -208,6 +249,7 @@ namespace FoilLab.Sim
             Jib.Twist = 0.07 + 0.18 * (1 - Jib.Load) + 0.06 * Jib.LuffV;
             Jib.T = t;
             UpdateJib();
+            if (Jib.Furl != _rollLastF) UpdateRoll(Jib.Furl);
             // updateJibRest: the clew ring (a stub on the stay when furled away)
             if (Jib.Furl <= 0.02)
             {
@@ -334,6 +376,73 @@ namespace FoilLab.Sim
             NormalsInPlace(MainPos, MainIndex, MainNormal);
             MainPoint(0, 1, out var cx, out var cy, out var cz);
             Clew = (cx, cy, cz);
+            UpdateBattens();
+            UpdateTelltales();
+        }
+
+        void UpdateBattens()
+        {
+            int o = 0; double dv = BattenW / (MainHeadY - MainTackY);
+            foreach (double bv in BattenV)
+            {
+                double th = Main.Angle + Main.LeeS * Main.Twist * Math.Pow(bv, 1.5);
+                double nx = Math.Sin(th) * BattenOff, nz = Math.Cos(th) * BattenOff;
+                for (int sgn = 1; sgn >= -1; sgn -= 2) for (int i = 0; i <= BattenSeg; i++)
+                {
+                    double f = 0.02 + 0.98 * i / BattenSeg;
+                    MainPoint(bv - dv, f, out var x, out var y, out var z); BattenPos[o++] = (float)(x + nx * sgn); BattenPos[o++] = (float)y; BattenPos[o++] = (float)(z + nz * sgn);
+                    MainPoint(bv + dv, f, out x, out y, out z); BattenPos[o++] = (float)(x + nx * sgn); BattenPos[o++] = (float)y; BattenPos[o++] = (float)(z + nz * sgn);
+                }
+            }
+            NormalsInPlace(BattenPos, BattenIndex, BattenNormal);
+        }
+
+        /// <summary>Telltales stream aft off the leech (rods of radius 6 mm).</summary>
+        void UpdateTelltales()
+        {
+            for (int i = 0; i < TelltaleV.Length; i++)
+            {
+                double v = TelltaleV[i];
+                MainPoint(v, 1, out var ax, out var ay, out var az);
+                double th = Main.Angle + Main.LeeS * Main.Twist * Math.Pow(v, 1.5);
+                double fl = (0.05 + 0.25 * Main.LuffV) * Math.Sin(Main.T * 11 + v * 20);
+                Telltales[i] = new Rod(ax, ay, az, ax - Math.Cos(th + fl) * 0.2, ay - 0.02 - 0.06 * Main.LuffV, az + Math.Sin(th + fl) * 0.2, 0.006);
+            }
+        }
+
+        /// <summary>updateRoll: the furled jib wound on the stay, thicker toward the foot; rebuilt only when the furl changes.</summary>
+        void UpdateRoll(double F)
+        {
+            _rollLastF = F;
+            double ax = JH[0] - JT[0], ay = JH[1] - JT[1], az = JH[2] - JT[2], al = Math.Sqrt(ax * ax + ay * ay + az * az); ax /= al; ay /= al; az /= al;
+            // rE1 = normalize(jAxis x (0,0,1)), rE2 = normalize(jAxis x rE1)
+            double e1x = ay, e1y = -ax, e1z = 0, l1 = Math.Sqrt(e1x * e1x + e1y * e1y + e1z * e1z); e1x /= l1; e1y /= l1; e1z /= l1;
+            double e2x = ay * e1z - az * e1y, e2y = az * e1x - ax * e1z, e2z = ax * e1y - ay * e1x, l2 = Math.Sqrt(e2x * e2x + e2y * e2y + e2z * e2z); e2x /= l2; e2y /= l2; e2z /= l2;
+            int o = 0; double spin = (1 - F) * 40;
+            for (int r = 0; r < RollRows; r++)
+            {
+                double v = (double)r / (RollRows - 1);
+                var jl = Lerp(JT, JH, v);
+                double rad = 0.009 + (1 - F) * 0.05 * Math.Pow(1 - v, 0.85);
+                for (int k = 0; k < RollSides; k++)
+                {
+                    double a = 2 * PI * k / RollSides + spin, c = Math.Cos(a), s = Math.Sin(a);
+                    RollPos[o++] = (float)(jl[0] + (e1x * c + e2x * s) * rad);
+                    RollPos[o++] = (float)(jl[1] + (e1y * c + e2y * s) * rad);
+                    RollPos[o++] = (float)(jl[2] + (e1z * c + e2z * s) * rad);
+                }
+            }
+            RollPos[o++] = (float)(JH[0] + ax * 0.03); RollPos[o++] = (float)(JH[1] + ay * 0.03); RollPos[o++] = (float)(JH[2] + az * 0.03);
+            if (!_rollWound)
+            {   // open at the foot: one quad decides the winding (outward normal ~ radial), once
+                NormalsInPlace(RollPos, RollIndex, RollNormal);
+                int vi = RollSides * 3;   // boat.js reads vertex ROLL_K * 3
+                var at = Lerp(JT, JH, 3.0 / (RollRows - 1));
+                double d = RollNormal[vi * 3] * (RollPos[vi * 3] - at[0]) + RollNormal[vi * 3 + 1] * (RollPos[vi * 3 + 1] - at[1]) + RollNormal[vi * 3 + 2] * (RollPos[vi * 3 + 2] - at[2]);
+                if (d < 0) for (int i = 0; i < RollIndex.Length; i += 3) { int t = RollIndex[i + 1]; RollIndex[i + 1] = RollIndex[i + 2]; RollIndex[i + 2] = t; }
+                _rollWound = true;
+            }
+            NormalsInPlace(RollPos, RollIndex, RollNormal);
         }
 
         // ------------------------------------------------------------------------------------------ jib

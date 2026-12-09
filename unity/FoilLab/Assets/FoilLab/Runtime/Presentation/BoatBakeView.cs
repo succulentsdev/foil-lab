@@ -18,12 +18,15 @@ namespace FoilLab
         [SerializeField] SimRunner runner;
         [SerializeField] Shader boatShader;
 
-        [System.Serializable] sealed class Extra { public string foil; public int rudder; }
+        [System.Serializable] sealed class Extra { public string foil; public int rudder; public int windex; }
         [System.Serializable] sealed class Pivot { public int side; public float[] pos; }
         [System.Serializable] sealed class Root { public Pivot[] pivots; }
 
         Transform _root;
         readonly Dictionary<string, Transform> _foilSets = new Dictionary<string, Transform>();   // "J" / "Z" / "T" / "N": shown for the sim's foil
+        Transform _windex;                                                                             // the windex pivot: BoatRigView puts it at the masthead and turns it to the apparent wind
+        /// <summary>The windex's pivot (parent of its baked meshes), in the boat's frame under the baked root.</summary>
+        public Transform Windex => _windex;
         readonly Transform[] _pivots = new Transform[2];                                              // rudder pivots: starboard, port
         readonly List<Mesh> _meshes = new List<Mesh>();
         readonly List<Material> _mats = new List<Material>();
@@ -93,6 +96,11 @@ namespace FoilLab
                 var go = new GameObject(e.Name);
                 Transform parent = _root;
                 if (ex != null && ex.rudder != 0 && _pivots[ex.rudder > 0 ? 0 : 1] != null) parent = _pivots[ex.rudder > 0 ? 0 : 1];
+                else if (ex != null && ex.windex != 0)
+                {
+                    if (_windex == null) { _windex = new GameObject("windex").transform; _windex.SetParent(_root, false); }
+                    parent = _windex;
+                }
                 else if (ex != null && !string.IsNullOrEmpty(ex.foil))
                 {
                     if (!_foilSets.TryGetValue(ex.foil, out parent))

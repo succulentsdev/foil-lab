@@ -21,9 +21,9 @@ namespace FoilLab
         /// <summary>The sail state BoatRigView reads (null until the Hobie is the sim's class).</summary>
         public HobieSails Sails => _sails;
         Transform _root;
-        Mesh _mast, _main, _jib;
+        Mesh _mast, _main, _jib, _batten, _roll;
         GameObject _jibGo;
-        Vector3[] _mastV, _mastN, _mainV, _mainN, _jibV, _jibN;
+        Vector3[] _mastV, _mastN, _mainV, _mainN, _jibV, _jibN, _battenV, _battenN, _rollV, _rollN;
         readonly System.Collections.Generic.List<Material> _mats = new System.Collections.Generic.List<Material>();
 
         /// <summary>True while these meshes stand in for BoatDebugView's mast and sails.</summary>
@@ -36,7 +36,7 @@ namespace FoilLab
 
         void OnDestroy()
         {
-            foreach (var m in new[] { _mast, _main, _jib }) if (m != null) Destroy(m);
+            foreach (var m in new[] { _mast, _main, _jib, _batten, _roll }) if (m != null) Destroy(m);
             foreach (var m in _mats) if (m != null) Destroy(m);
         }
 
@@ -44,7 +44,7 @@ namespace FoilLab
         {
             bool hobie = runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
             if (_root != null) _root.gameObject.SetActive(hobie);
-            if (hobie) { _sails = new HobieSails(); Feed(0, true); }   // a fresh sail state: boat.js's first update snaps (dt 0)
+            if (hobie) { _sails = new HobieSails(); _rollTris = false; Feed(0, true); }   // a fresh sail state: boat.js's first update snaps (dt 0)
             var dbg = GetComponent<BoatDebugView>();
             if (dbg != null) dbg.RebuildIfNeeded();
         }
@@ -85,6 +85,15 @@ namespace FoilLab
 
             _jib = Dyn("jib", s.JibPos.Length / 3, s.JibIndex, out _jibV, out _jibN);
             _jibGo = Part("jib", _jib, Mat(sh, Hex(0xf2c200), 0.8f, 0f, true));
+
+            _batten = Dyn("battens", s.BattenPos.Length / 3, s.BattenIndex, out _battenV, out _battenN);
+            Part("battens", _batten, Mat(sh, Hex(0x1b2027), 0.7f, 0f, true)).GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
+
+            _roll = Dyn("jibRoll", s.RollPos.Length / 3, null, out _rollV, out _rollN);
+            var rc = new Color[_rollV.Length]; for (int i = 0; i < rc.Length; i++) rc[i] = new Color(s.RollColor[i * 3], s.RollColor[i * 3 + 1], s.RollColor[i * 3 + 2], 1);
+            _roll.colors = rc;
+            var rm = Mat(sh, Hex(0xf2ede6), 0.7f, 0f, false); rm.SetFloat("_VertexColors", 1);   // LOOK.materials.white x the roll's own colours
+            Part("jibRoll", _roll, rm);
         }
 
         GameObject Part(string name, Mesh mesh, Material mat)
@@ -118,8 +127,19 @@ namespace FoilLab
             _sails.Update(s);
             Upload(_sails.MastPos, _sails.MastNormal, _mastV, _mastN, _mast);
             Upload(_sails.MainPos, _sails.MainNormal, _mainV, _mainN, _main);
+            Upload(_sails.BattenPos, _sails.BattenNormal, _battenV, _battenN, _batten);
+            SetRollTriangles();
+            Upload(_sails.RollPos, _sails.RollNormal, _rollV, _rollN, _roll);
             _jibGo.SetActive(_sails.JibVisible);
             if (_sails.JibVisible) Upload(_sails.JibPos, _sails.JibNormal, _jibV, _jibN, _jib);
+        }
+
+        bool _rollTris;
+        /// <summary>The roll's winding is decided once, on HobieSails' first build: set its triangles (reversed for Unity) after that.</summary>
+        void SetRollTriangles()
+        {
+            if (_rollTris) return;
+            var t = (int[])_sails.RollIndex.Clone(); SimToUnity.FlipWinding(t); _roll.triangles = t; _rollTris = true;
         }
 
         static void Upload(float[] p, float[] n, Vector3[] v, Vector3[] nv, Mesh m)

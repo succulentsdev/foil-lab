@@ -29,7 +29,7 @@ then the checks that say whether the port matches the web build. Details per pha
 | `Boat` | Boat Debug View | Runner = `Sim` (materials may stay empty: BoatLit is used) |
 | `Boat` (same object) | Boat Bake View | Bake = `Data/Baked/boat/boat-hobie.bytes`, Runner = `Sim` (phase 6a: boat.js's own Hobie hull, tramp and fittings; Boat Debug View then leaves its stand-in hull out) |
 | `Boat` (same object) | Boat Sails View | Runner = `Sim` (phase 6b-1: boat.js's mast, mainsail and jib; Boat Debug View then leaves its stand-in rig and sails out) |
-| `Boat` (same object) | Boat Rig View | Runner = `Sim` (phase 6b-2: standing rigging, sheets, tiller bar, fittings; needs Boat Sails View on the same object) |
+| `Boat` (same object) | Boat Rig View | Runner = `Sim` (phase 6b-2/3: standing rigging, sheets, tiller bar, fittings, telltales, windex, crew; needs Boat Sails View on the same object) |
 | `Main Camera` | Camera Rig (add) | Runner = `Sim`, Cam = `Main Camera`, Preset Follow. Camera: Post Processing on, HDR on, Background **Solid Color** |
 | `Directional Light` | — | Soft Shadows. Its rotation and intensity are driven by Environment View |
 | `Environment` | Environment View | Runner = `Sim`, View Camera = `Main Camera`, Main Light = `Directional Light`, Day on, Quality High; shaders: Water, Sky, Atmosphere, WakeSim, FoamTrails, FineSpray, Terrain Shader = `FoilLab/TerrainGround`; Shore Field Png / Shore Sdf = `Data/Baked/shore-field.png.bytes` / `shore-sdf.bin.bytes`; Terrain Ground = `Data/Baked/terrain-ground.bytes`; Ortho Near / Mid = `Data/Baked/cda-near-albedo.jpg.bytes` / `cda-mid-albedo.jpg.bytes`; Refraction on, Planar Reflection on, No Reflect Layer 4 |

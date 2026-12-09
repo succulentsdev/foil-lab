@@ -3,7 +3,8 @@
 // its fittings (hounds ring, mast cap, clew block, traveller car and block, jib clew ring, fairlead, tiller joint). Driven each
 // frame from the sim's output through HobieSails -> HobieRig (replayed against boat.js by BoatSailsParityTests). Put it on the
 // same GameObject as BoatSailsView; it shares that view's sail state. Hobie class only.
-// Differences: no windex, no battens or telltales yet, no crew-driven parts (the sheet tail, tiller extension, trapeze wires);
+// Also the three telltales, the windex (turned to the apparent wind; its meshes are BoatBakeView's) and the crew (HobieCrew via BoatCrewDraw) with the parts it drives
+// (sheet tail, tiller extension and knob, trapeze wires). The trapeze rings are balls, not boat.js's 3 cm tori;
 // materials are FoilLab/BoatLit with boat.js's colour, roughness and metalness (no waterline / bounce patches).
 using System.Collections.Generic;
 using FoilLab.Sim;
@@ -19,23 +20,27 @@ namespace FoilLab
 
         Transform _root;
         HobieRig _rig;
+        HobieCrew _crewSim = new HobieCrew();
+        BoatCrewDraw _crewDraw;
         readonly List<Material> _mats = new List<Material>();
         Mesh _cyl;
         // rods by name, fittings by name
         readonly Dictionary<string, Transform> _rods = new Dictionary<string, Transform>(), _fit = new Dictionary<string, Transform>();
 
+        public bool ReplacesDebugCrew => Active;
         public bool Active => _root != null && _root.gameObject.activeSelf;
 
         void OnEnable() { if (runner != null) runner.Rebuilt += Refresh; }
         void OnDisable() { if (runner != null) runner.Rebuilt -= Refresh; }
         void Awake() { Build(); }
         void Start() { Refresh(); }
-        void OnDestroy() { foreach (var m in _mats) if (m != null) Destroy(m); if (_cyl != null) Destroy(_cyl); }
+        void OnDestroy() { foreach (var m in _mats) if (m != null) Destroy(m); if (_cyl != null) Destroy(_cyl); _crewDraw?.Destroy(); }
 
         void Refresh()
         {
             bool hobie = runner != null && runner.Sim != null && runner.Sim.Boat.Id == "hobie";
             if (_root != null) _root.gameObject.SetActive(hobie);
+            _crewSim = new HobieCrew();   // a new sim: the crew snaps to its pose
         }
 
         static Color Hex(int rgb) => ((Color)new Color32((byte)(rgb >> 16 & 255), (byte)(rgb >> 8 & 255), (byte)(rgb & 255), 255)).linear;
@@ -85,8 +90,12 @@ namespace FoilLab
             void Rod(string n, Material m) { var go = new GameObject(n); go.transform.SetParent(_root, false); go.AddComponent<MeshFilter>().sharedMesh = _cyl; var mr = go.AddComponent<MeshRenderer>(); mr.sharedMaterial = m; mr.shadowCastingMode = ShadowCastingMode.Off; _rods[n] = go.transform; }
             foreach (var n in new[] { "shroudS", "shroudP", "forestay", "jibHalyard" }) Rod(n, wire);
             foreach (var n in new[] { "adjS", "adjP" }) Rod(n, fitting);
+            var tell = Mat(sh, 0xd63a2f, 0.7f, 0f);
+            foreach (var n in new[] { "tell0", "tell1", "tell2" }) Rod(n, tell);
             foreach (var n in new[] { "sheet0", "sheet1", "sheet2", "sheet3", "jibSheet1", "jibSheet2" }) Rod(n, rope);
             Rod("tillerBar", cross);
+            foreach (var n in new[] { "trapW0", "trapW1" }) Rod(n, wire);
+            Rod("extension", fitting); Rod("sheetTail", rope);
             // fittings (boat.js's primitive sizes)
             _fit["houndsRing"] = Prim(PrimitiveType.Cylinder, "houndsRing", fitting).transform; _fit["houndsRing"].localScale = new Vector3(0.084f, 0.03f, 0.084f);   // r .042, h .06
             _fit["mastCap"] = Prim(PrimitiveType.Cube, "mastCap", fitting).transform; _fit["mastCap"].localScale = new Vector3(0.12f, 0.05f, 0.05f);
@@ -96,6 +105,9 @@ namespace FoilLab
             _fit["jibClewRing"] = Prim(PrimitiveType.Sphere, "jibClewRing", light).transform; _fit["jibClewRing"].localScale = Vector3.one * 0.036f;
             _fit["jibFairlead"] = Prim(PrimitiveType.Sphere, "jibFairlead", fitting).transform; _fit["jibFairlead"].localScale = Vector3.one * 0.044f;
             _fit["tillerUJ"] = Prim(PrimitiveType.Sphere, "tillerUJ", fitting).transform; _fit["tillerUJ"].localScale = Vector3.one * 0.04f;
+            _fit["extKnob"] = Prim(PrimitiveType.Sphere, "extKnob", fitting).transform; _fit["extKnob"].localScale = Vector3.one * 0.036f;                 // boat.js SphereGeometry(0.018)
+            foreach (var n in new[] { "trapR0", "trapR1" }) { _fit[n] = Prim(PrimitiveType.Sphere, n, light).transform; _fit[n].localScale = Vector3.one * 0.04f; }   // boat.js has a 3 cm torus; a ball stands in
+            _crewDraw = new BoatCrewDraw(_root, sh, _cyl);
         }
 
         void PutRod(string n, in Rod r)
@@ -119,10 +131,17 @@ namespace FoilLab
             runner.GetInterpolatedPose(out var pos, out var rot);
             _root.SetPositionAndRotation(pos, rot);
             var o = runner.Sim.Out;
-            _rig.Update(sails, System.Math.Max(-0.6, System.Math.Min(0.6, -o.RudderDeg * System.Math.PI / 180)), o.Awa);
+            _crewSim.Update(o.CrewMode == CrewMode.Trapeze ? 2 : o.CrewMode == CrewMode.Hike ? 1 : 0, o.CrewSide, o.CrewX, o.CrewLever, Time.deltaTime);
+            _rig.Update(sails, System.Math.Max(-0.6, System.Math.Min(0.6, -o.RudderDeg * System.Math.PI / 180)), o.Awa, _crewSim);
+            _crewDraw.Apply(_crewSim);
+            PutRod("trapW0", _rig.TrapWire[0]); PutRod("trapW1", _rig.TrapWire[1]); PutRod("extension", _rig.Extension); PutRod("sheetTail", _rig.SheetTail);
+            _fit["extKnob"].localPosition = P(_rig.ExtKnob); _fit["trapR0"].localPosition = P(_rig.TrapRing[0]); _fit["trapR1"].localPosition = P(_rig.TrapRing[1]);
             PutRod("shroudS", _rig.ShroudS); PutRod("shroudP", _rig.ShroudP); PutRod("adjS", _rig.AdjusterS); PutRod("adjP", _rig.AdjusterP);
             PutRod("forestay", _rig.Forestay); PutRod("jibHalyard", _rig.JibHalyard); PutRod("tillerBar", _rig.TillerBar);
             PutRod("sheet0", _rig.Sheet0); PutRod("sheet1", _rig.Sheet1); PutRod("sheet2", _rig.Sheet2); PutRod("sheet3", _rig.Sheet3);
+            for (int i = 0; i < 3; i++) PutRod("tell" + i, _rig.Telltales[i]);
+            var wx = GetComponent<BoatBakeView>()?.Windex;
+            if (wx != null) { wx.localPosition = P(_rig.Windex); wx.localRotation = SimToUnity.YawLocal(_rig.WindexYaw); }   // boat.js: windex.rotation.y = -awaLocal
             PutRod("jibSheet1", _rig.JibSheet1); PutRod("jibSheet2", _rig.JibSheet2);
             _fit["houndsRing"].localPosition = P(_rig.Hounds);
             _fit["mastCap"].localPosition = P(_rig.MastCap); _fit["mastCap"].localRotation = SimToUnity.YawLocal(_rig.MastCapYaw);

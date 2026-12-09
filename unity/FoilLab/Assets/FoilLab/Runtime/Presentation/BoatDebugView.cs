@@ -76,6 +76,8 @@ namespace FoilLab
             crew.transform.SetParent(_root, false);
             crew.transform.localScale = Vector3.one * Mathf.Clamp((float)b.Hull.Length * 0.06f, 0.25f, 1.2f);
             crew.GetComponent<MeshRenderer>().sharedMaterial = Mat(crewMaterial, new Color(0.91f, 0.38f, 0.17f));
+            var rv = GetComponent<BoatRigView>();   // phase 6b-3: boat.js's crew figure replaces the CG ball
+            if (rv != null && rv.ReplacesDebugCrew) crew.SetActive(false);
             _crew = crew.transform;
             UpdateDynamic();
         }
