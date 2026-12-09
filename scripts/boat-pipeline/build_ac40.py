@@ -203,19 +203,19 @@ def _st(vals):
 
 #              x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
 Z_SHEER_ST = [0.740, 0.777, 0.813, 0.849, 0.885, 0.920, 0.955, 0.991, 1.027, 1.063, 1.100]   # sheerline (m above WL)
-Z_KEEL_ST = [0.400, 0.093, -0.102, -0.213, -0.266, -0.280, -0.280, -0.280, -0.280, -0.280, -0.180]  # keel line
+Z_KEEL_ST = [0.400, 0.093, -0.102, -0.213, -0.266, -0.300, -0.400, -0.500, -0.550, -0.470, -0.260]  # keel line
 Z_DECK_ST = [0.010, 0.052, 0.087, 0.091, 0.095, 0.098, 0.100, 0.066, 0.038, 0.030, 0.000]   # centreline deck rise over sheer
-# Chine height (topside-to-undercut break, m above WL): high just under the sheer from the transom to the foil arm
-# (x/LOA <= 0.5: shallow topside over a deep concave undercut), then sweeping steeply down toward the forefoot so
-# the forward topside opens into a tall, lit wall and the undercut tucks away under it.
+# Chine as a FRACTION of the local hull depth: z_chine = Z_keel + f * (Z_sheer - Z_keel), so 0 = keel line, 1 = sheerline.
+# Sampled from a natural cubic spline through the QA anchors f(0)=.55 f(.25)=.52 f(.5)=.48 f(.7)=.30 f(.85)=.12 f(1)=.05:
+# a broad topside (about half the depth) from the transom to the foil arm, one continuous sweep down to a tall wall at the bow.
 #             x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
-Z_CHINE_ST = [0.640, 0.677, 0.713, 0.749, 0.785, 0.815, 0.730, 0.560, 0.330, 0.110, 0.000]
+F_CHINE_ST = [0.55, 0.535, 0.523, 0.518, 0.511, 0.48, 0.409, 0.3, 0.172, 0.085, 0.05]
 DECK_CROWN_SHARE = 0.4           # part of that rise that is a cross-deck crown; the rest is the raised centre spine
 
 
 # Half-breadth at the high hard chine (the widest point): fine ogive entry over the forward 35 %
 # closing to a sharp pointed bow, widest just aft of midships, tapering hard aft into the ducktail
-CHINE = _st(Z_CHINE_ST)
+F_CHINE = _st(F_CHINE_ST)
 HB = _sx([(-5.90, 1.12), (-5.30, 1.30), (-4.50, 1.47), (-3.50, 1.58), (-2.50, 1.65), (-0.50, 1.69),
           (1.00, 1.67), (2.00, 1.58), (3.00, 1.42), (3.80, 1.18), (4.50, 0.90), (5.10, 0.60), (5.50, 0.35),
           (5.72, 0.18), (5.90, 0.004)])
@@ -307,7 +307,7 @@ def edge_hb(x):
 
 def radii(x):
     s = min(1.0, edge_hb(x) / 0.6)
-    dr = min(1.0, (interp(SHEER, x) - interp(CHINE, x)) / 0.22)          # the shoulder closes up into the ducktail
+    dr = min(1.0, (interp(SHEER, x) - chine_z(x)) / 0.22)          # the shoulder closes up into the ducktail
     return 0.045 * s * max(dr, 0.35), 0.012 * s * max(dr, 0.4), 0.09 * s * dr   # deck-edge r, chine r, flare
 
 
@@ -316,7 +316,7 @@ def deck_hb(x):
 
 
 def chine_z(x):
-    return interp(CHINE, x)
+    return keel_z(x) + interp(F_CHINE, x) * (interp(SHEER, x) - keel_z(x))
 
 
 def spine_w(x):
