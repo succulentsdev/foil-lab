@@ -35,7 +35,7 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 6b-2 Foil sets and rudders (baked, rudder pivots turned by the sim), standing rigging, mainsheet, jib sheet, tiller bar and fittings (HobieRig) | **done, awaiting first compile in Unity** |
 | 6b-3 Battens, telltales, jib roll, windex, crew and its tiller extension / sheet tail / trapeze wires (HobieSails, HobieCrew, BoatCrewDraw) | **done, awaiting first compile in Unity** |
 | 6c Sail cloth shader (BoatSail), boat.js's bounce / caustic / rim / nav-light / wet-band patch (BoatLit + BoatLookDriver) | **done, awaiting first compile in Unity** |
-| 7a Class boats (classBoats.js: hobie16, ilca, ac75, ac50, 49er, skiff18, jclass, nacra17, imoca): node-tree bake + animation tracks + playback | next (surveyed) |
+| 7a Class boats (classBoats.js, nine models): node-tree bake + animation tracks (extract_class_boats.mjs), ClassBoatView playback | **done, awaiting first compile in Unity** |
 | 7b glb boats; 7c other lakes; 7d fantasy maps | after 7a |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
@@ -461,6 +461,17 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
 - Plan for 7a: bake each model as a node tree (`extra.node` per mesh, local matrices, FLTB root JSON) plus per-node track tables sampled from
   the real `update(S)` over the driver ranges (nearest sample for the sign flip), play them in a `ClassBoatView`, hide the debug stand-in, and
   replay a few tracks in an EditMode test. Needs the physics class id -> model id mapping from `BoatClasses.cs`.
+
+### Phase 7a contents: class boats
+
+- `tools/extract_class_boats.mjs`: per model a bake `class-<id>.bytes` (9 files, 40 to 100 KiB gz): meshes hang off animated nodes (`extra.node`),
+  root JSON has the node tree, the tracks (a node's matrix relative to its animated parent at each driver value, from the real `update(S)`) and the
+  crew-side smoothing `tau` (0.4 s; AC50 0.8; AC75 measures 1.66). Every moving node answers to exactly one driver: mainAngle, jibAngle, rudder,
+  crew mode or crew side.
+- `ClassBoatView` (Boat object, `bakes` = the nine .bytes): shows the model for the sim's boat id, poses it from the runner, plays the tracks
+  (slerp between samples, nearest across the sail's z-flip, side blended by the smoothed side). `BoatDebugView` hides its stand-in then.
+  `BoatBakeView.BuildMesh` / `Mat` are shared. `TerrainParityTests.ClassBakeReadsAsWritten` checks the bakes (hashes, tree, tracks).
+- Not yet: the AC foil flaps and anything `update(S)` drives beyond those five inputs, the refractive hull pass, the class sails' cloth shader.
 
 ### Phase 4d-2 contents: landmarks and buoys
 
