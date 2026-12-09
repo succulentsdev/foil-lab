@@ -47,11 +47,27 @@ for (const entry of idx.FANTASY_MAPS) {
       ms2.forEach((o, i) => { const fx = (t1[i][0] - t0[i][0]) / 100, fz = (t1[i][1] - t0[i][1]) / -60; if (Math.abs(fx) > 0.01 || Math.abs(fz) > 0.01) follow.set(i, [Math.round(fx * 1000) / 1000, Math.round(fz * 1000) / 1000]); });
     }
   }
+  // update() animation of plain (non-instanced) meshes, sampled: ANIM_F world matrices, ANIM_DT s apart, stepping update() in order so dt-accumulated spins carry on
+  // (the loop wraps at ANIM_F * ANIM_DT, so a spin or a slow sine pops once per loop). Instanced props are not sampled (7d-2e).
+  const ANIM_F = 48, ANIM_DT = 2, anim = new Map();
+  {
+    const kit3 = core.createKit({ U: core.createSharedUniforms(), T: d.tile, quality: 'high', fxMaterial: (u, o) => mats.fxMaterial(u, o) });
+    const g3 = new THREE.Group(), b3 = d.buildScene(g3, kit3), ms3 = []; g3.traverse((o) => { if (o.isMesh) ms3.push(o); });
+    if (b3 && b3.update) {
+      const boat3 = new THREE.Vector3(0, 0, 0), frames = [];
+      for (let k = 0; k < ANIM_F; k++) { b3.update(ANIM_DT, k * ANIM_DT, boat3); g3.updateMatrixWorld(true); frames.push(ms3.map((o) => (o.isInstancedMesh ? null : Array.from(o.matrixWorld.elements)))); }
+      ms3.forEach((o, i) => {
+        if (o.isInstancedMesh) return;
+        let moves = false; for (let k = 1; k < ANIM_F && !moves; k++) for (let j = 0; j < 16; j++) if (Math.abs(frames[k][i][j] - frames[0][i][j]) > 1e-4) { moves = true; break; }
+        if (moves) anim.set(i, frames.flatMap((f) => f[i].map((v) => Math.round(v * 1e4) / 1e4)));
+      });
+    }
+  }
   const order = []; g.traverse((o) => { if (o.isMesh) order.push(o); });
   const { body, golden } = writeFLTB(g, {
     tag: d.id, title: `fantasy ${d.id}`,
     v2: {
-      meshExtra: (o) => ({ noWrap: !!(o.userData && o.userData.noWrap), layers: o.layers ? o.layers.mask : 1, follow: follow.get(order.indexOf(o)) || [0, 0] }),
+      meshExtra: (o) => ({ noWrap: !!(o.userData && o.userData.noWrap), layers: o.layers ? o.layers.mask : 1, follow: follow.get(order.indexOf(o)) || [0, 0], anim: anim.get(order.indexOf(o)) || undefined }),
       // the fx material as FantasyMapView reads it: feature mask (additive included), colours (linear) and the numeric uniforms by short name
       matExtra: (m) => {
         const u = m.uniforms || {}, a = (k) => { const v = u[k] && u[k].value; return v && v.toArray ? v.toArray() : v; };
@@ -70,7 +86,7 @@ for (const entry of idx.FANTASY_MAPS) {
   const WATER_U = ['uDeep', 'uShallow', 'uFoam', 'uGlowA', 'uGlowB', 'uGlowC', 'uLook', 'uFx', 'uFx2', 'uLanes', 'uRing', 'uMirror', 'uSpecPow', 'uFoamAmt', 'uR0', 'uSalt', 'uDispFade'];
   const w = WATER_U.map((n) => { const v = wm.uniforms[n].value; return { n, v: typeof v === 'number' ? [v] : v.toArray() }; });
   const meta = { ...clean({ id: d.id, name: d.name, tagline: d.tagline, category: d.category, tile: d.tile, spawn: d.spawn, waterUniforms: d.waterUniforms, particles: d.particles, trail: d.trail }),
-    exposure: (d.atmosphere && d.atmosphere.exposure) ?? 1, waveHeight: (d.waterUniforms && d.waterUniforms.waveHeight) ?? 1, u, w };
+    exposure: (d.atmosphere && d.atmosphere.exposure) ?? 1, animFrames: ANIM_F, animDt: ANIM_DT, waveHeight: (d.waterUniforms && d.waterUniforms.waveHeight) ?? 1, u, w };
   writeFileSync(path.join(outDir, `fantasy-${d.id}.json`), JSON.stringify(meta));
   const wf = [`# windField(x, z, t) -> speed direction turbulence updraft drag, tile coordinates`];
   if (typeof d.windField === 'function') {

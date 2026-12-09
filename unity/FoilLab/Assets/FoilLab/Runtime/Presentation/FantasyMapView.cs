@@ -20,10 +20,10 @@ namespace FoilLab
         [SerializeField] Camera viewCamera;
         [Tooltip("Used when FoilLabLaunch.Map is empty")] [SerializeField] string mapId = "";
 
-        [Serializable] sealed class MeshExtra { public float[] follow; }
+        [Serializable] sealed class MeshExtra { public float[] follow, anim; }
         [Serializable] sealed class UEntry { public string n; public float[] v; }
         [Serializable] sealed class XZ { public float x, z; }
-        [Serializable] sealed class Meta { public string id, name; public float tile = 2400, exposure = 1, waveHeight = 1; public XZ spawn; public UEntry[] u, w; public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
+        [Serializable] sealed class Meta { public string id, name; public float tile = 2400, exposure = 1, waveHeight = 1, animDt = 2; public int animFrames; public XZ spawn; public UEntry[] u, w; public FantasyParticlesMeta particles; public FantasyTrailMeta trail; }
         [Serializable] sealed class FxExtra
         {
             public int feat; public float[] color, color2, emissive, emissive2, rim, params_, params2, detail, sway;
@@ -31,7 +31,7 @@ namespace FoilLab
         }
 
         sealed class Batch { public Mesh mesh; public Material mat; public int count; public Bounds bounds; public MaterialPropertyBlock mpb; public ComputeBuffer m, c; public int layer; }
-        sealed class Mover { public Transform t; public float fx, fz; public float hx, hz; public Quaternion rot; public Vector3 scale; public float y; }
+        sealed class Mover { public Transform t; public float fx, fz; public float hx, hz; public Quaternion rot; public Vector3 scale; public float y; public Vector3[] ap, asc; public Quaternion[] aq; }   // ap: (hx, y, hz) per sampled frame
 
         public string Id { get; private set; }
         public float Tile { get; private set; } = 2400;
@@ -208,7 +208,14 @@ namespace FoilLab
                     r.sharedMaterial = plain[e.Material] ?? (plain[e.Material] = MakeMat(e.Material, false));
                     r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false;
                     var t = go.transform; t.position = world.GetColumn(3); t.rotation = world.rotation; t.localScale = world.lossyScale;
-                    _movers.Add(new Mover { t = t, fx = fx, fz = fz, hx = world.m03, hz = -world.m23, rot = t.rotation, scale = t.localScale, y = world.m13 });
+                    var mv = new Mover { t = t, fx = fx, fz = fz, hx = world.m03, hz = -world.m23, rot = t.rotation, scale = t.localScale, y = world.m13 };
+                    int nf = _meta.animFrames;   // update() animation, sampled by extract_fantasy.mjs: world matrices, animDt s apart, looping
+                    if (ex != null && ex.anim != null && nf > 1 && ex.anim.Length == nf * 16)
+                    {
+                        mv.ap = new Vector3[nf]; mv.aq = new Quaternion[nf]; mv.asc = new Vector3[nf];
+                        for (int k = 0; k < nf; k++) { var wk = F * ToUnity(ex.anim, k * 16) * F; mv.ap[k] = new Vector3(wk.m03, wk.m13, -wk.m23); mv.aq[k] = wk.rotation; mv.asc[k] = wk.lossyScale; }
+                    }
+                    _movers.Add(mv);
                 }
             }
         }
@@ -309,6 +316,12 @@ namespace FoilLab
             float T = Tile;
             foreach (var m in _movers)   // runtime.js: tile children wrap round the boat
             {
+                if (m.ap != null)
+                {
+                    int n = m.ap.Length; float ft = Mathf.Repeat(_time / _meta.animDt, n); int i0 = (int)ft % n, i1 = (i0 + 1) % n; float a = ft - Mathf.Floor(ft);
+                    var p = Vector3.Lerp(m.ap[i0], m.ap[i1], a); m.hx = p.x; m.y = p.y; m.hz = p.z;
+                    m.t.rotation = Quaternion.Slerp(m.aq[i0], m.aq[i1], a); m.t.localScale = Vector3.Lerp(m.asc[i0], m.asc[i1], a);
+                }
                 if (m.fx != 0 || m.fz != 0) { m.t.position = new Vector3(m.hx + m.fx * (float)px, m.y, -(m.hz + m.fz * (float)pz)); continue; }   // update(): rides with the boat
                 float dx = -T * Mathf.Round((m.hx - (float)px) / T), dz = -T * Mathf.Round((m.hz - (float)pz) / T);
                 m.t.position = new Vector3(m.hx + dx, m.y, -(m.hz + dz));

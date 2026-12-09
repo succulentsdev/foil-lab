@@ -91,6 +91,8 @@ namespace FoilLab.Tests
             Assert.Greater(fb.Materials.Count, 0);
             foreach (var mi in fb.Materials) { StringAssert.Contains("\"feat\":", mi.json); StringAssert.Contains("\"color\":[", mi.json); }
             Assert.Greater(File.ReadAllLines(Path.Combine(Golden.Dir, $"FantasyWind-{id}.txt")).Length, 100, "wind samples");
+            StringAssert.Contains("\"animFrames\":48", meta);
+            if (id == "cloud-sea") { int an = 0; foreach (var me in fb.Meshes) if (me.Extra != null && me.Extra.Contains("\"anim\":[")) an++; Assert.Greater(an, 50, "sampled animation of the sky islands"); }
             var fm = JsonUtility.FromJson<FantasyMetaProbe>(meta);
             Assert.Greater(fm.particles.count, 0, "particles"); Assert.Greater(fm.trail.life, 0f, "trail");
         }
