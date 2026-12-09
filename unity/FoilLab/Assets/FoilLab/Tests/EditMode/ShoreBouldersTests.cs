@@ -190,7 +190,17 @@ namespace FoilLab.Tests
             Assert.AreEqual(0, c.vertexCount % 24);
             Assert.AreEqual(27.77f, c.bounds.max.y - (float)q.HeightAt(0, 500), 0.2f);   // keep roof top: (39.5 + 1.6) x 0.7 - 1 above the ground
         }
+
+        [Test]
+        public void OaksStandOnLandAndAreDeterministic()
+        {
+            var q = River();
+            var a = OakMesh.Build(q, -400, 400, 420, 1000, 5, 300, maxH: 1000); var b = OakMesh.Build(q, -400, 400, 420, 1000, 5, 300, maxH: 1000);
+            Assert.Greater(a.vertexCount, 0); Assert.AreEqual(a.vertexCount, b.vertexCount); Assert.AreEqual(0, a.vertexCount % 24);
+            Assert.AreEqual(0, OakMesh.Build(q, -400, 400, -300, 300, 5, 300, maxH: 1000).vertexCount);   // open water: none
+        }
 }
 }
+
 
 

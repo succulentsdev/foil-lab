@@ -126,6 +126,7 @@ namespace FoilLab
             Add("bay bridge", BridgeMesh.Build(q, (a + b) * 0.5f, d, -len * 0.5f, len * 0.5f, BridgeMesh.BayBridge), mat);
             Add("skyline", SkylineMesh.Build(q, g, SkylineMesh.SanFrancisco), mat);
             Add("alcatraz", AlcatrazMesh.Build(q, g), mat);
+            Add("oaks", OakMesh.Build(q, -5000, 5000, -5000, 5000, 20251210, 2200), mat, 0.003f);   // Marin, Angel Island, SF hills: sparse grass-and-oak country
         }
 
         // Lake Garda (frame bearing 200: the long axis runs along +x, Riva / Torbole at the west end). Real lat / lon through GeoFrame, checked against the DEM.
