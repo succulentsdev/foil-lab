@@ -19,6 +19,7 @@ import { createEnvironment } from './env.js';
 import { createCameraRig, FOLLOW } from './cameras.js';
 import { createUI } from './ui.js?v=5';
 import { resolveQuality, saveChoice } from './quality.js';
+const QNAME = { auto: 'Auto', ultra: 'Ultra', high: 'High', mobile: 'Mobile' };
 import { createWaves } from './waves.js';
 import { KT, HULL } from './constants.js';
 import { LOOK } from './look.js';
@@ -246,7 +247,7 @@ export function start(opts = {}) {
   // ---- post-processing (bloom on 'high'; post.js decides; disabled = a plain draw to the screen) ----
   const postReady = load('post').then((mod) => {
     if (!mod || typeof mod.createPost !== 'function') return null;
-    const p = safe('createPost', () => mod.createPost(renderer, { quality }));
+    const p = safe('createPost', () => mod.createPost(renderer, { quality, ultra: Q.ultra }));
     if (!p || !isFn(p, 'render')) return null;
     if (isFn(p, 'setSize') && viewW > 0) safe('post.setSize', () => p.setSize(viewW, viewH));
     if (isFn(p, 'setMode')) safe('post.setMode', () => p.setMode(mode));
@@ -331,7 +332,7 @@ export function start(opts = {}) {
       points,
       obstacles: landmarks && landmarks.obstacles ? landmarks.obstacles : undefined,
       // pass 2: Manual heading into the shore → Auto takes the helm there (no reset) and turns back to the route
-      canTakeOver: () => !demoActive && helm === 'manual',
+      canTakeOver: () => !demoActive && helm === 'manual' && !fantasyOn(),   // the lake route's shore hand-back: never over a fantasy map (its walls are not the lake shore)
       onTakeover: (info) => takeOverAtShore(info),
     }));
     if (!c) return null;
@@ -356,7 +357,7 @@ export function start(opts = {}) {
     pendingAuto = false;
     // the owner should see the loop straight away: start it unless someone already took the helm;
     // also start it if Auto loop was pressed while course.js was still loading
-    if (!demoActive && (asked || (c && autoOnLoad && mode === 'day'))) setHelm('auto', { quiet: !asked });
+    if (!demoActive && (asked || (c && autoOnLoad && mode === 'day' && !fantasyOn() && !fantasyFromURL(win)))) setHelm('auto', { quiet: !asked });   // the lake's Auto loop: not over a fantasy map (the course can finish loading after one is up)
     else ui.setHelm(helm);
     if (helm !== 'auto' && terrain && isFn(terrain, 'setSlide')) safe('terrain.setSlide', () => terrain.setSlide(true, manualSlide()));
     return c;
@@ -477,7 +478,7 @@ export function start(opts = {}) {
   // ---- fantasy maps: loaded on first use (Scene ▸ Lake picker, [ / ] keys, ?map=<id>), switched without a reload ----
   function loadFantasy() {
     return fantasyP || (fantasyP = import('./src/maps/fantasy/runtime.js')
-      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws })))
+      .then((m) => (fantasy = m.createFantasyHost({ renderer, scene, env, waves, boat, FAR_LAYER, quality: Q.ultra ? 'ultra' : quality, style: Q.style, document: doc, getWaterAmp: () => waterAmp, windKt: () => sim.ctl.tws, toast: (m) => ui.toast(m) })))
       .catch((e) => { warn('fantasy maps unavailable', e); fantasyP = null; return null; }));
   }
   function setMapParam(id) {
@@ -493,7 +494,7 @@ export function start(opts = {}) {
         if (helm === 'auto' || pendingAuto) setHelm('manual', { quiet: true });
         cancelCourseManoeuvre();
         const sp = (h.map && h.map.spawn) || { x: 0, z: 0 };
-        sim.reset({ ...sim.ctl, u0: Math.max(sim.st.u || 0, 3), px: sp.x, pz: sp.z, tackSide: sim.st.tackSide });
+        sim.reset({ ...sim.ctl, ...(h.map.voyage ? { twa: 90 } : {}), u0: Math.max(sim.st.u || 0, 3), px: sp.x, pz: sp.z, tackSide: h.map.voyage ? 1 : sim.st.tackSide });   // the river: starboard, bow downstream (+x)
         rig.setPreset('follow', { instant: true }); ui.setCamera('follow');
         if (isFn(ui, 'setScene')) ui.setScene('lake', `fantasy:${id}`);
         setMapParam(id);
@@ -889,6 +890,15 @@ export function start(opts = {}) {
       if (m !== 'auto' || courseSettled) autoOnLoad = false;   // a pending Auto press keeps the on-load start
       setHelm(m === 'auto' ? 'auto' : 'manual', { tookOver: m !== 'auto' });
     },
+    // Style: Default | Stylized (fantasy maps). Shaders bake it in, so a change reloads the page.
+    onStyle(v) {
+      const style = v === 'stylized' ? 'stylized' : 'default';
+      if (style === 'stylized' && tier === 'mobile') { ui.setStyle('default'); ui.toast('Stylized needs Ultra or High quality.'); return; }
+      try { if (style === 'default') win.localStorage.removeItem('foillab.style'); else win.localStorage.setItem('foillab.style', style); } catch (e) { /* storage blocked */ }
+      ui.toast(`Switching to the ${style === 'stylized' ? 'Stylized' : 'Default'} look…`);
+      try { const u = new URL(win.location.href); if (style === 'default') u.searchParams.delete('style'); else u.searchParams.set('style', style); win.location.href = u.toString(); }
+      catch (e) { win.location.reload(); }
+    },
     // Quality: Auto | High | Mobile. The tier is built into the modules, so a change of tier reloads the page.
     onQuality(c) {
       const saved = saveChoice(win, c);
@@ -896,10 +906,10 @@ export function start(opts = {}) {
       if (next.tier === tier) {
         ui.setQuality(next.choice, tier);
         if (!saved) setUrlQuality(next.choice, false);
-        ui.toast(`Quality: ${next.choice === 'auto' ? 'Auto' : next.choice === 'high' ? 'High' : 'Mobile'} (already ${tier === 'high' ? 'High' : 'Mobile'} on this device).`);
+        ui.toast(`Quality: ${QNAME[next.choice] || 'Auto'} (already ${QNAME[tier]} on this device).`);
         return;
       }
-      ui.toast(`Switching to ${next.tier === 'high' ? 'High' : 'Mobile'} quality…`);
+      ui.toast(`Switching to ${QNAME[next.tier]} quality…`);
       setUrlQuality(next.choice, true, saved);
     },
     onLook(key, value) {
@@ -994,6 +1004,7 @@ export function start(opts = {}) {
   }
   ui.setFoil(sim.ctl.foil);
   if (isFn(ui, 'setQuality')) ui.setQuality(Q.choice, tier);
+  if (isFn(ui, 'setStyle')) ui.setStyle(Q.style);
   ui.setControls(pickControls(sim.ctl));
   ui.setCamera('follow');
   if (onLocalhost && doc && isFn(doc, 'createElement')) {
@@ -1323,9 +1334,11 @@ export function start(opts = {}) {
     manualStep(dt);   // pass 5: WASD + auto-trim
     if (LAB) { const st = sim.st; st.px = LAB.x; st.pz = LAB.z; st.u = 0; st.w = 0; }   // shortcut: a mooring that just holds x/z, waves still heave/pitch/roll it
     // course.update is a no-op in Manual unless a one-off gybe ('G') is in progress
+    if (fantasyOn() && !demoActive && isFn(fantasy, 'steer')) fantasy.steer(sim);   // Dreaming River Drift mode: the river has the helm
     const fwind = fantasyOn() ? fantasy.windBegin(sim, dt) : null;   // fantasy maps: the map's wind field → this step's TWS / TWA
     const o = sim.advance(dt, demoActive ? demo.tick : course && !courseBroken && isFn(course, 'update') ? courseStep : null);
     if (fwind) fwind();
+    if (fantasyOn() && isFn(fantasy, 'carry')) fantasy.carry(sim, dt);   // Dreaming River: the current carries the boat downstream
     buildState(o, dt);
     boat.group.position.copy(S.position);
     boat.group.quaternion.copy(S.quaternion);
@@ -1333,6 +1346,7 @@ export function start(opts = {}) {
     if (isFn(boat, 'helmEye')) boat.helmEye(S, S.helm);
     if (isFn(boat, 'setFirstPerson')) boat.setFirstPerson(rig.preset === 'fpv' && !fly.on && !VIEW.key);
     if (fly.on) flyStep(dt); else rig.update(S, dt);
+    if (!fly.on && fantasyOn() && fantasy.voyage && isFn(fantasy, 'camera')) fantasy.camera(camera, S, dt);   // Dreaming River: first person, drag to look
     if (VIEW.key && VIEW.cam) placeViewCamera(VIEW.cam);   // pass 01: screenshot views
     // slide the scenery first, so the water reads this frame's shore-field origin
     if (terrain) {
@@ -1664,7 +1678,7 @@ export function start(opts = {}) {
     get course() { return course; }, get helm() { return helm; }, get mode() { return mode; },
     get demoActive() { return demoActive; },
     get perf() { return perf; }, debug: dbg, jumpView, releaseView, get view() { return VIEW.key; },
-    get post() { return post; }, get shadowRig() { return shadowRig; }, get buoys() { return buoys; },
+    get post() { return post; }, get shadowRig() { return shadowRig; }, get buoys() { return buoys; }, get fantasy() { return fantasy; },
     quality: Q.choice, tier, assetsReady, get assets() { return assets; },
   };
   if (browserRun) win.__FOILLAB_APP = handle;

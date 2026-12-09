@@ -62,6 +62,16 @@ vec2 cell2(vec2 p){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
 vec3 hue3(float h){ return clamp(abs(fract(h + vec3(0.0, 2.0/3.0, 1.0/3.0)) * 6.0 - 3.0) - 1.0, 0.0, 1.0); }
 // thin-film interference tint (cheap): film thickness t in ~[0,1], view cosine c
 vec3 thinFilm(float t, float c){ float ph = t * 6.0 / max(c, 0.2); return 0.5 + 0.5 * cos(6.2831 * (ph + vec3(0.0, 0.33, 0.67))); }
+// ultra: sharp animated Voronoi caustics, two layers at different scales / speeds; the bright lines are where
+// both layers' cell edges meet (0 .. ~1.5)
+float causLayer(vec2 p, float t){ vec2 i = floor(p), f = fract(p); float d1 = 8.0, d2 = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 g = vec2(float(x), float(y));
+    vec2 o = 0.5 + 0.45 * sin(t + 6.2831 * vec2(fh2(i + g), fh2(i + g + 31.7)));
+    float d = length(g + o - f); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+  return 1.0 - smoothstep(0.0, 0.11, d2 - d1); }
+float caustics(vec2 p, float t){
+  float a = causLayer(p, t), b = causLayer(mat2(0.8, -0.6, 0.6, 0.8) * p * 1.37 + 3.1, -t * 1.13);
+  return a * b * 1.3 + 0.18 * (a + b); }
 `;
 
 // the sky function: shared by the sky dome and the water's reflection (same uniforms objects)
@@ -116,18 +126,60 @@ vec3 skyColor(vec3 d, float detail){
 }
 `;
 
-// exp2 fog with a height falloff, plus toroidal wrap for instanced props
+// exp2 fog with a height falloff, plus toroidal wrap for instanced props.
+// ULTRA (desktop 'ultra' tier): adds analytic height-exponential mist (aerial perspective) on top: dense, hugging
+// the water, thinning with altitude, integrated along the view ray. uHFog: x density (/m at y = 0), y falloff (/m),
+// z sun in-scatter power, w amount (0 off).
 export const FOG_GLSL = /* glsl */`
 uniform vec3 uFogCol; uniform vec3 uFogSun; uniform float uFogDen; uniform float uFogHeight;
+#ifdef STYLIZED
+// stylized (Firewatch) fog: a 4-stop colour ramp over normalised view distance (near → mid → far → horizon at
+// 0 / 0.35 / 0.7 / 1), thinning with height so the mist hugs the water and silhouettes stack in bands, plus a warm
+// in-scatter toward the sun. uFogRange: x start (m), y end (m), z height falloff (/m), w amount.
+uniform vec3 uFogNear; uniform vec3 uFogMid; uniform vec3 uFogFar; uniform vec3 uFogHor; uniform vec4 uFogRange;
+float fogT(vec3 w, vec3 cam){ return clamp((length(w - cam) - uFogRange.x) / max(uFogRange.y - uFogRange.x, 1.0), 0.0, 1.0); }
+float fogFactor(vec3 w, vec3 cam){
+  float t = fogT(w, cam), hf = exp(-max(w.y, 0.0) * uFogRange.z);
+  float a = smoothstep(0.0, 1.0, t) * mix(0.3, 1.0, hf);
+  a = max(a, smoothstep(0.82, 1.0, t));   // the horizon always melts into the sky
+  return clamp(a * uFogRange.w, 0.0, 1.0);
+}
+vec3 fogTint(vec3 w, vec3 cam, vec3 sunDir){
+  float t = fogT(w, cam);
+  vec3 c = t < 0.35 ? mix(uFogNear, uFogMid, smoothstep(0.0, 0.35, t))
+         : t < 0.7 ? mix(uFogMid, uFogFar, smoothstep(0.35, 0.7, t)) : mix(uFogFar, uFogHor, smoothstep(0.7, 1.0, t));
+  vec3 v = normalize(w - cam + vec3(0.0, 1e-4, 0.0));
+  return c + uFogSun * pow(max(dot(v, sunDir), 0.0), 5.0) * 0.8;
+}
+#else
+#ifdef ULTRA
+uniform vec4 uHFog;
+float heightFog(vec3 w, vec3 cam){
+  vec3 r = w - cam; float d = length(r), b = max(uHFog.y, 1e-4);
+  float by = clamp(b * r.y, -20.0, 60.0);
+  float k = abs(by) > 1e-3 ? (1.0 - exp(-by)) / by : 1.0;          // mean density along the ray, relative to the camera's
+  float od = uHFog.x * d * exp(-b * clamp(cam.y, -50.0, 2000.0)) * k;
+  return clamp((1.0 - exp(-od)) * uHFog.w, 0.0, 1.0);
+}
+#endif
 float fogFactor(vec3 w, vec3 cam){
   float d = length(w - cam);
   float hf = uFogHeight > 0.0 ? exp(-max(w.y, 0.0) / uFogHeight) : 1.0;
-  return clamp(1.0 - exp(-pow(uFogDen * d, 2.0) * mix(0.35, 1.0, hf)), 0.0, 1.0);
+  float f = clamp(1.0 - exp(-pow(uFogDen * d, 2.0) * mix(0.35, 1.0, hf)), 0.0, 1.0);
+#ifdef ULTRA
+  f = 1.0 - (1.0 - f) * (1.0 - heightFog(w, cam));
+#endif
+  return f;
 }
 vec3 fogTint(vec3 w, vec3 cam, vec3 sunDir){
   vec3 v = normalize(w - cam + vec3(0.0, 1e-4, 0.0));
+#ifdef ULTRA
+  return uFogCol + uFogSun * pow(max(dot(v, sunDir), 0.0), max(uHFog.z, 1.0)) * 1.25;   // softer, wider in-scatter lobe
+#else
   return uFogCol + uFogSun * pow(max(dot(v, sunDir), 0.0), 8.0);
+#endif
 }
+#endif
 vec3 applyFog(vec3 c, vec3 w, vec3 cam, vec3 sunDir){ return mix(c, fogTint(w, cam, sunDir), fogFactor(w, cam)); }
 `;
 
@@ -140,13 +192,20 @@ export function createSharedUniforms() {
     uTime: { value: 0 }, uSkyTime: { value: 0 }, uWaveT: { value: 0 },
     uSunDir: v3(0, 0.5, -0.86), uSunCol: c3(0xffffff), uAmbSky: c3(0x445566), uAmbGround: c3(0x221a14),
     uFogCol: c3(0x8899aa), uFogSun: c3(0x000000), uFogDen: { value: 0.0006 }, uFogHeight: { value: 0 },
-    uWrapC: { value: new THREE.Vector2() }, uWrapT: { value: 2400 }, uBoat: v3(), uBoatVel: v3(), uWind: v3(0, 0, -1),   // uWind: xz = wind at the boat (direction × speed multiplier), y = turbulence
+    uWrapC: { value: new THREE.Vector2() }, uWrapT: { value: 2400 }, uBoat: v3(), uBoatVel: v3(), uBreath: { value: 0 }, uPsy: { value: new THREE.Vector4() }, uPsyO: v3(), uWind: v3(0, 0, -1),   // uBreath: Dreaming River (m); uWind: xz = wind at the boat (direction × speed multiplier), y = turbulence
     // sky
     uZenith: c3(), uMid: c3(), uHorizon: c3(), uBelow: c3(), uSunDisc: c3(), uSun: { value: new THREE.Vector4(0.9995, 0.3, 64, 0.05) },
     uNebA: c3(), uNebB: c3(), uNebC: c3(), uNeb: { value: new THREE.Vector4() }, uNebAxis: v3(0, 1, 0),
     uAurA: c3(), uAurB: c3(), uAur: { value: new THREE.Vector4() },
     uCloudLit: c3(0xffffff), uCloudDark: c3(0x888888), uCloud: { value: new THREE.Vector4() },
     uStars: { value: 0 },
+    // ultra tier (see ULTRA_DEFAULTS / applyUltra): height mist, seabed caustics, emissive HDR overdrive
+    uHFog: { value: new THREE.Vector4(0.0009, 0.04, 6, 0) }, uCaus: { value: new THREE.Vector4(0, 0.16, 0.6, 0.12) },   // caustics: amount, scale /m, speed, depth falloff /m
+    uUltra: { value: new THREE.Vector4(0.7, 0, 0, 0) },   // x HDR emissive boost (lifts true emitters past the bloom threshold)
+    // stylized visual mode (see STYLIZED_DEFAULTS / applyStylized)
+    uFogNear: c3(), uFogMid: c3(), uFogFar: c3(), uFogHor: c3(), uFogRange: { value: new THREE.Vector4(30, 6000, 0.012, 1) },
+    uShadowTint: c3(0x1c1438), uStyl: { value: new THREE.Vector4(0.35, 0.65, 0, 0) },   // x rim strength, y shadow-tint strength
+    uWShallow: c3(), uWMid: c3(), uWDeep: c3(), uStylW: { value: new THREE.Vector4(1.2, 6, 1, 0) },   // water: x shallow band (m), y mid band (m), z ripple strength
   };
 }
 
@@ -171,17 +230,67 @@ export function applyAtmosphere(U, A) {
   U.uFogDen.value = F.density ?? 0.0006; U.uFogHeight.value = F.height ?? 0;
 }
 
+// ultra tier: per-map art direction lives in a map's optional `ultra` block; anything missing takes these
+export const ULTRA_DEFAULTS = Object.freeze({
+  exposure: null,                                                    // null: the map's atmosphere.exposure
+  bloom: { threshold: 1.02, knee: 0.12, strength: 0.45, radius: 0.55 },   // display-referred: only the HDR overdrive (> 1) blooms
+  hdr: 0.7,                                                          // emissive overdrive added after tone mapping
+  fog: { density: 0.0009, falloff: 0.04, sunPower: 6, amount: 1 },
+  caustics: { amount: 0, scale: 0.16, speed: 0.6, falloff: 0.12 },
+  water: { micro: 1, distortion: 0.06, foamWidth: 1.4, foam: 0.85, absorb: [0.45, 0.12, 0.08], bed: null },
+  particles: 1.5,                                                    // particle count multiplier (capped by the host)
+  sailSSS: 1.35, bounce: null, wake: 'foam', shafts: null,
+});
+export function ultraOf(def) {
+  const u = (def && def.ultra) || {}, D = ULTRA_DEFAULTS;
+  return { ...D, ...u, bloom: { ...D.bloom, ...(u.bloom || {}) }, fog: { ...D.fog, ...(u.fog || {}) },
+    caustics: { ...D.caustics, ...(u.caustics || {}) }, water: { ...D.water, ...(u.water || {}) } };
+}
+export function applyUltra(U, X) {
+  U.uHFog.value.set(X.fog.density, X.fog.falloff, X.fog.sunPower, X.fog.amount);
+  U.uCaus.value.set(X.caustics.amount, X.caustics.scale, X.caustics.speed, X.caustics.falloff);
+  U.uUltra.value.x = X.hdr;
+}
+
+// stylized visual mode (Firewatch + Risk of Rain 2): per-map palette in a map's optional `stylized` block.
+// fogNear / fogFar / water.mid default from the others when a map leaves them out.
+export const STYLIZED_DEFAULTS = Object.freeze({
+  shadow: 0x1c1438, fogMid: 0x6b3fa0, fogHorizon: 0xd9b8ff, fogNear: null, fogFar: null, key: null,
+  fogStart: 40, fogEnd: 5200, fogHeightFalloff: 0.012, fogAmount: 1, skyHorizonMix: 0.5,
+  rim: 0.35, shadowStrength: 0.65, exposure: 1.04, bloom: { threshold: 1.05, strength: 0.42, radius: 0.55 },
+  grain: 0.025, split: 0.35, edge: 0.12, edgeOn: true,
+  water: { shallow: null, mid: null, deep: null, bands: [1.2, 6], foamWidth: 1.3, ripple: 1 },
+});
+export function stylizedOf(def) {
+  const u = (def && def.stylized) || {}, D = STYLIZED_DEFAULTS, W = (def && def.waterUniforms) || {}, A = (def && def.atmosphere) || {};
+  const S = { ...D, ...u, bloom: { ...D.bloom, ...(u.bloom || {}) }, water: { ...D.water, ...(u.water || {}) } };
+  const c = (x) => new THREE.Color(x), lerpC = (a, b, t) => c(a).lerp(c(b), t);
+  S.fogNear = S.fogNear ?? lerpC(S.shadow, S.fogMid, 0.55); S.fogFar = S.fogFar ?? lerpC(S.fogMid, S.fogHorizon, 0.55);
+  S.key = S.key ?? (A.sun && A.sun.color) ?? 0xfff0dc;
+  S.water.shallow = S.water.shallow ?? W.shallow ?? 0x2a6a70; S.water.deep = S.water.deep ?? W.deep ?? 0x0a2030;
+  S.water.mid = S.water.mid ?? lerpC(S.water.shallow, S.water.deep, 0.5);
+  return S;
+}
+export function applyStylized(U, S) {
+  U.uFogNear.value.set(S.fogNear); U.uFogMid.value.set(S.fogMid); U.uFogFar.value.set(S.fogFar); U.uFogHor.value.set(S.fogHorizon);
+  U.uFogRange.value.set(S.fogStart, S.fogEnd, S.fogHeightFalloff, S.fogAmount);
+  U.uShadowTint.value.set(S.shadow); U.uStyl.value.set(S.rim, S.shadowStrength, 0, 0);
+  U.uWShallow.value.set(S.water.shallow); U.uWMid.value.set(S.water.mid); U.uWDeep.value.set(S.water.deep);
+  U.uStylW.value.set(S.water.bands[0], S.water.bands[1], S.water.ripple, 0);
+  if (S.skyHorizonMix > 0) U.uHorizon.value.lerp(new THREE.Color(S.fogHorizon), S.skyHorizonMix);   // the sky's horizon meets the fog
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The kit a map builds its scene with. Everything made through it is tracked and freed by dispose().
 export function createKit({ U, T, quality = 'high', fxMaterial }) {
   const geos = new Set(), mats = new Set(), texs = new Set(), objs = new Set();
-  const hi = quality !== 'low';
+  const hi = quality !== 'low', ultra = quality === 'ultra';
   const kit = {
-    THREE, U, T, quality, hi, wrapD: (d) => wrapD(d, T),
+    THREE, U, T, quality, hi, ultra, wrapD: (d) => wrapD(d, T),
     geo(g) { geos.add(g); return g; },
     mat(m) { mats.add(m); return m; },
     tex(t) { texs.add(t); return t; },
-    fx(opts) { return kit.mat(fxMaterial(U, opts)); },
+    fx(opts) { return kit.mat(fxMaterial(U, ultra ? { ...opts, ultraOn: true } : opts)); },
     mesh(g, m, name) { const o = new THREE.Mesh(kit.geo(g), kit.mat(m)); o.name = name || 'fantasy'; o.castShadow = o.receiveShadow = false; return o; },
     // instanced props spread over the whole tile: wrapped round the boat in the vertex shader (fx materials only)
     instanced(g, m, count, name) {
@@ -190,7 +299,7 @@ export function createKit({ U, T, quality = 'high', fxMaterial }) {
       o.userData.noWrap = true; objs.add(o); return o;
     },
     // a count scaled for the quality tier
-    n(count) { return Math.max(1, Math.round(hi ? count : count * 0.5)); },
+    n(count) { return Math.max(1, Math.round(ultra ? count * 1.35 : hi ? count : count * 0.5)); },
     dispose() {
       for (const o of objs) if (typeof o.dispose === 'function') o.dispose();
       for (const g of geos) g.dispose();
@@ -465,7 +574,7 @@ function ringNoise(r, n, kMin, kMax, fall) {
   for (let k = kMin; k <= kMax; k++) { kk.push(k); amp.push(Math.pow(k, -fall) * r.range(0.6, 1.4)); ph.push(r() * TAU); }
   const h = new Float32Array(n); let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < n; i++) { const a = (i / n) * TAU; let v = 0; for (let j = 0; j < kk.length; j++) v += amp[j] * Math.sin(kk[j] * a + ph[j]); h[i] = v; lo = Math.min(lo, v); hi = Math.max(hi, v); }
-  for (let i = 0; i < n; i++) h[i] = (h[i] - lo) / (hi - lo || 1);
+  for (let i = 0; i < n; i++) h[i] = Math.min(1, Math.max(0, (h[i] - lo) / (hi - lo || 1)));   // clamped: h is float32 but lo / hi are not (a hair below 0 → pow() NaN)
   return h;
 }
 const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

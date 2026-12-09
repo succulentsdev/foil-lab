@@ -2,7 +2,7 @@
 // normal sim pays nothing until a fantasy map is picked.
 //
 // A map module's default export is a MapDefinition:
-//   id, name, tagline, category: 'fantasy' | 'psychedelic'
+//   id, name, tagline, category: 'fantasy' | 'psychedelic' ('voyage': the Dreaming River entry, run by runtime.js)
 //   tile        world repeat in metres (the map's content wraps round the boat every `tile` m in x and z)
 //   spawn       { x, z } start point in tile coordinates (open water)
 //   atmosphere  { sky: { zenith, mid, horizon, below, sunColor, sunSize°, glow, glowPower, halo, stars,
@@ -21,6 +21,8 @@
 //   distanceToShore(x, z)  optional: metres to the nearest wall the shore keeper should steer clear of (tile coordinates)
 //   buildScene(group, kit) → { update(dt, time, boatPos), dispose() }   group: the map's tile (THREE.Group); kit: core.js createKit
 const ALL = [
+  // the Dreaming River: every map below on one endless river (voyage.js; runtime.js runs it, not a MapDefinition)
+  { id: 'dreaming-river', name: 'The Dreaming River', category: 'voyage', voyage: true, img: 'fantasy-cover', load: () => import('./voyage.js') },
   { id: 'bioluminescent-trench', name: 'Bioluminescent Night Trench', category: 'fantasy', load: () => import('./bioluminescent-trench.js') },
   { id: 'sunken-megacity', name: 'Sunken Megacity', category: 'fantasy', load: () => import('./sunken-megacity.js') },
   { id: 'cloud-sea', name: 'Cloud Sea / Sky Islands', category: 'fantasy', load: () => import('./cloud-sea.js') },

@@ -348,6 +348,19 @@ export default {
     waveHeight: 0.15, foamAmount: 0, dapple: 0.8,
     glow: { a: 0x9dffb0, b: 0x3affc8, caustics: 0.07 },
   },
+  // stylized visual mode (?style=stylized): 4-stop fog ramp, shadow hue, rim, banded water; see core.js STYLIZED_DEFAULTS
+  stylized: {
+    shadow: 0x0f291e, fogMid: 0x2d6a4f, fogHorizon: 0xb7e4c7, fogStart: 15, fogEnd: 900, fogHeightFalloff: 0.02, rim: 0.3, exposure: 1.06, skyHorizonMix: 0.3,
+    water: { shallow: 0x7a9a3a, mid: 0x2a5a2e, deep: 0x10240e, bands: [1, 5], foamWidth: 1.2, ripple: 0.7 },   // calm banded emerald
+  },
+  // ultra tier (desktop): art direction for quality=ultra only; see core.js ULTRA_DEFAULTS
+  ultra: {
+    hdr: 0.8, bloom: { strength: 0.45, radius: 0.6 },
+    fog: { density: 0.0016, falloff: 0.05, sunPower: 4 },   // humid mist under the roof, lit where the shafts come down
+    shafts: { color: 0xffd890, gain: 1.4 },
+    water: { micro: 0.6, distortion: 0.05, absorb: [0.55, 0.35, 0.6], bed: 0x3a4a18, foamWidth: 1.2, foam: 0.7 },   // murky: foam round the roots
+    particles: 1.5, bounce: 0x3a5a1a,
+  },
   particles: { count: 1400, color: 0xffe08a, color2: 0xd8f0a0, size: 0.12, shape: 'dot', box: [110, 26, 110], y: [0.5, 28], rise: 0.05, brightness: 1.5 },
   trail: { mode: 'gold', color: 0x8fd8a8, color2: 0xffe6a0, width: 1.1, life: 10, brightness: 0.9 },
 
@@ -378,10 +391,10 @@ export default {
   buildScene(group, kit) {
     const r = rng(7), U = kit.U;
     // wood: fluted bark plates with a bump, painterly moss on the up-facing wood, dark wet rim at the waterline
-    const bark = kit.fx({ name: 'canopy.bark', features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x30c878,
+    const bark = kit.fx({ name: 'canopy.bark', ultra: { rough: [0.78, 0.92], roughMix: 1, wet: 1.6 }, features: ['BARK', 'MOSS', 'WET'], color: 0x5e4a35, color2: 0x2e6a2a, emissive2: 0x30c878,
       params: [22, 0.18, 0, 1], params2: [10, 48, 2.4, 0.7], detail: [0.5, 0, 0.0, 0.92], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     // fallen logs and knees: the same wood, moss right down to the water, a lower wet rim
-    const logMat = kit.fx({ name: 'canopy.logs', features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
+    const logMat = kit.fx({ name: 'canopy.logs', ultra: { rough: [0.8, 0.92], roughMix: 1, wet: 1.2 }, features: ['BARK', 'MOSS', 'WET'], color: 0x54432f, color2: 0x2e6a2a, emissive2: 0x0a2410,
       params: [16, 0.12, 0, 1], params2: [-1, 3.5, 0.5, 0.05], detail: [0.5, 0, 0.0, 0.92], rim: 0x16241a, rimPow: 4, spec: 0.1 });
     const strandMat = kit.fx({ name: 'canopy.strands', features: ['STRAND', 'SWAY'], color: 0x4b5a2a, color2: 0xa3a777, emissive: 0x0c3a20,
       params: [7, 1, 0, 1], sway: [1.1, 0.5, -1], rim: 0x2a3418, rimPow: 3, spec: 0.02, side: THREE.DoubleSide });
@@ -433,7 +446,7 @@ export default {
     const roofCols = [0xffffff, 0xd8f0d0, 0xf2e8bc, 0xc8e4e0, 0xe6ffcc, 0xb8d0a8].map((c) => new THREE.Color(c));
     roofGeos.forEach((geo, gi) => {
       const spots = roofSpots.filter((_, i) => i % 2 === gi);
-      const roof = kit.instanced(geo, frondMat, kit.n(spots.length), `canopy.roof.${gi}`);
+      const roof = kit.instanced(geo, frondMat, Math.min(spots.length, kit.n(spots.length)), `canopy.roof.${gi}`);
       for (let i = 0; i < roof.count; i++) {
         const [x, z] = spots[i], y = vaultY(x, z) - r.range(3, 16);   // a fringe of fronds hanging under the vault
         setInst(roof, i, x, y, z, r() * TAU, r.range(1.0, 1.9), r.range(-0.16, 0.16), r.range(-0.16, 0.16), r.range(0.8, 1.3));
@@ -510,7 +523,7 @@ export default {
 
     // leaf clusters at the branch tips (the crowns themselves)
     const leafGeo = cardCluster({ n: 16, radius: 24, size: 15, seed: 11, flat: 0.35 });
-    const leaves = kit.instanced(leafGeo, leafMat, kit.n(tips.length), 'canopy.leaves');
+    const leaves = kit.instanced(leafGeo, leafMat, Math.min(tips.length, kit.n(tips.length)), 'canopy.leaves');
     const leafCols = [0x2f7a3a, 0x3f8a6a, 0x5a9a34, 0xb8a446, 0x24603e].map((c) => new THREE.Color(c));
     for (let i = 0; i < leaves.count; i++) {
       const p = tips[i];
@@ -520,7 +533,7 @@ export default {
     group.add(leaves);
 
     // moss and vine strands hanging under roots, arches and branches, swaying with the wind
-    const strands = kit.instanced(strandGeometry(), strandMat, kit.n(hangs.length), 'canopy.strands');
+    const strands = kit.instanced(strandGeometry(), strandMat, Math.min(hangs.length, kit.n(hangs.length)), 'canopy.strands');
     const strandCols = [0xffffff, 0xe0e8c8, 0xc8d8b0, 0xf0e4c0].map((c) => new THREE.Color(c));
     for (let i = 0; i < strands.count; i++) {
       const h = hangs[i];
@@ -540,7 +553,7 @@ export default {
       if (Math.hypot(wrapD(cx - SPAWN.x, T), wrapD(cz - SPAWN.z, T)) < 40) continue;
       for (let i = 0; i < 20; i++) { const a = r() * TAU, d = Math.sqrt(r()) * 34; pads.push([cx + Math.cos(a) * d, cz + Math.sin(a) * d, 1]); }
     }
-    const padInst = kit.instanced(lilyPadGeometry(), padMat, kit.n(pads.length), 'canopy.pads');
+    const padInst = kit.instanced(lilyPadGeometry(), padMat, Math.min(pads.length, kit.n(pads.length)), 'canopy.pads');
     const padCols = [0xffffff, 0xd8f0c0, 0xf0e0a0, 0xc0e8d0].map((c) => new THREE.Color(c));
     const blooms = [];
     for (let i = 0; i < padInst.count; i++) {
@@ -557,14 +570,14 @@ export default {
 
     // ripple rings and a wet lip where wood meets water (quad 8 × the contact radius, so the lip sits at 0.25)
     const quad = flatQuad();
-    const ripples = kit.instanced(quad, rippleMat, kit.n(feet.length), 'canopy.ripples');
+    const ripples = kit.instanced(quad, rippleMat, Math.min(feet.length, kit.n(feet.length)), 'canopy.ripples');
     for (let i = 0; i < ripples.count; i++) { const f = feet[i]; setInst(ripples, i, f.x, 0.2, f.z, r() * TAU, f.r * 8); }
     ripples.renderOrder = 4;
     group.add(ripples);
 
     // sun shafts: open cones leaning toward the sun, from the water up through the roof gaps
     const beamGeo = new THREE.CylinderGeometry(1, 1.5, 1, 18, 1, true); beamGeo.translate(0, 0.5, 0);
-    const beams = kit.instanced(beamGeo, beamMat, kit.n(BEAMS.length), 'canopy.shafts');
+    const beams = kit.instanced(beamGeo, beamMat, Math.min(BEAMS.length, kit.n(BEAMS.length)), 'canopy.shafts');
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
     const lens = [];
     for (let i = 0; i < beams.count; i++) {
@@ -578,7 +591,7 @@ export default {
     beams.renderOrder = 5;
     group.add(beams);
     // a soft sun spot on the water under each shaft, stretched along the sun's bearing
-    const pools = kit.instanced(quad, poolMat, kit.n(BEAMS.length), 'canopy.sunpools');
+    const pools = kit.instanced(quad, poolMat, Math.min(BEAMS.length, kit.n(BEAMS.length)), 'canopy.sunpools');
     const bearing = Math.atan2(-SUN.z, SUN.x);
     for (let i = 0; i < pools.count; i++) { const b = BEAMS[i]; setInstXZ(pools, i, b.x, 0.25, b.z, bearing, b.r * 3.4 / SUN.y, b.r * 3.4); }
     pools.renderOrder = 4;
