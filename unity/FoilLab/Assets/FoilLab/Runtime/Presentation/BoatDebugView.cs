@@ -57,7 +57,9 @@ namespace FoilLab
 
             var baked = GetComponent<BoatBakeView>();   // phase 6a: boat.js's own Hobie hull replaces the stand-in
             if (baked == null || !baked.ReplacesDebugHull) Part("Hulls", HullMesh(b), Mat(hullMaterial, new Color(0.93f, 0.92f, 0.89f)));
-            Part("Rig", RigMesh(b), Mat(rigMaterial, new Color(0.12f, 0.16f, 0.22f)));
+            var sv = GetComponent<BoatSailsView>();   // phase 6b-1: boat.js's mast and sails replace the stand-in rig and sails
+            bool realRig = sv != null && sv.ReplacesDebugRig;
+            Part("Rig", RigMesh(b), Mat(rigMaterial, new Color(0.12f, 0.16f, 0.22f))).gameObject.SetActive(!realRig);
 
             int nSeg = sim.MainSegments.Count + sim.RudderSegments.Count;
             _foilVerts = new Vector3[nSeg * 8];
@@ -66,7 +68,7 @@ namespace FoilLab
 
             _sailVerts = new Vector3[16];
             _sails = QuadMesh("Sails", 2);   // each sail a quad with its leech corner doubled (a triangle)
-            Part("Sails", _sails, Mat(sailMaterial, new Color(0.95f, 0.76f, 0.1f)));
+            Part("Sails", _sails, Mat(sailMaterial, new Color(0.95f, 0.76f, 0.1f))).gameObject.SetActive(!realRig);
 
             var crew = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             Destroy(crew.GetComponent<Collider>());

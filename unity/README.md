@@ -31,7 +31,8 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4d-2 landmarks.js meshes (maps, night windows, glows, accent lights, far-prop culling, contact AO, unifyMaterial) and buoys.js channel buoys | **done, awaiting first compile in Unity** |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
 | 6a Detailed boat model, static part: boat.js's Hobie hulls (vertex colours), tramp, crossbars and fittings baked from createBoat() | **done, awaiting first compile in Unity** |
-| 6b Detailed boat model, moving part: mast, sails, battens, rigging, foil sets, rudders, crew (boat.js update()), the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
+| 6b-1 Mast, mainsail, jib: boat.js's sail dynamics and surfaces (HobieSails), replayed against boat.js | **done, awaiting first compile in Unity** |
+| 6b-2 Rest of the moving part: battens, telltales, sheets, jib roll and fittings, standing rigging, foil sets, rudders and tiller, crew; sail cloth shader; the material patches (wet band, bounce, rim); other classes (classBoats.js), glb boats, other lakes, fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -397,6 +398,23 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   stand-in hull out while the bake is shown; its mast, sails, foils, rudders and crew CG stay until 6b.
 - Not yet: boat.js's material patches (waterline wet band, bounce light, warm rim, rig fade), shadow-caster trimming rules.
 - `TerrainParityTests.BoatBakeReadsAsWritten` checks every array's hash as read back.
+
+### Phase 6b-1 contents: mast and sails
+
+- `Runtime/Sim/HobieSails.cs`: boat.js's updateSailDynamics (sheet spring, camber side, luff, camber depth), the mast (NACA 0062
+  section, bend, rotation), mainPoint / updateMain, jibPoint / updateJib, normalsInPlace, orientOutward, line for line, in
+  doubles with float32 storage. Pure maths, no Unity types.
+- `tools/extract_boat_sails.mjs` drives boat.js's real `update(S)` through a 201-frame scenario (trim, a tack, eased and
+  luffing with the jib half furled, a hard-sheeted gust) and writes `Golden/BoatSails-hobie.txt` (inputs, index hashes, mast /
+  main / jib positions at 11 frames, normals at 4). `BoatSailsParityTests` replays it (positions 3e-4 m, normals 1e-2).
+  Without a C# compiler here, a line-by-line JS transliteration of HobieSails.cs was checked against the same golden: 0 difference.
+- `BoatSailsView.cs`: feeds HobieSails from the sim's output each frame (the dt of the render frame, as app.js's tick), uploads
+  dynamic meshes (z mirrored, winding reversed); the main's five bands are submeshes. `BoatDebugView` leaves its stand-in mast
+  and sails out while it is shown. Hobie class only.
+- Fix to 6a: `BoatBakeView` now poses its root from the runner's interpolated pose in LateUpdate, as BoatDebugView does (its own
+  transform does not move, so the baked hull would have stayed at the origin).
+- Not yet: battens, telltales, sheets, the jib's furled roll, fittings and standing rigging, the sail cloth shader (seams, tapes,
+  weave, transmission: boat.js patchSailShader); cloth here is BoatLit double-sided in the band colours.
 
 ### Phase 4d-2 contents: landmarks and buoys
 

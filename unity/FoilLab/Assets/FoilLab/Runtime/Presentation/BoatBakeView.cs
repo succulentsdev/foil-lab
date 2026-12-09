@@ -1,7 +1,7 @@
 // BoatBakeView.cs — boat.js's static Hobie 14 Turbo geometry in Unity (phase 6a): the two vertex-coloured hulls, the tramp and
 // the merged crossbar / casting / fitting meshes, as unity/tools/extract_boat.mjs baked them from createBoat({merge:true})
 // (Data/Baked/boat/boat-hobie.bytes, fltb v2, the Hobie14Turbo root's direct children that createBoat's own `dynamic` set
-// does not move). They ride the boat's transform, so put this component on the same GameObject as BoatDebugView; the debug view
+// does not move). Like BoatDebugView they are posed from the runner's interpolated pose; put this component on the same GameObject; the debug view
 // then leaves its stand-in hull out (it still draws mast, sails, foils, rudders and the crew's CG until their phases land).
 // Only for the Hobie: any other boat class hides the bake and the debug hull comes back.
 // Differences: boat.js's per-material shader patches (waterline wet band, bounce light, warm rim, rig fade) are not applied
@@ -34,6 +34,14 @@ namespace FoilLab
         {
             foreach (var m in _meshes) if (m != null) Destroy(m);
             foreach (var m in _mats) if (m != null) Destroy(m);
+        }
+
+        void LateUpdate()
+        {
+            // like BoatDebugView, the root is posed from the sim's interpolated pose (this component's own transform stays put)
+            if (runner == null || runner.Sim == null || _root == null) return;
+            runner.GetInterpolatedPose(out var pos, out var rot);
+            _root.SetPositionAndRotation(pos, rot);
         }
 
         void Refresh()
