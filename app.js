@@ -192,6 +192,7 @@ export function start(opts = {}) {
     shadows: () => (AB.shadows ? import('./shadows.js') : Promise.resolve(null)),
     post: () => import('./post.js'),
     buoys: () => import('./buoys.js'),
+    r2ak: () => import('./r2ak.js'),
     assets: () => import('./assetLoader.js'),
     // optional .hdr / .glb drop-ins (assets/manifest.json); none = no change
     models: () => import('./models/index.js'),  // img2threejs procedural models
@@ -207,6 +208,7 @@ export function start(opts = {}) {
 
   let atm = null, terrain = null, landmarks = null, course = null, customModels = null;
   let buoys = null;   // pass 5: night-lit course buoys
+  let race = null, raceClock = 0;   // ?lake=r2ak: Race to Alaska gates + clock
   // night reflection sources: landmarks' (≤ 20) + the buoys' (≤ 4); env takes 24
   const nightSources = () => [...((landmarks && landmarks.nightLights) || []).slice(0, buoys ? 20 : 24), ...((buoys && buoys.nightLights) || []).slice(0, 4)];
   let shadowRig = null, post = null, viewW = 0, viewH = 0;
@@ -359,6 +361,17 @@ export function start(opts = {}) {
     if (helm !== 'auto' && terrain && isFn(terrain, 'setSlide')) safe('terrain.setSlide', () => terrain.setSlide(true, manualSlide()));
     return c;
   });
+
+  // Race to Alaska (?lake=r2ak): gates + clock (r2ak.js); the boat starts just short of the start line
+  if (AREA.race && !LAB) load('r2ak').then((mod) => {
+    if (!mod || typeof mod.createRace !== 'function') return;
+    const r = safe('createRace', () => mod.createRace(scene, { gates: AREA.race.gates, toast: (t, o) => ui.toast(t, o), doc }));
+    if (!r) return;
+    race = r;
+    onBothLayers(r.group);
+    const p = r.startPose();
+    if (p && !demoActive) safe('race.startPose', () => sim.reset({ ...sim.ctl, u0: 0.8, ...p }));
+  }).catch((e) => warn('r2ak unavailable', e));
 
   // skyline for the water reflections, measured from the middle of the sailing area
   Promise.all([terrainReady, courseReady]).then(([t, c]) => {
@@ -1008,6 +1021,7 @@ export function start(opts = {}) {
   let stageClearAt = null;
   // look 36: start pose ~50 m off the beach over the clear shelf (course.js corridor at DEMO_START.x), or null (origin)
   function nearShoreStart() {
+    if (race) return race.startPose();
     if (!course || !isFn(course, 'corridorZ')) return null;
     const pz = safe('course.corridorZ', () => course.corridorZ(DEMO_START.x, DEMO_START.offset));
     return Number.isFinite(pz) ? { px: DEMO_START.x, pz, tackSide: 1 } : null;
@@ -1357,6 +1371,11 @@ export function start(opts = {}) {
     if (fantasyOn()) safe('fantasy.update', () => fantasy.update(S, camera, dt, { post }));   // after firewatch: the map's sky, lights, fog
     if (landmarks && isFn(landmarks, 'update')) landmarks.update(camera, dt, mode);
     if (buoys) safe('buoys.update', () => buoys.update(S.t ?? clock.elapsedTime, isFn(env, 'waterHeightAt') ? env.waterHeightAt : null));
+    if (race) {
+      const on = !fantasyOn();
+      if (race.group.visible !== on) race.show(on);
+      if (on) { raceClock += dt || 0; safe('race.update', () => race.update(S.position, terrain ? terrain.shift : null, raceClock)); }
+    }
     // pass 4: conifer wrap/rim light follows the sun (by day) or the moon (night, faint and cool)
     if (terrain && terrain.treeLight) {
       const TL = terrain.treeLight, dayL = mode === 'day', sd = env.moonDir && env.moonDir.isVector3 ? env.moonDir : null;

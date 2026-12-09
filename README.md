@@ -79,6 +79,13 @@ the lake or map and the graphics (Firewatch or Lite). If the scene is blank
 white on a weak machine, pick Lite. A link can skip the title:
 `?boat=ac75&lake=tahoe&quality=high` or `?boat=hobie&map=cloud-sea`.
 
+**Race to Alaska** (`?lake=r2ak`): Port Townsend → Victoria → Seymour Narrows →
+Bella Bella → Ketchikan, compressed into one channel. Sail through the start
+gate to start the clock; the light beam marks the next gate. The checked-in
+terrain is procedural (`--offline`). For the real coastline at each
+checkpoint, run on a machine with internet:
+`python -I tools/bake_area_dem.py ~/dem-cache r2ak`.
+
 ## Layout
 
 One module per file, each doing one job:
