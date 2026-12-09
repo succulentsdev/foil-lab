@@ -28,9 +28,9 @@ Plan and audit: [`PHASE1_BLUEPRINT.md`](PHASE1_BLUEPRINT.md).
 | 4c-1 Firewatch palette (palette.js), sky dome (sky.js), day light / hemi / exposure / bloom, water flatten and shore-foam tint; Sky, Water and Firewatch / Classic pickers | **done, awaiting first compile in Unity** |
 | 4c-2 clouds.js cumulus field, flattenTerrain on the ground / trees and unifyMaterial on the other terrain materials (fwFog, matte, shadow tint), terrain day fog, grade pass and phone vignette | **done, awaiting first compile in Unity** |
 | 4d-1 godrays.js volumetric godrays (raymarch, bilateral blur, depth-aware composite) with the palette shaft tint, clouds.js occlusion and the God rays slider | **done, awaiting first compile in Unity** |
-| 4d-2 channel buoys (buoys.js) and landmark meshes (landmarks.js; they take unifyMaterial) | next |
+| 4d-2 landmarks.js meshes (maps, night windows, glows, accent lights, far-prop culling, contact AO, unifyMaterial) and buoys.js channel buoys | **done, awaiting first compile in Unity** |
 | 5 Wiring guide and parity checklist | **written** ([`WIRING.md`](WIRING.md)); checklist to be run on first open |
-| 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | |
+| 6 Detailed boat model (boat.js bake), glb boats, other lakes, fantasy maps | next |
 
 ### Phase 2 contents (`Assets/FoilLab/`)
 
@@ -379,6 +379,23 @@ Assets/FoilLab/Runtime/Presentation/Generated/TerrainLookData.cs                
   vignette overlay. Not ported, all off on the web by default or with nothing to drive: the grade's shafts / sun halo
   (?gradesun=1), ShaftsPass (?shafts=1), the .cube LUT (no look sets one), the godrays tint (no godrays pass here).
 - Clouds farther than the camera's 42 km far plane are clipped (the web draws them in its 90 km far pass).
+
+### Phase 4d-2 contents: landmarks and buoys
+
+- `tools/fltb.mjs`: the FLTB bake writer, moved out of extract_terrain.mjs (terrain bakes unchanged, byte for byte) and
+  given a version 2: per-mesh extra JSON, the materials' DataTextures, a root JSON. `TerrainBake.cs` reads both.
+- `tools/extract_landmarks.mjs`: createLandmarks (high / low) and createBuoys (on course.json's marks) in Node, recording
+  day and night (applyMode's emissive intensities, the night-only glows), update()'s far-prop culling, the accent
+  PointLights, the contact-AO texture; `Golden/LandmarksBake-*.txt`, `BuoysBake-*.txt`, checked by `TerrainParityTests`.
+- A second Terrain View draws the landmarks bake: `Terrain.shader` gains map / emissiveMap / rm map (own uv matrices),
+  the shore drape's contact AO, three's scene fog, a curvature switch (off for landmarks, as on the web), additional
+  lights, and `_FwLandmark` (unifyMaterial for every landmark material, the pines included). `LandmarkGlows.shader`
+  draws the window glows.
+- `BuoysView.cs`: the buoys, their swell float and rock, the rim by day, the beacon blink by night. buoys.js never adds
+  its PointLights (that line is inside a comment), so there are none here either; the buoys are not Firewatch-patched.
+- Differences: no terrain ground layers on the shore drape; three's point-light decay 2.6 becomes URP's falloff; the
+  contact AO's direct share comes off the sun's diffuse only; landmark pines under Firewatch get fwFog and the matte
+  settings but not the shadow tint (their variant carries flattenTerrain's code).
 
 ### Phase 4d-1 contents: godrays
 

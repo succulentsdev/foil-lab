@@ -5,6 +5,12 @@
 // Frames: the bake is in the web frame. Vertices and normals are mirrored in z with the winding reversed, and every
 // matrix M becomes F·M·F (F = diag(1, 1, -1)), so world = F·(web world) as SimToUnity. Put this on an object at the
 // origin (terrain.js's group sits at the slide shift, 0 for the CdA course).
+// The same component draws the landmarks bake (landmarks.js: Data/Baked/landmarks/landmarks-high.bytes, version 2):
+// the materials' maps, emissive (by day / night, applyMode), the shore drape's contact AO, three's scene fog and no
+// curvature drop; landmarks.glows (night only) with FoilLab/LandmarkGlows; update()'s far-prop culling (hideBeyond);
+// the shoreline accent PointLights (URP point lights: intensity / pi as the sun, range = distance; three's decay 2.6
+// becomes URP's inverse square). Not ported for the landmarks: the terrain's ground layers on the shore drape
+// (opts.patchGround), env.tintUnderwater, their night reflection columns (env.setNightLights).
 // Night shore lights: FoilLab/TerrainLights. Not drawn: terrain.uwRockShadows (soft contact decals under the boulders,
 // a generated texture on a MeshBasicMaterial; the boulders' own shading carries them).
 using System.Collections.Generic;
@@ -18,6 +24,7 @@ namespace FoilLab
         [Tooltip("Data/Baked/terrain/terrain-high.bytes (unity/tools/extract_terrain.mjs)")] [SerializeField] TextAsset bake;
         [SerializeField] Shader terrainShader;
         [Tooltip("FoilLab/TerrainLights (night shore lights)")] [SerializeField] Shader lightsShader;
+        [Tooltip("Landmarks bake only: FoilLab/LandmarkGlows (found by name if empty)")] [SerializeField] Shader glowsShader;
         [SerializeField] bool day = true;
         [Tooltip("Also draw the DEM grids and lake beds (off: TerrainGroundView / Environment View's Terrain Ground draws them)")]
         [SerializeField] bool drawGround;
@@ -32,7 +39,18 @@ namespace FoilLab
         public TerrainQueries Queries { get; private set; }
         public TerrainBake Bake { get; private set; }
 
-        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; }
+        sealed class Batch { public Mesh mesh; public Material mat; public MaterialPropertyBlock mpb; public ComputeBuffer m, c, k; public int layer; public int count; public Bounds bounds; public ShadowCastingMode cast; public bool receive; public bool nightOnly, hidden; public float hideBeyond; public Vector3 bsCentre; public float bsRadius; }
+        // landmarks (bake v2): renderers that update() culls or applyMode shows by night, the glows, the accent lights
+        sealed class Culled { public Renderer r; public bool nightOnly; public float hideBeyond; public Vector3 c; public float radius; }
+        readonly List<Culled> _culled = new List<Culled>();
+        readonly List<Texture2D> _texs = new List<Texture2D>();
+        Texture2D[] _tex;
+        Material _glowMat; ComputeBuffer _glows; int _glowCount; Bounds _glowBounds;
+        readonly List<(Light l, float day, float night)> _accents = new List<(Light, float, float)>();
+        bool Landmarks => Bake != null && Bake.Version >= 2;
+        [System.Serializable] sealed class MeshExtra { public bool nightOnly; public float hideBeyond; public float[] bs; }
+        [System.Serializable] sealed class LmLight { public float[] p, color; public float distance, decay, day, night; }
+        [System.Serializable] sealed class LmRoot { public LmLight[] lights; }
         readonly List<Batch> _batches = new List<Batch>();
         readonly List<Material> _mats = new List<Material>();
         readonly List<Mesh> _meshes = new List<Mesh>();
@@ -74,7 +92,8 @@ namespace FoilLab
             foreach (var e in Bake.Meshes)
             {
                 if (!drawGround && IsGround(e.Name)) continue;
-                if (e.Kind == TerrainBake.Kind.Points) { if (e.Name == "terrain.lights") BuildLights(e); else skipped++; continue; }
+                if (e.Kind == TerrainBake.Kind.Points) { if (e.Name == "terrain.lights") BuildLights(e); else if (e.Name == "landmarks.glows") BuildGlows(e); else skipped++; continue; }
+                var ex = Landmarks ? JsonUtility.FromJson<MeshExtra>(e.Extra) : null;
                 if (e.Name == "terrain.uwRockShadows") { skipped++; continue; }
                 var info = Bake.Materials[e.Material];
                 if (info.type == "MeshBasicMaterial" || info.type == "ShaderMaterial") { skipped++; continue; }
@@ -110,6 +129,11 @@ namespace FoilLab
                     }
                     else bt.k.SetData(new[] { Vector4.one });
                     bt.mpb.SetBuffer(IdInstM, bt.m); bt.mpb.SetBuffer(IdInstC, bt.c); bt.mpb.SetBuffer(IdInstK, bt.k);
+                    if (ex != null)
+                    {
+                        bt.nightOnly = ex.nightOnly; bt.hideBeyond = ex.hideBeyond;
+                        if (ex.bs != null && ex.bs.Length == 4) { bt.bsCentre = transform.TransformPoint(new Vector3(ex.bs[0], ex.bs[1], -ex.bs[2])); bt.bsRadius = ex.bs[3]; }
+                    }
                     _batches.Add(bt);
                 }
                 else
@@ -125,9 +149,80 @@ namespace FoilLab
                     mr.receiveShadows = receive;
                     go.isStatic = true;
                     if ((e.Flags & TerrainBake.Flags.NoReflect) != 0) go.layer = NoReflectLayer;   // env.js: userData.noReflect
+                    if (ex != null && (ex.nightOnly || ex.hideBeyond > 0))
+                    {
+                        var cu = new Culled { r = mr, nightOnly = ex.nightOnly, hideBeyond = ex.hideBeyond };
+                        if (ex.bs != null && ex.bs.Length == 4) { cu.c = transform.TransformPoint(new Vector3(ex.bs[0], ex.bs[1], -ex.bs[2])); cu.radius = ex.bs[3]; }
+                        _culled.Add(cu);
+                    }
                 }
             }
             if (skipped > 0) Debug.Log($"TerrainView: {skipped} meshes not drawn (rock contact-shadow decals)");
+            if (Landmarks) BuildAccents();
+        }
+
+        // landmarks.js accentPts: warm shoreline PointLights (intensity 7 by night, 0 by day)
+        void BuildAccents()
+        {
+            var root = JsonUtility.FromJson<LmRoot>(Bake.Root);
+            if (root?.lights == null) return;
+            foreach (var a in root.lights)
+            {
+                var go = new GameObject("landmarks.accent");
+                go.transform.SetParent(transform, false);
+                go.transform.localPosition = new Vector3(a.p[0], a.p[1], -a.p[2]);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = new Color(a.color[0], a.color[1], a.color[2]).gamma;   // Unity colours are sRGB-authored
+                l.range = a.distance > 0 ? a.distance : 10f;
+                l.shadows = LightShadows.None;
+                _accents.Add((l, a.day / Mathf.PI, a.night / Mathf.PI));   // three's BRDF_Lambert has the 1/pi, URP's doesn't
+            }
+        }
+
+        // landmarks.glows: position + vertex colour per point -> _FlGlows
+        void BuildGlows(TerrainBake.MeshEntry e)
+        {
+            var shader = glowsShader != null ? glowsShader : Shader.Find("FoilLab/LandmarkGlows");
+            var P = e.Get("position")?.Floats; var C = e.Get("color")?.Floats;
+            if (shader == null || P == null) return;
+            int n = P.Length / 3, k = e.Get("color")?.ItemSize ?? 3; if (n == 0) return;
+            var M = transform.localToWorldMatrix * F * ToUnity(e.Matrix) * F;
+            var data = new float[n * 6];
+            for (int i = 0; i < n; i++)
+            {
+                var w = M.MultiplyPoint3x4(new Vector3(P[i * 3], P[i * 3 + 1], -P[i * 3 + 2]));
+                if (i == 0) _glowBounds = new Bounds(w, Vector3.one); else _glowBounds.Encapsulate(w);
+                data[i * 6] = w.x; data[i * 6 + 1] = w.y; data[i * 6 + 2] = w.z;
+                data[i * 6 + 3] = C != null ? C[i * k] : 1; data[i * 6 + 4] = C != null ? C[i * k + 1] : 1; data[i * 6 + 5] = C != null ? C[i * k + 2] : 1;
+            }
+            _glowBounds.Expand(10f);
+            _glows = new ComputeBuffer(n, 24); _glows.SetData(data); _glowCount = n;
+            _glowMat = new Material(shader) { name = "landmarks glows" };
+            _glowMat.SetBuffer("_FlGlows", _glows);
+            var j = Bake.Materials[e.Material].json;
+            var sz = PatchVal(j, "size"); if (sz != null) _glowMat.SetFloat("_Size", sz[0]);
+            var mp = PatchVal(j, "map"); if (mp != null) _glowMat.SetTexture("_Map", Tex((int)mp[0]));
+            _mats.Add(_glowMat);
+        }
+
+        /// <summary>The bake's DataTexture i as a Texture2D (sRGB / linear, repeat / clamp, mipmaps, anisotropy 4 as three).</summary>
+        Texture2D Tex(int i)
+        {
+            if (i < 0 || i >= Bake.Textures.Count) return null;
+            if (_tex == null) _tex = new Texture2D[Bake.Textures.Count];
+            if (_tex[i] != null) return _tex[i];
+            var t = Bake.Textures[i];
+            var tx = new Texture2D(t.Width, t.Height, t.Channels == 1 ? TextureFormat.R8 : TextureFormat.RGBA32, t.Mipmaps && t.Channels == 4, !t.Srgb)
+            {
+                name = t.Name, wrapMode = t.Repeat ? TextureWrapMode.Repeat : TextureWrapMode.Clamp,
+                filterMode = t.Mipmaps ? FilterMode.Trilinear : FilterMode.Bilinear, anisoLevel = t.Mipmaps ? 4 : 0,
+            };
+            if (t.Mipmaps && t.Channels == 4) { var mip0 = new Color32[t.Width * t.Height]; for (int q = 0; q < mip0.Length; q++) mip0[q] = new Color32(t.Data[q * 4], t.Data[q * 4 + 1], t.Data[q * 4 + 2], t.Data[q * 4 + 3]); tx.SetPixels32(mip0); }
+            else tx.LoadRawTextureData(t.Data);
+            tx.Apply(t.Mipmaps && t.Channels == 4, true);
+            _tex[i] = tx; _texs.Add(tx);
+            return tx;
         }
 
         // terrain.lights (LIGHT_VS / LIGHT_FS): position, aColor, aSize, aPhase per light -> _FlLights
@@ -182,6 +277,13 @@ namespace FoilLab
                 var hv = new Vector2[n]; var hf = aH.Floats;
                 for (int i = 0; i < n; i++) hv[i] = new Vector2(hf[i], 0);
                 mesh.SetUVs(1, hv);
+            }
+            var uvA = e.Get("uv");   // landmark maps
+            if (uvA != null && uvA.MeshPerAttribute == 0 && uvA.Count == n && uvA.Floats != null)
+            {
+                var U = uvA.Floats; var uv = new Vector2[n];
+                for (int i = 0; i < n; i++) uv[i] = new Vector2(U[i * 2], U[i * 2 + 1]);
+                mesh.uv = uv;
             }
             if (nrm != null)
             {
@@ -241,8 +343,33 @@ namespace FoilLab
                 }
                 var c = PatchVal(j, "uMossCover"); if (c != null) m.SetFloat("uMossCover", c[0]);
             }
+            if (Landmarks) LandmarkMat(m, j);
             arr[index] = m; _mats.Add(m);
             return m;
+        }
+
+        // landmarks: maps with their uv matrices, the contact AO, scene fog, no curvature, unifyMaterial under Firewatch
+        void LandmarkMat(Material m, string j)
+        {
+            m.SetFloat("_SceneFog", 1); m.SetFloat("_Curve", 0); m.SetFloat("_FwLandmark", 1);
+            m.SetFloat("uLightScale", 1);   // the pines: patchConiferLight only (no FS_LIGHTSCALE, haze or terrain fog)
+            void Map(string key, string tex, string r0, string r1)
+            {
+                var v = PatchVal(j, key); if (v == null || v.Length < 10) return;
+                m.SetTexture(tex, Tex((int)v[0]));
+                m.SetVector(r0, new Vector4(v[1], v[4], v[7], 0));   // three's column-major uvTransform rows
+                m.SetVector(r1, new Vector4(v[2], v[5], v[8], 0));
+            }
+            Map("map", "_Map", "_MapUv0", "_MapUv1");
+            Map("emissiveMap", "_EmissiveMap", "_EmUv0", "_EmUv1");
+            Map("roughnessMap", "_RMMap", "_RmUv0", "_RmUv1");   // metalnessMap is the same rm texture (landmarks.js rmMaps)
+            var ao = PatchVal(j, "tex");
+            if (ao != null && j.Contains("\"contactAO\""))
+            {
+                m.SetTexture("_AOTex", Tex((int)ao[0]));
+                var box = PatchVal(j, "box"); if (box != null) m.SetVector("_AOBox", new Vector4(box[0], box[1], box[2], box[3]));
+                var dr = PatchVal(j, "direct"); if (dr != null) m.SetFloat("_AODirect", dr[0]);
+            }
         }
 
         /// <summary>A number or array from the material's bake JSON (its patch uniforms, sway); null when absent.</summary>
@@ -273,6 +400,13 @@ namespace FoilLab
                     if (m == null) continue;
                     m.SetVector("_BaseColor", new Vector4(c.r, c.g, c.b, 1));   // linear already: SetColor would linearise again
                     m.SetFloat("_LightScale", 1f);
+                    if (Landmarks)
+                    {   // applyMode: window / lamp emissive intensity by mode
+                        var em = PatchVal(info.json, "emissive");
+                        var ei = PatchVal(info.json, day ? "emissiveIntensity" : "emissiveIntensityNight");
+                        float k = ei != null ? ei[0] : 0;
+                        m.SetVector("_Emissive", em != null ? new Vector4(em[0] * k, em[1] * k, em[2] * k, 0) : Vector4.zero);
+                    }
                     if (!tinted) continue;
                     foreach (var e in table)
                     {
@@ -294,6 +428,7 @@ namespace FoilLab
         void Update()
         {
             if (Bake == null) return;
+            if (Landmarks) UpdateLandmarks();
             if (environment != null)
             {
                 day = environment.Day;
@@ -313,13 +448,36 @@ namespace FoilLab
             }
             foreach (var b in _batches)
             {
+                if ((b.nightOnly && day) || b.hidden) continue;
                 var rp = new RenderParams(b.mat) { worldBounds = b.bounds, matProps = b.mpb, shadowCastingMode = b.cast, receiveShadows = b.receive, layer = b.layer };
                 Graphics.RenderMeshPrimitives(rp, b.mesh, 0, b.count);
             }
         }
 
+        // landmarks.js update(): props past hideBeyond (horizontal, from the bounding sphere's edge) hidden; applyMode:
+        // the glows and the accent lights by night
+        void UpdateLandmarks()
+        {
+            var cam = Camera.main;
+            if (cam != null)
+            {
+                var cp = cam.transform.position;
+                float Dist(Vector3 c, float r) => new Vector2(cp.x - c.x, cp.z - c.z).magnitude - r;
+                foreach (var b in _batches) b.hidden = b.hideBeyond > 0 && Dist(b.bsCentre, b.bsRadius) >= b.hideBeyond;
+                foreach (var u in _culled) u.r.enabled = !(u.nightOnly && day) && !(u.hideBeyond > 0 && Dist(u.c, u.radius) >= u.hideBeyond);
+            }
+            foreach (var (l, dI, nI) in _accents) { l.intensity = day ? dI : nI; l.enabled = l.intensity > 0; }
+            if (!day && _glowMat != null && _glowCount > 0)
+            {
+                var gp = new RenderParams(_glowMat) { worldBounds = _glowBounds, layer = gameObject.layer, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+                Graphics.RenderPrimitives(gp, MeshTopology.Triangles, _glowCount * 6);
+            }
+        }
+
         void OnDestroy()
         {
+            _glows?.Release();
+            foreach (var t in _texs) Destroy(t);
             foreach (var b in _batches) { b.m?.Release(); b.c?.Release(); b.k?.Release(); }
             _lights?.Release();
             foreach (var m in _mats) Destroy(m);

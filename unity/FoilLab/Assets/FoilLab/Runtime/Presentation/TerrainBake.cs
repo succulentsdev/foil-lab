@@ -37,6 +37,7 @@ namespace FoilLab
             public float[] InstanceMatrix;         // 16 × n, column-major
             public float[] InstanceColor;          // 3 × n linear, or null
             public Attr Get(string name) { foreach (var a in Attrs) if (a.Name == name) return a; return null; }
+            public string Extra = "{}";            // v2 (landmarks / buoys bakes): per-mesh JSON (nightOnly, hideBeyond, bs, buoy, part)
         }
 
         [Serializable]
@@ -50,7 +51,13 @@ namespace FoilLab
             public string json;   // the bake's JSON (ShaderMaterial uniforms are only here)
         }
 
+        /// <summary>v2: an 8-bit DataTexture the materials name by index (row 0 = v 0, as Unity's LoadRawTextureData).</summary>
+        public sealed class TextureEntry { public string Name; public int Width, Height, Channels; public bool Srgb, Repeat, Mipmaps; public byte[] Data; }
+
         public string Quality;
+        public int Version;
+        public readonly List<TextureEntry> Textures = new List<TextureEntry>();
+        public string Root = "{}";   // v2: the bake's own JSON (lights, buoys)
         public readonly List<MeshEntry> Meshes = new List<MeshEntry>();
         public readonly List<MaterialInfo> Materials = new List<MaterialInfo>();
         public int RawLength; public uint RawHash;   // the decompressed stream (Golden/TerrainBake-*.txt "total bytes")
@@ -65,7 +72,8 @@ namespace FoilLab
             var b = new TerrainBake { RawLength = raw.Length, RawHash = Fnv(raw, 0, raw.Length) };
             var r = new BinaryReader(new MemoryStream(raw));
             if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "FLTB") throw new InvalidDataException("not a terrain bake");
-            if (r.ReadUInt32() != 1) throw new InvalidDataException("terrain bake version");
+            b.Version = (int)r.ReadUInt32();
+            if (b.Version != 1 && b.Version != 2) throw new InvalidDataException("terrain bake version");
             b.Quality = Str(r);
             int meshCount = (int)r.ReadUInt32();
             for (int k = 0; k < meshCount; k++)
@@ -93,6 +101,7 @@ namespace FoilLab
                     m.InstanceMatrix = Floats(r, 16 * m.InstanceCount);
                     if (r.ReadByte() != 0) m.InstanceColor = Floats(r, 3 * m.InstanceCount);
                 }
+                if (b.Version >= 2) m.Extra = Str(r);
                 b.Meshes.Add(m);
             }
             int nm = r.ReadUInt16();
@@ -102,6 +111,18 @@ namespace FoilLab
                 var info = parseJson != null ? parseJson(j) : new MaterialInfo();
                 info.json = j;
                 b.Materials.Add(info);
+            }
+            if (b.Version >= 2)
+            {
+                int nt = r.ReadUInt16();
+                for (int k = 0; k < nt; k++)
+                {
+                    var t = new TextureEntry { Name = Str(r), Width = r.ReadUInt16(), Height = r.ReadUInt16(), Channels = r.ReadByte() };
+                    t.Srgb = r.ReadByte() != 0; t.Repeat = r.ReadByte() != 0; t.Mipmaps = r.ReadByte() != 0;
+                    t.Data = r.ReadBytes(t.Width * t.Height * t.Channels);
+                    b.Textures.Add(t);
+                }
+                b.Root = Str(r);
             }
             if (r.BaseStream.Position != raw.Length) throw new InvalidDataException("terrain bake: trailing bytes");
             return b;

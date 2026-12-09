@@ -14,6 +14,13 @@
 // (roughness 1, metalness 0, the indirect diffuse re-hued toward uP_shadowTint, fwFog in place of three's fog chunk:
 // Generated/FwUnify.hlsl). Both run by night too, as on the web.
 // Not here: env.js's underwater absorption wrapper on the underwater materials (the water's refraction pass, 3b-4).
+// Landmarks and buoys (landmarks.js, buoys.js; TerrainView on the landmarks bake, BuoysView): the same MeshStandard port
+// with the maps a bake may carry: map (sRGB), emissiveMap x emissive x intensity (by mode), roughness / metalness from
+// the rm map (G / B), each with its own uv matrix; the shore drape's contact AO (indirect x ao, direct sun x mix(1, ao,
+// uLmAODirect)); buoys.js's warm rim (_Rim: fresnel x albedo, indirect); scene fog (three's FogExp2 = URP's exp2 fog,
+// after tone mapping, _SceneFog); no curvature drop (_Curve 0: three's plain materials have none). Under Firewatch every
+// landmark material takes unifyMaterial, the pines too (_FwLandmark: fwFog and the matte settings, not flattenTerrain).
+// Additional (point) lights: the landmarks' shoreline accents.
 // Instanced meshes (_FL_INSTANCED): TerrainView draws them with Graphics.RenderMeshPrimitives; the instance's Unity-frame
 // object-to-world matrix and colour come from _FlInstMatrix / _FlInstColor[SV_InstanceID] (the group transform folded
 // in), and the kelp root colour from _FlInstBase.
@@ -27,6 +34,24 @@ Shader "FoilLab/Terrain"
         _EnvIntensity ("Env map intensity", Range(0, 2)) = 0.5
         _LightScale ("Light scale (non-tree materials)", Float) = 1
         _VertexColors ("Use vertex colours", Float) = 1
+        _Map ("Map (sRGB)", 2D) = "white" {}
+        _EmissiveMap ("Emissive map (sRGB)", 2D) = "white" {}
+        _RMMap ("Roughness (G) / metalness (B) map", 2D) = "white" {}
+        _AOTex ("Contact AO (R)", 2D) = "white" {}
+        _MapUv0 ("map uv matrix row 0", Vector) = (1, 0, 0, 0)
+        _MapUv1 ("map uv matrix row 1", Vector) = (0, 1, 0, 0)
+        _EmUv0 ("emissiveMap uv row 0", Vector) = (1, 0, 0, 0)
+        _EmUv1 ("emissiveMap uv row 1", Vector) = (0, 1, 0, 0)
+        _RmUv0 ("roughnessMap uv row 0", Vector) = (1, 0, 0, 0)
+        _RmUv1 ("roughnessMap uv row 1", Vector) = (0, 1, 0, 0)
+        _Emissive ("Emissive x intensity (linear)", Vector) = (0, 0, 0, 0)
+        _AOBox ("Contact AO box (x0, z0, 1/w, 1/h), web frame", Vector) = (0, 0, 0, 0)
+        _AODirect ("Contact AO on the direct sun", Float) = 0.55
+        _Rim ("Rim (rgb x strength, power)", Vector) = (0, 0, 0, 1)
+        _SceneFog ("Scene fog (three fog: true)", Float) = 0
+        _Curve ("Earth-curvature drop", Float) = 1
+        _FwLandmark ("Firewatch: unifyMaterial even on the tree variant", Float) = 0
+        _NoFw ("Never Firewatch-patched (the buoys)", Float) = 0
         _Sway ("Kelp sway (ax, az, pw)", Vector) = (0, 0, 1, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull (three FrontSide = Back)", Float) = 2
         [Toggle(_FL_INSTANCED)] _Instanced ("Instanced", Float) = 0
@@ -39,6 +64,8 @@ Shader "FoilLab/Terrain"
     CBUFFER_START(UnityPerMaterial)
         float4 _BaseColor, _Sway;
         float _Roughness, _Metalness, _EnvIntensity, _LightScale, _VertexColors, _Cull;
+        float4 _MapUv0, _MapUv1, _EmUv0, _EmUv1, _RmUv0, _RmUv1, _Emissive, _AOBox, _Rim;
+        float _AODirect, _SceneFog, _Curve, _FwLandmark, _NoFw;
     CBUFFER_END
 
     #if defined(_FL_INSTANCED)
@@ -51,7 +78,7 @@ Shader "FoilLab/Terrain"
     float FL_CurvatureDrop(float3 worldPos, float3 camPos)
     {
         float2 d = worldPos.xz - camPos.xz;
-        return dot(d, d) * (0.87 / (2.0 * 4459700.0));
+        return dot(d, d) * (0.87 / (2.0 * 4459700.0)) * _Curve;
     }
 
     struct FL_TerrainAttributes
@@ -59,6 +86,7 @@ Shader "FoilLab/Terrain"
         float3 positionOS : POSITION;
         float3 normalOS : NORMAL;
         float4 color : COLOR;
+        float2 uv0 : TEXCOORD0;   // three's uv (landmark maps)
         float2 uv1 : TEXCOORD1;   // aH (kelp / bush height along the plant, 0 at the root)
         uint instanceID : SV_InstanceID;
     };
@@ -110,6 +138,8 @@ Shader "FoilLab/Terrain"
             #pragma multi_compile_local _ _FL_TREE _FL_KELP _FL_MOSS
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _FORWARD_PLUS
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"   // toneMapping(), cameraPosition (web), FL_ToWeb
@@ -157,7 +187,13 @@ Shader "FoilLab/Terrain"
                 float3 albedo : TEXCOORD2;      // material × vertex × instance colour (kelp: tip colour)
                 float4 ter : TEXCOORD3;         // vTerWorld (web, dropped), vTerFogDepth
                 float4 aux : TEXCOORD4;         // tree: unit-tree local position (vTreeLoc); kelp: root colour, aH
+                float2 uv : TEXCOORD5;          // three's uv (landmark maps)
             };
+            TEXTURE2D(_Map); SAMPLER(sampler_Map);
+            TEXTURE2D(_EmissiveMap); SAMPLER(sampler_EmissiveMap);
+            TEXTURE2D(_RMMap); SAMPLER(sampler_RMMap);
+            TEXTURE2D(_AOTex); SAMPLER(sampler_AOTex);
+            float2 FL_Uv(float2 uv, float4 r0, float4 r1) { float3 u = float3(uv, 1); return float2(dot(r0.xyz, u), dot(r1.xyz, u)); }   // three uvTransform
 
             V2F Vert(FL_TerrainAttributes IN)
             {
@@ -179,6 +215,7 @@ Shader "FoilLab/Terrain"
                     o.aux = float4(kbase, IN.uv1.x);
                 #endif
                 o.posWS = posWS; o.nrmWS = nrmWS;
+                o.uv = IN.uv0;
                 float drop = FL_CurvatureDrop(posWS, _WorldSpaceCameraPos);
                 float3 drawn = posWS; drawn.y -= drop;
                 float3 vpos = TransformWorldToView(drawn);
@@ -191,16 +228,24 @@ Shader "FoilLab/Terrain"
             float4 Frag(V2F i, bool front : SV_IsFrontFace) : SV_Target
             {
                 vTerWorld = i.ter.xyz; vTerFogDepth = i.ter.w;
-                bool fw = uFwOn > 0.5;
-                float metal = fw ? 0.0 : _Metalness;   // flattenTerrain / unifyMaterial: metalness 0, roughness 1
+                bool fw = uFwOn > 0.5 && _NoFw < 0.5;
+                float4 rm = SAMPLE_TEXTURE2D(_RMMap, sampler_RMMap, FL_Uv(i.uv, _RmUv0, _RmUv1));   // roughnessmap / metalnessmap
+                float metal = fw ? 0.0 : _Metalness * rm.b;   // flattenTerrain / unifyMaterial: metalness 0, roughness 1
+                float rough = _Roughness * rm.g;
                 float3 n = normalize(i.nrmWS);
                 #if defined(_FL_FLAT)
                     n = normalize(cross(ddy(i.posWS), ddx(i.posWS)));
                 #else
                     n = front ? n : -n;   // three's DoubleSide flips back-face normals
                 #endif
-                float3 albedo = i.albedo;
+                float3 albedo = i.albedo * SAMPLE_TEXTURE2D(_Map, sampler_Map, FL_Uv(i.uv, _MapUv0, _MapUv1)).rgb;   // map_fragment
                 float3 webPos = FL_ToWeb(i.posWS);
+                // landmarks.js FS_CONTACT_AO (the shore drape: group-frame x / z, web)
+                float lmAO = 1.0;
+                {
+                    float2 lmUv = (webPos.xz - _AOBox.xy) * _AOBox.zw;
+                    if (lmUv.x > 0.0 && lmUv.y > 0.0 && lmUv.x < 1.0 && lmUv.y < 1.0) lmAO = SAMPLE_TEXTURE2D(_AOTex, sampler_AOTex, lmUv).r;
+                }
 
                 #if defined(_FL_TREE)
                 {   // TREE_FS_AO (vTreeLoc = the unit tree's position)
@@ -243,15 +288,15 @@ Shader "FoilLab/Terrain"
                 SurfaceData s = (SurfaceData)0;
                 s.albedo = albedo;
                 s.metallic = metal;
-                s.smoothness = fw ? 0.0 : 1 - _Roughness;
-                s.occlusion = _EnvIntensity;   // URP's occlusion scales only the image-based light, as envMapIntensity
+                s.smoothness = fw ? 0.0 : 1 - rough;
+                s.occlusion = _EnvIntensity * lmAO;   // URP's occlusion scales only the image-based light, as envMapIntensity
                 #if defined(_FL_TREE)
-                    if (fw) s.occlusion = 0;   // flattenTerrain: envMapIntensity 0
+                    if (fw && _FwLandmark < 0.5) s.occlusion = 0;   // flattenTerrain: envMapIntensity 0
                 #endif
                 s.alpha = 1;
                 float3 c = UniversalFragmentPBR(d, s).rgb;
                 #if defined(_FL_TREE)
-                    if (fw) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
+                    if (fw && _FwLandmark < 0.5) c += lerp(_FlHemiGround, _FlHemiSky, 0.5 * n.y + 0.5) * albedo * INV_PI;   // hemi fill (RE_IndirectDiffuse)
                 #else
                     if (fw) c += fw_shadowTint(fwSH * s.occlusion * albedo * OneMinusReflectivityMetallic(0.0));   // <lights_fragment_end>
                 #endif
@@ -260,6 +305,12 @@ Shader "FoilLab/Terrain"
                 Light L = GetMainLight(d.shadowCoord);
                 float ndl = dot(n, L.direction);
                 float3 sunDiffuse = L.color * L.shadowAttenuation * L.distanceAttenuation * albedo * (1.0 - metal);
+                c -= sunDiffuse * saturate(ndl) * (1.0 - lerp(1.0, lmAO, _AODirect));   // contact AO on the direct sun (diffuse)
+                {   // buoys.js rim: indirectDiffuse += uBRim.rgb * diffuseColor * fresnel
+                    float3 bv = normalize(_WorldSpaceCameraPos - i.posWS);
+                    c += _Rim.rgb * albedo * pow(1.0 - saturate(abs(dot(n, bv))), _Rim.w);
+                }
+                c += _Emissive.rgb * SAMPLE_TEXTURE2D(_EmissiveMap, sampler_EmissiveMap, FL_Uv(i.uv, _EmUv0, _EmUv1)).rgb;   // emissivemap_fragment
                 #if defined(_FL_TREE)
                     float wrap = max(saturate((ndl + 0.55) / 1.55) - saturate(ndl), 0.0);
                     c += sunDiffuse * wrap * uTreeWrap;                                  // RE_Direct_Tree
@@ -291,10 +342,16 @@ Shader "FoilLab/Terrain"
                 _glFragColor = float4(toneMapping(c), 1.0);   // <tonemapping_fragment>
                 #if defined(_FL_TREE)
                     ter_post();                               // FS_HAZE, then FS_FOG
-                    if (fw) fw_flat(albedo);                  // flattenTerrain at <premultiplied_alpha_fragment> (fwAlb: after TREE_FS_AO)
+                    if (fw && _FwLandmark < 0.5) fw_flat(albedo);   // flattenTerrain at <premultiplied_alpha_fragment> (fwAlb: after TREE_FS_AO)
+                    else if (fw) _glFragColor.rgb = fwFog(_glFragColor.rgb, vTerWorld);   // landmark pines: unifyMaterial's fog
                 #else
                     if (fw) _glFragColor.rgb = fwFog(_glFragColor.rgb, vTerWorld);   // fog.js's chunk: three's fog_fragment
                 #endif
+                if (!fw && _SceneFog > 0.5)
+                {   // three FogExp2 (fog_fragment): URP's exp2 law on the view depth, unity_FogParams.x = density / sqrt(ln 2)
+                    float fz = unity_FogParams.x * i.ter.w;
+                    _glFragColor.rgb = lerp(unity_FogColor.rgb, _glFragColor.rgb, saturate(exp2(-fz * fz)));
+                }
                 return _glFragColor;
             }
             #endif

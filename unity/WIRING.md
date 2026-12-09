@@ -18,7 +18,7 @@ then the checks that say whether the port matches the web build. Details per pha
    `FoilLab/FwGrade` (Pass 0). It passes the frame through untouched unless the Firewatch View is on.
    Also **Add Renderer Feature → Foil Lab Godrays Feature** (Shader = `Hidden/FoilLab/Godrays`). It needs the URP asset's
    Depth Texture (step 4) and main-light shadows, and Render Graph (Unity 6's default; not Compatibility Mode).
-6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim`, `FoilLab/FwSky`, `FoilLab/FwClouds`, `Hidden/FoilLab/Godrays` (found by
+6. Graphics → Always Included Shaders: add `FoilLab/BoatLit`, `FoilLab/TerrainLights`, `Hidden/FoilLab/WakeSim`, `FoilLab/FwSky`, `FoilLab/FwClouds`, `Hidden/FoilLab/Godrays`, `FoilLab/LandmarkGlows` (found by
    name or assigned at runtime, so a build would strip them otherwise).
 
 ## 2. Scene
@@ -31,6 +31,8 @@ then the checks that say whether the port matches the web build. Details per pha
 | `Directional Light` | — | Soft Shadows. Its rotation and intensity are driven by Environment View |
 | `Environment` | Environment View | Runner = `Sim`, View Camera = `Main Camera`, Main Light = `Directional Light`, Day on, Quality High; shaders: Water, Sky, Atmosphere, WakeSim, FoamTrails, FineSpray, Terrain Shader = `FoilLab/TerrainGround`; Shore Field Png / Shore Sdf = `Data/Baked/shore-field.png.bytes` / `shore-sdf.bin.bytes`; Terrain Ground = `Data/Baked/terrain-ground.bytes`; Ortho Near / Mid = `Data/Baked/cda-near-albedo.jpg.bytes` / `cda-mid-albedo.jpg.bytes`; Refraction on, Planar Reflection on, No Reflect Layer 4 |
 | `Terrain` (at the origin) | Terrain View | Bake = `Data/Baked/terrain/terrain-high.bytes`, Terrain Shader = `FoilLab/Terrain`, Lights Shader = `FoilLab/TerrainLights`, Dem Near / Mid / Far = `Data/Baked/cda-*.png.bytes`, Shore Field Png / Shore Sdf as above, Environment = `Environment`, Draw Ground off |
+| `Landmarks` (at the origin) | Terrain View | Bake = `Data/Baked/landmarks/landmarks-high.bytes` (`-low` for a Lite build), Terrain Shader = `FoilLab/Terrain`, Glows Shader = `FoilLab/LandmarkGlows`, Environment = `Environment`, Draw Ground off, no DEMs |
+| `Buoys` (at the origin) | Buoys View | Bake = `Data/Baked/landmarks/buoys-high.bytes`, Terrain Shader = `FoilLab/Terrain`, Runner = `Sim`, Environment = `Environment` |
 | `Helm` | Manual Helm | Runner = `Sim`, Manual on, Assist Full |
 | `Course` | Course View | Runner = `Sim`, Terrain = `Terrain`, Helm = `Helm`, Course Json = `Data/Baked/course.json`, Auto On Load on |
 | `UI` | UI Document + Foil Lab Panel | Panel Settings = a new Panel Settings asset (Create → UI Toolkit → Panel Settings Asset); Runner, Helm, Course, Environment = `Environment`, Rig = `Main Camera` |
@@ -106,6 +108,11 @@ Terrain View follows).
 - [ ] Ground and trees take the palette (sand / grass / cliff, dark-to-warm tree crowns with a sun rim) and the banded
       fog; rocks / kelp shadows lean blue / plum, never black; the boat unchanged
 - [ ] Grade: lift / split-tone, vignette and grain as the web's desktop; on Lite (phone) only the vignette
+- [ ] Landmarks: the resort tower, downtown, the marina (boats, masts, pilings, cats on the beach), the boardwalk, riprap
+      and pines where the web has them; windows dark by day, lit warm by night with the bloom halo and glows; the beach
+      props' contact shadows on the shore drape; Firewatch fog / matte on them like the terrain
+- [ ] Buoys: three reds, a green and the ambers where the web has them (screenshot the same mark), bobbing and rocking
+      with the swell, a warm rim by day, blinking beacons by night
 - [ ] God rays: warm shafts through the shoreline trees toward a low sun, none in the first 14 m or below the horizon,
       tinted by the Sky look (stronger at sunset); a cloud crossing the sun breaks them; blue and faint by night; the
       God rays slider (Post-Processing) thins / thickens them; none on Lite
@@ -115,8 +122,8 @@ Terrain View follows).
 
 ## 5. Known gaps (not ported yet)
 
-- The channel buoys (buoys.js) and the landmark
-  buildings (landmarks.js meshes; their points and obstacles are ported for the course).
+- On the landmarks: the terrain's ground layers on the shore drape (patchGround), env.tintUnderwater, the night
+  reflection columns of their lights (env.setNightLights; not ported for the terrain's lights either).
 - boat.js's detailed Hobie model (and so the helm station for first person) and the glb boats; other lakes and the
   fantasy maps (Phase 6).
 - The rock contact-shadow decals under the boulders; env.js's underwater tint on submerged objects seen without refraction.

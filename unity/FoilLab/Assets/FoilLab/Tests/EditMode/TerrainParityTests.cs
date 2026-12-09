@@ -16,19 +16,38 @@ namespace FoilLab.Tests
 
         [TestCase("high")]
         [TestCase("low")]
-        public void BakeReadsEveryArrayAsWritten(string quality)
+        public void BakeReadsEveryArrayAsWritten(string quality) =>
+            Check(Path.Combine("terrain", $"terrain-{quality}.bytes"), $"TerrainBake-{quality}.txt", quality);
+
+        // extract_landmarks.mjs: landmarks.js and buoys.js bakes (fltb v2: per-mesh extra JSON, textures, root JSON)
+        [TestCase("landmarks-high", "LandmarksBake-high.txt")]
+        [TestCase("landmarks-low", "LandmarksBake-low.txt")]
+        [TestCase("buoys-high", "BuoysBake-high.txt")]
+        [TestCase("buoys-low", "BuoysBake-low.txt")]
+        public void LandmarkBakesReadAsWritten(string name, string golden) =>
+            Check(Path.Combine("landmarks", name + ".bytes"), golden, name);
+
+        static void Check(string bakePath, string goldenName, string tag)
         {
-            var b = TerrainBake.Read(File.ReadAllBytes(Baked(Path.Combine("terrain", $"terrain-{quality}.bytes"))), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
-            var lines = File.ReadAllLines(Path.Combine(Golden.Dir, $"TerrainBake-{quality}.txt"));
-            Assert.AreEqual(quality, b.Quality);
+            var b = TerrainBake.Read(File.ReadAllBytes(Baked(bakePath)), j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
+            var lines = File.ReadAllLines(Path.Combine(Golden.Dir, goldenName));
+            Assert.AreEqual(tag, b.Quality);
             var total = lines[1].Split(' ');   // "# total bytes N fnv H"
             Assert.AreEqual(int.Parse(total[3]), b.RawLength, "decompressed length");
             Assert.AreEqual(uint.Parse(total[5]), b.RawHash, "decompressed stream hash");
 
-            int k = 0, mats = 0;
+            int k = 0, mats = 0, texs = 0;
             for (int li = 2; li < lines.Length; li++)
             {
                 var line = lines[li];
+                if (line.StartsWith("texture "))
+                {   // texture <name> WxHxC fnv
+                    var tt = line.Split(' '); var tx = b.Textures[texs++];
+                    Assert.AreEqual($"{tx.Width}x{tx.Height}x{tx.Channels}", tt[2], "texture " + tx.Name);
+                    Assert.AreEqual(uint.Parse(tt[3]), TerrainBake.Fnv(tx.Data, 0, tx.Data.Length), "texture " + tx.Name);
+                    continue;
+                }
+                if (line.StartsWith("root ")) { Assert.AreEqual(line.Substring(5), b.Root, "root JSON"); continue; }
                 if (line.StartsWith("material "))
                 {
                     var info = b.Materials[mats];
@@ -63,9 +82,11 @@ namespace FoilLab.Tests
                     Assert.AreEqual(uint.Parse(inst[2]), TerrainBake.Fnv(m.InstanceMatrix), m.Name + " instance matrices");
                     Assert.AreEqual(uint.Parse(inst[3]), TerrainBake.Fnv(m.InstanceColor), m.Name + " instance colours");
                 }
+                if (b.Version >= 2) Assert.AreEqual(line.Substring(line.LastIndexOf("| ", System.StringComparison.Ordinal) + 2), m.Extra, m.Name + " extra");
             }
             Assert.AreEqual(b.Meshes.Count, k, "mesh count");
             Assert.AreEqual(b.Materials.Count, mats, "material count");
+            Assert.AreEqual(b.Textures.Count, texs, "texture count");
         }
 
         [Test]
