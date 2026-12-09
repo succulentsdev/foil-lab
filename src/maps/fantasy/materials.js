@@ -429,16 +429,19 @@ void main(){
 #if !defined(ADDITIVE) && !defined(BEAM) && !defined(RIPPLE) && !defined(POOL) && !defined(GLOW)
   if (uPsy.x > 0.0) {   // living contour light: domain-warped bands crawl up every surface, hue-cycling; a light pulse from the raft sweeps them
     float wp = fbm2g(vW.xz * 0.018 + vec2(uTime * 0.011, -uTime * 0.009)) * 16.0 + fbm2g(vW.zy * 0.05 + 3.1) * 4.0;
-    float h1 = vW.y * 0.32 + wp - uTime * 0.55, h2 = (vW.x + vW.z) * 0.9 + vW.y * 0.4 + wp * 2.0 + uTime * 0.3;
-    float l1 = 1.0 - smoothstep(0.03, 0.03 + fwidth(h1) * 1.5 + 0.02, abs(fract(h1) - 0.5));
-    l1 *= 1.0 - smoothstep(0.2, 0.55, fwidth(h1));   // no moire: lines finer than a pixel fade to the colour wash
-    float l2 = (1.0 - smoothstep(0.02, 0.02 + fwidth(h2) * 1.5 + 0.015, abs(fract(h2) - 0.5))) * 0.35 * (1.0 - smoothstep(10.0, 90.0, length(vW - cameraPosition)));
+    // rare and scattered: only a few large patches of the world carry them (soft-edged), each with its own spacing, and
+    // only one band in three lights; none on or right round the raft
     float pd = length(vW.xz - uPsyO.xz), ring = exp(-pow((pd - uPsy.y) / 7.0, 2.0)) * uPsy.w;
+    float patchM = smoothstep(0.66, 0.74, fbm2g(vW.xz * 0.005 + 17.3)) * smoothstep(8.0, 16.0, pd);
+    float h1 = vW.y * mix(0.12, 0.45, fbm2g(vW.xz * 0.003 + 5.0)) + wp - uTime * 0.55;
+    float l1 = 1.0 - smoothstep(0.03, 0.03 + fwidth(h1) * 1.5 + 0.02, abs(fract(h1) - 0.5));
+    l1 *= 1.0 - smoothstep(0.2, 0.55, fwidth(h1));   // no moire: lines finer than a pixel fade out
+    l1 *= step(0.66, fract(sin(floor(h1 + 0.5) * 12.9898) * 43758.5453)) * patchM;
     float beat = 0.75 + 0.25 * sin(uTime * 1.7 + pd * 0.05);
     vec3 hc = hue3(fract(vW.y * 0.011 + wp * 0.03 + uTime * 0.035 + uPsy.z));
     vec3 hc2 = hue3(fract(uPsy.z + 0.5 + ndv * 0.8 + uTime * 0.02));
     float fr = pow(1.0 - ndv, 3.0);
-    vec3 psy = hc * ((l1 * 0.22 + l2) * beat + ring * (0.5 + 1.6 * l1)) + hc2 * fr * 0.28;
+    vec3 psy = hc * (l1 * 0.3 * beat + ring * (0.5 + 1.6 * l1)) + hc2 * fr * 0.1;
     col = col * (1.0 - 0.12 * uPsy.x * l1) + psy * uPsy.x;
 #ifdef ULTRA
     hdrAdd += hc * (l1 * 0.25 * beat + ring * (0.6 + 1.8 * l1)) * uPsy.x;
@@ -861,6 +864,7 @@ void main(){
     float dB = length(xz - uPsyO.xz), ring = exp(-pow((dB - uPsy.y) / 4.5, 2.0)) * uPsy.w;
     float rip = pow(0.5 + 0.5 * sin(dB * 0.8 - uTime * 2.6), 14.0) * exp(-dB * 0.035);
     float near = 1.0 - smoothstep(60.0, 420.0, dB);
+    streak *= smoothstep(0.66, 0.74, fbm2g(xz * 0.005 + 17.3)) * smoothstep(10.0, 25.0, dB);   // rare patches, none round the raft
     glow += oil * ((0.05 + 0.2 * streak * near) * (0.5 + F) + ring * 1.1 + rip * 0.4) * uPsy.x * (1.0 - 0.6 * uFx2.x);
   }
   c += glow;
