@@ -22,7 +22,7 @@ Shader "FoilLab/FantasyWater"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
             #include "Include/FoilLabGlslCompat.hlsl"
 
-            float uTime;   // the converted stage declares the rest (waves, colours, sky, fog)
+            // uTime declared by Generated/FantasyWaterFS.hlsl — do not re-declare here
             static float3 vW; static float vR; static float4 vRefl;
             float2 uCenter; float uDispFade; float4x4 uReflMatrix;
             #include "Generated/FantasyWaterFS.hlsl"

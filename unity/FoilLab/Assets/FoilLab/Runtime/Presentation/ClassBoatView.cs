@@ -83,7 +83,7 @@ namespace FoilLab
                 if (ta == null || !ta.name.StartsWith("class-")) continue;
                 string id = ta.name.Substring(6);
                 var B = TerrainBake.Read(ta.bytes, j => JsonUtility.FromJson<TerrainBake.MaterialInfo>(j));
-                var info = JsonUtility.FromJson<Root>(B.Root);
+                var info = Newtonsoft.Json.JsonConvert.DeserializeObject<Root>(B.Root);
                 var m = new Model { Tau = Mathf.Max(info.tau, 0.05f), Nodes = new Transform[info.nodes.Length], Rest = new Trs[info.nodes.Length] };
                 m.Root = new GameObject(id).transform; m.Root.SetParent(_root, false);
                 for (int i = 0; i < info.nodes.Length; i++)

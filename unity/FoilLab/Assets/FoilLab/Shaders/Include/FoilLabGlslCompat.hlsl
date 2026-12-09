@@ -83,7 +83,7 @@ float wideShadow(float3 wp) { return 1.0; }
 // Unity's reflection probe for the object (by default the skybox's), mip from roughness the way URP's own lit shaders do.
 float4 FL_TextureCubeUV(float3 dirWeb, float roughness)
 {
-    float mip = PerceptualRoughnessToMipmapLevel(saturate(roughness));
+    float mip = PerceptualRoughnessToMipmapLevel(saturate(roughness), 6u);
     float4 enc = SAMPLE_TEXTURECUBE_LOD(unity_SpecCube0, samplerunity_SpecCube0, FL_ToUnity(dirWeb), mip);
     return float4(DecodeHDREnvironment(enc, unity_SpecCube0_HDR), 1.0);
 }
