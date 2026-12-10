@@ -68,13 +68,13 @@ function rod(a, b, r, m, r2 = r) {
 // o: { slope (luff x per y: a raked luff), twist (rad at the head) }
 function sailChord(foot, topChord, roach) { return (v) => foot * (1 - v) + topChord * v + roach * Math.sin(PI * v) * (1 - v * 0.3); }
 function sailGeo(y0, y1, foot, topChord, roach, camber, o = {}) {
-  const NV = 28, NF = 14, pos = [], uv = [], idx = [], ch = sailChord(foot, topChord, roach), sl = o.slope || 0, tw = o.twist ?? 0.16;
+  const NV = 28, NF = 14, pos = [], uv = [], idx = [], ch = sailChord(foot, topChord, roach), sl = o.slope || 0, tw = o.twist ?? 0.16, fd = o.footDrop || 0;
   for (let i = 0; i <= NV; i++) {
     const v = i / NV, y = y0 + (y1 - y0) * v, c = ch(v), lx = sl * (y - y0), t = tw * v * v, ct = Math.cos(t), st = Math.sin(t);
     const dep = camber * (0.72 + 0.4 * Math.sin(PI * Math.min(1, v * 1.15))) * (v > 0.92 ? 1 - (v - 0.92) * 6 : 1);
     for (let j = 0; j <= NF; j++) {
       const f = j / NF, d = c * f, z = dep * c * 5.65 * f * Math.pow(1 - f, 1.6);
-      pos.push(lx - d * ct + z * st * 0.3, y, z * ct + d * st);
+      pos.push(lx - d * ct + z * st * 0.3, y - fd * f * (1 - v) * (1 - v), z * ct + d * st);   // footDrop: foot curving down to the clew
       uv.push(f, v);
     }
   }
@@ -374,7 +374,7 @@ function buildArmMono(M, id, o) {
   const ks = H.length / 20.7;   // dressing scaled from the AC75's
   const bustle = new THREE.Mesh(new THREE.BoxGeometry(13 * ks, 0.45 * ks, 0.7 * ks), M.hullDark); bustle.position.set(-2.5 * ks, 0.0, 0); bustle.name = 'hull_bustle'; group.add(bustle);
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(14 * ks, 0.18 * ks, H.beamOverall * 0.92), M.hullRed); stripe.position.set(-1.5 * ks, H.depth - 0.25 * ks, 0); stripe.name = 'stripe_' + id; group.add(stripe);
-  const deckY = H.depth + 0.04;
+  const deckY = o.deckY ?? H.depth + 0.04;   // o.deckY: the glb's deck at the mast (the AC40's sits well under the class depth)
   for (const s of [1, -1]) for (const x of o.pods.x) {   // crew cockpit pods
     const pod = new THREE.Mesh(new THREE.BoxGeometry(1.8 * ks, 0.06, 0.8 * ks), M.nonSlip); pod.position.set(x, deckY, s * o.pods.z); pod.name = 'pad_' + id; group.add(pod);
   }
@@ -383,12 +383,13 @@ function buildArmMono(M, id, o) {
   const rig = new THREE.Group(); rig.position.set(mastX, 0, 0); group.add(rig);
   const sty = o.sails && SAILS[o.sails];   // styled cloth (AC40), else the plain grey / dark skins
   const ty = deckY + (o.main.tackY ?? 0.1);   // tack height over the deck (the AC40's foot clears the crew pods)
-  const gA = sailGeo(ty, R.mastTopY - 0.6 * ks, o.main.foot, o.main.top, o.main.roach, 0.075, { twist: 0.1 });
-  const gB = sailGeo(ty, R.mastTopY - 0.6 * ks, o.main.foot - 0.2 * ks, o.main.top - 0.1 * ks, o.main.roachB ?? o.main.roach * 0.92, 0.075, { twist: 0.1 });
+  const fd = o.main.footDrop || 0;
+  const gA = sailGeo(ty, R.mastTopY - 0.6 * ks, o.main.foot, o.main.top, o.main.roach, 0.075, { twist: 0.1, footDrop: fd });
+  const gB = sailGeo(ty, R.mastTopY - 0.6 * ks, o.main.foot - 0.2 * ks, o.main.top - 0.1 * ks, o.main.roachB ?? o.main.roach * 0.92, 0.075, { twist: 0.1, footDrop: fd });
   const mainA = new THREE.Mesh(gA, sty ? sailMat(sty.main, gA.userData.dims) : M.sailGrey);
   const mainB = new THREE.Mesh(gB, sty ? mainA.material : M.sailDark); mainB.position.z = -0.18 * ks;   // twin skin
   rig.add(mainA, mainB);
-  const jTack = V(...o.jib.tack), jHead = V(mastX + 0.2 * ks, o.jib.headY, 0), jClew = V(o.jib.clewX, deckY + 0.3 * ks, 0);
+  const jTack = V(...o.jib.tack), jHead = V(mastX + 0.2 * ks, o.jib.headY, 0), jClew = V(o.jib.clewX, o.jib.clewY ?? deckY + 0.3 * ks, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
   const jg = jibGeo(jTack, jHead, jClew, 0.1), jibMesh = new THREE.Mesh(jg, sty ? sailMat(sty.jib, jg.userData.dims) : M.sailGrey); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
@@ -396,7 +397,8 @@ function buildArmMono(M, id, o) {
   const ap = appendages(p, M, group, { pivot: true });
   const crew = new THREE.Group(); group.add(crew);
   const helmFigures = [], helmX = o.crew.x[o.crew.x.length - 1];   // the aft pods: the helmsmen
-  for (const x of o.crew.x) for (const z of [o.crew.z, -o.crew.z]) { const s = sailor(M); s.position.set(x, o.crew.y, z); crew.add(s); if (x === helmX) helmFigures.push(s); }   // on the drawn hull's trench floors
+  const CM = o.crew.dark ? { ...M, vest: M.carbon, helmet: M.hullDark } : M;   // dark kit, black helmets
+  for (const x of o.crew.x) for (const z of [o.crew.z, -o.crew.z]) { const s = sailor(CM); s.position.set(x, o.crew.y, z); crew.add(s); if (x === helmX) helmFigures.push(s); }   // on the drawn hull's trench floors
   // cant: raise the windward arm by rotating it about its pivot so the tip comes up and out (≈20° above horizontal)
   const line = p.foil.main[0], tip = line[line.length - 1], piv = line[0];
   const aDown = Math.atan2(tip[1] - piv[1], tip[0] - piv[0]), raise = (20 * PI / 180) - aDown;
@@ -423,8 +425,11 @@ const buildAc75 = (M) => buildArmMono(M, 'ac75', { shape: { rockerBow: 0.9, rock
 // square-top twin-skin main (foot ≈ 0.27, head ≈ 0.12 of the 17.9 m luff) and a low self-tacker hoisted ≈ 62 % up the mast
 // (side-on photos, refs/ac40); blue / black cloth
 const buildAc40 = (M) => buildArmMono(M, 'ac40', { shape: { rockerBow: 0.52, rockerStern: 0.07, transom: 0.8, sheerBow: 0.14, sheerStern: -0.06, bowP: 1.6, flat: 0.8 },
-  pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.75 }, jib: { tack: [5.75, 0.95, 0], headY: 12.3, clewX: 1.0 }, sails: 'ac40',
-  crew: { x: [-1.3, -3.6], z: 0.95, y: 1.0 } });
+  // deck-sweeper: main tack flush on the 1.14 m deck at the mast, foot dropping ~0.17 m to the aft deck; jib tacked on
+  // the 1.10 m foredeck, clew on the 1.16 m deck at x 1.0 (glb deck heights, build_ac40.py v10)
+  deckY: 1.14, pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.03, footDrop: 0.17 },
+  jib: { tack: [5.62, 1.1, 0], headY: 12.3, clewX: 1.0, clewY: 1.18 }, sails: 'ac40',
+  crew: { x: [-1.3, -3.6], z: 0.95, y: 0.18, dark: true } });
 
 // ---------------------------------------------------------------- AC50 / F50 / AC72 (wing-sail foiling cats)
 // o: drawn hull beam, cross beams, pod, net, wing (front / flap chords), jib corners, crew stations, drawn hull centres
