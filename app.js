@@ -44,6 +44,24 @@ const WATER_LOOKS = {
   ocean: { amp: 2.2, c: { waterNear: 0x1a4a8a, waterFar: 0x0a2050 } },
   rough: { amp: 3.0, c: { waterNear: 0x4a5a60, waterFar: 0x26343a }, n: { waterFlat: 0.45 } },
 };
+// default scene presets, chosen at random on load: Lake Garda has its own set; every other lake map uses
+// the Columbia River Gorge set. style = Firewatch/Classic water body; sky/water are the Scene picker values.
+const MAP_PRESETS = {
+  garda: [
+    { sky: 'autumn', water: 'mirror', style: 'firewatch' },
+    { sky: 'tropical', water: 'lagoon', style: 'classic' },
+    { sky: 'alpenglow', water: 'glass', style: 'classic' },
+    { sky: 'dusk', water: 'lake', style: 'firewatch' },
+  ],
+  default: [
+    { sky: 'autumn', water: 'lake', style: 'classic' },
+    { sky: 'tropical', water: 'lagoon', style: 'classic' },
+    { sky: 'midday', water: 'mirror', style: 'firewatch' },
+    { sky: 'alpenglow', water: 'glass', style: 'classic' },
+    { sky: 'golden', water: 'emerald', style: 'classic' },
+    { sky: 'dusk', water: 'lake', style: 'firewatch' },
+  ],
+};
 const HELM_KEYS = ['twa', 'mainSheet', 'jibSheet', 'crewMode'];   // the controls that take the helm off the autopilot
 const isFn = (o, k) => !!o && typeof o[k] === 'function';
 
@@ -1003,13 +1021,22 @@ export function start(opts = {}) {
       if (reload && !isFn(loc, 'replace') && isFn(loc, 'reload')) loc.reload();
     } catch (e) { if (reload && isFn(loc, 'reload')) loc.reload(); }
   }
-  // area default water + sea (areas.js AREA.water / AREA.sea): the open-ocean level starts in the ocean preset with chop on
-  if (AREA.water && WATER_LOOKS[AREA.water] && !LAB) {
-    const W = WATER_LOOKS[AREA.water];
+  // default scene preset for this map, chosen at random on load (MAP_PRESETS above). An explicit ?tod=,
+  // ?night, ?fw=0, lab mode or a fantasy map keeps its own look; ?water=firewatch keeps that water body.
+  const presetSearch = (win.location && win.location.search) || '';
+  if (!LAB && !fantasyFromURL(win) && !/[?&](tod=|night\b|fw=0\b)/.test(presetSearch)) {
+    const list = AREA_ID === 'garda' ? MAP_PRESETS.garda : MAP_PRESETS.default;
+    const preset = list[Math.floor(Math.random() * list.length)];
+    const W = WATER_LOOKS[preset.water];
+    applyPreset(preset.sky);
     setWaterLook(W.c, W.n); waterAmp = W.amp;
     if (isFn(waves, 'setAmpScale')) waves.setAmpScale(W.amp);
-    if (AREA.sea && isFn(waves, 'setMode')) { waves.setMode(AREA.sea); ui.setSea(waves.mode); }
-    if (isFn(ui, 'setScene')) ui.setScene('water', AREA.water);
+    const sea = preset.water === 'mirror' || preset.water === 'glass' ? 'calm' : AREA.sea;
+    if (sea && isFn(waves, 'setMode')) { waves.setMode(sea); ui.setSea(waves.mode); }
+    const style = /[?&]water=firewatch\b/.test(presetSearch) ? 'firewatch' : preset.style;
+    if (fw && typeof fw.setWater === 'function') fw.setWater(style);
+    if (isFn(ui, 'setWater')) ui.setWater(fw && fw.water ? fw.water : style);
+    if (isFn(ui, 'setScene')) { ui.setScene('sky', preset.sky); ui.setScene('water', preset.water); }
   }
   ui.setFoil(sim.ctl.foil);
   if (isFn(ui, 'setQuality')) ui.setQuality(Q.choice, tier);

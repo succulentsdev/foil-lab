@@ -8,7 +8,7 @@ import { LOOK } from './look.js';
 import { FOILS, FOIL_TYPES, RUDDER_FOIL, MOUNT_Z } from './foils.js';
 import { bearingToDir } from './world.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createClassBoats, classHelmEye, setClassFirstPerson } from './classBoats.js?v=2';
+import { createClassBoats, classHelmEye, setClassFirstPerson } from './classBoats.js?v=3';
 
 const PI = Math.PI, TAU = PI * 2, HALF_PI = PI / 2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);

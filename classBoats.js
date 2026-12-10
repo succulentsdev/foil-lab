@@ -115,6 +115,7 @@ function wingGeo(y0, y1, c0, c1, tk, N = 12, M = 16, lead = null) {   // lead(v)
 
 function sailor(M, scale = 1) {
   const g = new THREE.Group();
+  g.userData.isCrewFigure = true;
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.55, 4, 10), M.suit); body.position.y = 0.45; g.add(body);
   const vest = new THREE.Mesh(new THREE.CapsuleGeometry(0.185, 0.25, 4, 10), M.vest); vest.position.y = 0.6; g.add(vest);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 8), M.helmet); head.position.y = 1.0; g.add(head);
@@ -667,6 +668,9 @@ export function createClassBoats(root) {
   const M = materials(), refractive = [];
   const models = { hobie16: buildHobie16(M), ilca: buildIlca(M), ac75: buildAc75(M), ac40: buildAc40(M), ac50: buildAc50(M), f50: buildF50(M), ac72: buildAc72(M), '49er': build49er(M), skiff18: buildSkiff18(M), persico69f: buildPersico69f(M), jclass: buildJclass(M), nacra17: buildNacra17(M), imoca: buildImoca(M), gitana17: buildGitana17(M), corsairF27: buildCorsairF27(M) };
   for (const m of Object.values(models)) {
+    // only the helm figure(s) show; the other crewmembers stay invisible
+    const helm = new Set(m.helmFigures || []);
+    m.group.traverse((o) => { if (o.userData.isCrewFigure && !helm.has(o)) o.visible = false; });
     m.group.visible = false;
     m.group.traverse((o) => { if (o.isMesh) { o.castShadow = o.material !== M.net; o.receiveShadow = true; if (/^hull/.test(o.name) || o.userData.isFoil) refractive.push(o); } });
     root.add(m.group);
