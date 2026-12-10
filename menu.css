@@ -1,5 +1,5 @@
 /* menu.css — title screen, setup screen and in-game menu (menu.js). Uses style.css's tokens (--accent, --ink,
-   --glass-solid, --f-ui …). Phones (≤720 px): stacked cards, swipe rows, bottom sheet. Desktop: side by side, side panel. */
+   --glass-solid, --f-ui …). Phones (≤720 px): stacked cards, swipe rows, bottom sheet. Desktop: centered menu, all boats in a grid. */
 
 body.fm-on-title{overflow:hidden;background:var(--night)}
 body.fm-on-title #veil{display:none}
@@ -101,9 +101,9 @@ body.fm-on-title #veil{display:none}
 .fm-gear[aria-expanded="true"] .fm-ico{transform:rotate(60deg)}
 .fm-ingame{z-index:40}
 .fm-scrim{position:absolute;inset:0;background:rgba(3,6,13,.18)}
-.fm-sheet{position:absolute;left:var(--edge-l);top:calc(58px + var(--safe-t));bottom:calc(var(--gap) + var(--safe-b));width:min(560px,calc(100vw - 2 * var(--edge-l)));
+.fm-sheet{position:absolute;left:50%;top:50%;width:min(1120px,calc(100vw - 2 * var(--edge-l)));max-height:calc(100dvh - 2 * var(--gap));
   display:flex;flex-direction:column;overflow:hidden;border-radius:20px;background:var(--glass-solid);border:1px solid var(--line-2);box-shadow:var(--shadow);
-  animation:fm-side-in .28s cubic-bezier(.2,.8,.2,1)}
+  transform:translate(-50%,-50%);animation:fm-center-in .28s cubic-bezier(.2,.8,.2,1)}
 .fm-sheet:focus{outline:none}
 .fm-handle{display:none}
 .fm-sheet .fm-bar{padding:16px 14px 6px 20px;justify-content:space-between}
@@ -130,7 +130,18 @@ body.fm-on-title #veil{display:none}
 @media (hover:hover){.fm-row:hover{background:rgba(237,232,220,.07)!important}}
 .fm-row.is-home{color:var(--accent)}
 .fm-row.is-home .fm-ico{color:var(--accent)}
-@keyframes fm-side-in{from{transform:translateX(-24px);opacity:0}to{transform:none;opacity:1}}
+@media (min-width:721px){
+  .fm-sheet .fm-scroll{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px;align-content:start}
+  .fm-sheet .fm-sec:first-child,.fm-sheet .fm-sec:nth-child(2),.fm-sheet .fm-rows{grid-column:1/-1}
+  .fm-sheet .fm-boats{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;overflow:visible;margin:0;padding:2px 0 8px}
+  .fm-sheet .fm-tiles{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:10px;overflow:visible;margin:0;padding:2px 0 8px}
+  .fm-sheet .fm-boat.is-compact,.fm-sheet .fm-tile.is-compact{width:auto;min-width:0}
+}
+@media (min-width:721px) and (max-width:1100px){
+  .fm-sheet .fm-boats{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .fm-sheet .fm-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@keyframes fm-center-in{from{transform:translate(-50%,calc(-50% + 12px));opacity:0}to{transform:translate(-50%,-50%);opacity:1}}
 @keyframes fm-sheet-up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 
 /* ------------------------------------------------ phones */
@@ -159,7 +170,7 @@ body.fm-on-title #veil{display:none}
   .fm-gear{position:absolute;right:var(--edge-r);bottom:calc(60px + var(--safe-b));width:44px;height:36px;padding:0;justify-content:center;border-radius:12px}
   .fm-gear span{display:none}
   .fm-scrim{background:rgba(3,6,13,.45)}
-  .fm-sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-height:84dvh;border-radius:22px 22px 0 0;border-bottom:0;padding-bottom:var(--safe-b);animation-name:fm-sheet-up}
+  .fm-sheet{left:0;right:0;top:auto;bottom:0;width:auto;max-height:84dvh;border-radius:22px 22px 0 0;border-bottom:0;padding-bottom:var(--safe-b);transform:none;animation-name:fm-sheet-up}
   .fm-handle{display:block;position:absolute;top:8px;left:50%;width:38px;height:4px;margin-left:-19px;border-radius:999px;background:var(--line-2)}
   .fm-sheet .fm-bar{padding:20px 12px 4px 18px}
   .fm-sheet .fm-scroll{padding:0 18px 16px}
