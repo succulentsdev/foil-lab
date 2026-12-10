@@ -21,7 +21,7 @@ import { createUI } from './ui.js?v=6';
 import { resolveQuality, saveChoice } from './quality.js';
 const QNAME = { auto: 'Auto', ultra: 'Ultra', high: 'High', mobile: 'Mobile' };
 import { createWaves } from './waves.js';
-import { KT, HULL } from './constants.js';
+import { KT, HULL, BOAT_CLASS_IDS } from './constants.js';
 import { LOOK } from './look.js';
 import { installFirewatch, FW_ON } from './firewatchAtmosphere.js';   // firewatch prototype
 import { AREA, AREA_ID, IS_CDA } from './areas.js';   // ?lake= sailing area (CdA default)
@@ -424,9 +424,16 @@ export function start(opts = {}) {
       .then((a) => { assets = a || null; tLog('assets', _t0); return assets; });
   }).catch(() => null);   // a missing or broken asset keeps the procedural scene, silently
 
-  // ---- add-boat pipeline hulls: glb hulls for the ILCA / AC75 / AC50 classes (procedural rig, foils, physics stay)
-  load('boats').then((mod) => (mod && typeof mod.attachClassHulls === 'function' && opts.assets !== false && !LAB
-    ? mod.attachClassHulls({ boat, env, renderer, fetch: opts.fetch }) : null)).catch(() => null);
+  // ---- add-boat pipeline hulls: load only the selected class GLB, once per class
+  // (procedural rig, foils, physics stay; Hobie has no class GLB)
+  const boatHullLoads = new Set();
+  function loadBoatHull(id) {
+    if (!id || id === 'hobie' || !BOAT_CLASS_IDS.includes(id) || LAB || opts.assets === false || boatHullLoads.has(id)) return;
+    boatHullLoads.add(id);
+    load('boats').then((mod) => (mod && typeof mod.attachClassHulls === 'function'
+      ? mod.attachClassHulls({ boat, env, renderer, fetch: opts.fetch, classId: id }) : null)).catch(() => null);
+  }
+  loadBoatHull(new URLSearchParams((win.location && win.location.search) || '').get('boat'));
 
   // ---- img2threejs procedural models (models/index.js) ----
   const modelsReady = Promise.all([load('models'), terrainReady]).then(([mod]) => {
@@ -799,6 +806,7 @@ export function start(opts = {}) {
       cancelCourseManoeuvre();
       const cls = setBoatClass(id), st = sim.st;
       boat.setBoatClass(cls);
+      loadBoatHull(cls);
       if (rig.follow) {   // follow camera scaled to the hull length (the Hobie is 4.27 m)
         const k = Math.max(1, HULL.length / 4.27);
         for (const key of ['dist', 'camY', 'flyY', 'tgtAhead', 'tgtY', 'fitW']) rig.follow[key] = FOLLOW[key] * k;
@@ -1654,9 +1662,9 @@ export function start(opts = {}) {
     else if (fpsEl && d > 0) { fpsC.acc += d; fpsC.n++; if (fpsC.acc >= 0.5) { fpsEl.textContent = `${Math.round(fpsC.n / fpsC.acc)} fps`; fpsC.acc = fpsC.n = 0; } }
   }
   if (opts.loop !== false) {
-    // perf 02: the first frame waits until the sky, shadows and post-processing are in place, so every shader (the
-    // ~9 s water shader above all) compiles once, for the final render target and lights. Before, a first frame drawn
-    // straight to the screen compiled the water a second time. The veil stays up until then (15 s safety timeout).
+    // Start once the initial scene's shaders have compiled behind the veil. Atmosphere, terrain,
+    // landmarks, course, shadows and post-processing stream in afterwards; `ready` still gates
+    // screenshot views, fantasy-map startup and lab setup below.
     const vl = win.FoilLabVeil;
     if (vl) vl.hold = true;
     let started = false;
@@ -1666,7 +1674,12 @@ export function start(opts = {}) {
       frame();
       raf(() => raf(() => { if (ui.hideVeil) ui.hideVeil(); if (vl && vl.hide) vl.hide(); }));
     };
-    Promise.race([ready, new Promise((r) => setTimeout(r, 15000))]).then(go, go);
+    const compile = isFn(renderer, 'compileAsync')
+      ? Promise.resolve()
+          .then(() => renderer.compileAsync(scene, camera))
+          .then(() => renderer.compileAsync(scene, farCam))
+      : Promise.resolve();
+    compile.then(go, go);
   }
   // ?view=a…: wait for the optional modules (sky, terrain, shadows, post) so the frame is the finished look
   if (FLAGS.view && LOOK.views && LOOK.views[FLAGS.view]) ready.then(() => safe('jumpView', () => jumpView(FLAGS.view)));

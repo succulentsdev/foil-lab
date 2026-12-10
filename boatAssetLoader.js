@@ -6,7 +6,7 @@
 //   root frame: +X bow, +Y up, +Z starboard, waterline at Y 0. placeholders (default true): NACA foils, rudder
 //   blades and a sail hung on the pivots, so they swing instead of being baked into the hull mesh.
 //
-//   attachClassHulls({ boat, env, renderer }): for manifest entries with a classId (any BOAT_CLASSES id) the glb
+//   attachClassHulls({ boat, env, renderer, classId? }): for manifest entries with a classId (any BOAT_CLASSES id), optionally only ctx.classId, the glb
 //   replaces that class's procedural hull meshes (classBoats.js). The class's own sails, foils, rudders, crew and
 //   physics stay as they are, so no placeholders there. No manifest = nothing changes.
 import * as THREE from 'three';
@@ -134,9 +134,17 @@ export async function attachClassHulls(ctx = {}) {
   const manifest = await loadBoatManifest(ctx.fetch);
   if (!manifest || !manifest.boats) return null;
   const report = {};
-  await Promise.all(Object.values(manifest.boats).filter((e) => e && e.classId).map(async (e) => {
+  await Promise.all(Object.values(manifest.boats)
+    .filter((e) => e && e.classId && (!ctx.classId || e.classId === ctx.classId))
+    .map(async (e) => {
     const cls = boatRoot.getObjectByName(`class_${e.classId}`);
     if (!cls) { report[e.slug] = 'no-class'; return; }
+    const attachKey = `glbHull:${e.slug}`;
+    if (cls.userData[attachKey] || cls.getObjectByName(`boatGLB.${e.slug}`)) {
+      report[e.slug] = { status: 'already-loaded', classId: e.classId };
+      return;
+    }
+    cls.userData[attachKey] = true;
     try {
       const b = await loadBoat(e.slug, { manifest, renderer: ctx.renderer, placeholders: false });
       const names = Array.isArray(e.replace) && e.replace.length ? e.replace : null;
@@ -164,7 +172,10 @@ export async function attachClassHulls(ctx = {}) {
       if (ctx.env && typeof ctx.env.tintUnderwater === 'function') { try { ctx.env.tintUnderwater(b.root); } catch (err) { /* keep untinted */ } }
       if (ctx.boat && Array.isArray(ctx.boat.refractive)) b.root.traverse((m) => { if (m.isMesh) ctx.boat.refractive.push(m); });
       report[e.slug] = { status: 'loaded', classId: e.classId, hidden: hide.map((h) => h.name) };
-    } catch (err) { report[e.slug] = { status: 'failed', error: String(err && err.message || err) }; }
+    } catch (err) {
+      delete cls.userData[attachKey];
+      report[e.slug] = { status: 'failed', error: String(err && err.message || err) };
+    }
   }));
   return report;
 }
