@@ -103,7 +103,15 @@ export async function loadBoat(slug, o = {}) {
     foilPort: find('Pivot_Foil_Port'), foilStbd: find('Pivot_Foil_Stbd'), centerboard: find('Pivot_Centerboard'),
   };
   for (const k of Object.keys(pivots)) if (!pivots[k]) delete pivots[k];
-  root.traverse((m) => { if (m.isMesh) { m.castShadow = m.receiveShadow = true; } });
+  // embedded textures (wing / sail / net liveries) at full anisotropy: tall surfaces seen edge-on stay sharp
+  const aniso = o.renderer && o.renderer.capabilities ? o.renderer.capabilities.getMaxAnisotropy() : 1;
+  root.traverse((m) => {
+    if (!m.isMesh) return;
+    m.castShadow = m.receiveShadow = true;
+    for (const mt of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (mt) for (const k of ['map', 'roughnessMap', 'normalMap', 'alphaMap']) if (mt[k] && mt[k].anisotropy < aniso) { mt[k].anisotropy = aniso; mt[k].needsUpdate = true; }
+    }
+  });
   const lv = entry.livery || (entry.spec && entry.spec.livery);   // manifest copies it from the spec
   if (lv && lv.map) await applyLivery(root, lv, o.renderer);
   // materials: { <glb material name>: { color, roughness, metalness, clearcoat, clearcoatRoughness } } tuned in-game

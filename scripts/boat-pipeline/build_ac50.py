@@ -332,7 +332,7 @@ def _draw_us_flag(dr, x0, y0, w, h):
 
 def _stamp_text(base_rgba, text, color, cx, cy, target_w, target_h, rotate_deg=0):
     from PIL import Image, ImageDraw
-    f = _pick_font(280)
+    f = _pick_font(560)
     probe = ImageDraw.Draw(Image.new("L", (16, 16)))
     bb = probe.textbbox((0, 0), text, font=f)
     tw, th = max(1, bb[2] - bb[0] + 24), max(1, bb[3] - bb[1] + 24)
@@ -389,33 +389,39 @@ def make_ac50_textures(tex_dir):
     hull_png = os.path.join(tex_dir, "ac50_hull_livery.png")
     img.convert("RGB").save(hull_png)
 
-    # 2) Dual-Column Wingsail Livery (2048 x 2048):
+    # 2) Dual-Column Wingsail Livery (2048 x 4096: ~5 mm/px up the 23 m span, was 2048 x 2048):
     #    Col 0 (PIL x=[0..1024),   UV u=[0.0..0.5]) = Starboard (n.y < 0): u_col=0 TE(left) -> 1 LE(right)
     #    Col 1 (PIL x=[1024..2048), UV u=[0.5..1.0]) = Port      (n.y >= 0): u_col=0 LE(left) -> 1 TE(right)
-    pw, wh = 1024, 2048
+    pw, wh = 1024, 4096
+    K = wh / 2048.0                 # vertical scale against the original 2048-px layout
     wimg = Image.new("RGBA", (pw * 2, wh), (18, 20, 25, 255))
     wdr = ImageDraw.Draw(wimg)
+    # unidirectional carbon: fine spanwise tows under the paint, so the skin reads as carbon up close
+    for xx in range(0, pw * 2, 6):
+        wdr.line([(xx, 0), (xx, wh)], fill=(22, 24, 30, 255) if (xx // 6) % 2 else (15, 17, 21, 255), width=3)
 
     for col_idx, is_port in ((0, False), (1, True)):
         x0 = col_idx * pw
         le_x0 = x0 if is_port else (x0 + pw - int(pw * 0.08))
         wdr.rectangle([le_x0, 0, le_x0 + int(pw * 0.08), wh], fill=(34, 38, 46, 255))
-        for k in range(1, 14):
+        for k in range(1, 14):          # rib stations
             yy = int(wh * k / 14)
-            wdr.line([(x0, yy), (x0 + pw, yy)], fill=(46, 52, 62, 255), width=4)
+            wdr.line([(x0, yy), (x0 + pw, yy)], fill=(46, 52, 62, 255), width=6)
+        te_x0 = (x0 + pw - int(pw * 0.05)) if is_port else x0   # trailing-edge tape
+        wdr.rectangle([te_x0, 0, te_x0 + int(pw * 0.05), wh], fill=(28, 31, 37, 255))
 
         cx = x0 + pw // 2
         # Metric-proportioned US flag band (1.3m wide x 1.0m tall -> 820 x 96 px)
-        _draw_us_flag(wdr, x0 + 100, int(wh * 0.21), 820, 96)
+        _draw_us_flag(wdr, x0 + 100, int(wh * 0.21), 820, int(96 * K))
         # Vertical unmirrored "ORACLE" rotated +90 deg CCW (O at bottom, E at top, 9.2m tall -> 820px, 0.72m wide -> 380px)
-        _stamp_text(wimg, "ORACLE", (244, 247, 252), cx, int(wh * 0.51), 390, 820, rotate_deg=90)
+        _stamp_text(wimg, "ORACLE", (244, 247, 252), cx, int(wh * 0.51), 390, int(820 * K), rotate_deg=90)
         # Square-top "17" badge (1.2m tall -> 115 px, crisp chordwise)
-        _stamp_text(wimg, "17", (242, 245, 250), cx, int(wh * 0.11), 540, 120)
+        _stamp_text(wimg, "17", (242, 245, 250), cx, int(wh * 0.11), 540, int(120 * K))
         # Foot chevrons
         for ky in (int(wh * 0.83), int(wh * 0.865)):
             wdr.polygon(
-                [(x0 + 140, ky), (cx, ky - 34), (x0 + pw - 140, ky),
-                 (x0 + pw - 140, ky + 22), (cx, ky - 12), (x0 + 140, ky + 22)],
+                [(x0 + 140, ky), (cx, ky - int(34 * K)), (x0 + pw - 140, ky),
+                 (x0 + pw - 140, ky + int(22 * K)), (cx, ky - int(12 * K)), (x0 + 140, ky + int(22 * K))],
                 fill=(224, 42, 28, 255),
             )
 

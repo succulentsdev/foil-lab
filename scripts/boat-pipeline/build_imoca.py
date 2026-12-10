@@ -382,31 +382,67 @@ def livery_rgb(X, Z, H):
     return img
 
 
-def make_livery(path, n, size=2048, ss=2):
-    N = size * ss
+def _hull_text(text, h_m, px_per_m=220):
+    """White sponsor lettering as a coverage mask in metres: (mask, width_m, height_m)."""
+    from PIL import Image, ImageDraw, ImageFont
+    f = None
+    for fp in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"):
+        if os.path.exists(fp):
+            f = ImageFont.truetype(fp, 400)
+            break
+    f = f or ImageFont.load_default()
+    im = Image.new("L", (400 * (len(text) + 1), 560), 0)
+    ImageDraw.Draw(im).text((20, 20), text, font=f, fill=255)
+    im = im.crop(im.getbbox())
+    hp = int(h_m * px_per_m)
+    im = im.resize((max(1, int(im.width * hp / im.height)), hp), Image.LANCZOS)
+    return np.asarray(im, np.float32) / 255.0, im.width / px_per_m, h_m
+
+
+def make_livery(path, n, W=4096, H=2048, ss=2):
+    """Hull livery, W along the hull x H round the sections (v), supersampled ss x and LANCZOS-reduced. 4096 x 2048
+    (was 2048 square): ~4.5 mm per pixel along the 18.3 m hull. Built in row blocks to keep memory down."""
+    from PIL import Image
     V = livery_v(n)
-    v = 1 - (np.arange(N) + 0.5) / N
-    xs = X_STERN + (np.arange(N) + 0.5) / N * LOA
-    j = np.clip(np.searchsorted(V, v, side="right") - 1, 0, n - 2)
-    jf = j + (v - V[j]) / np.maximum(V[j + 1] - V[j], 1e-9)
-    t = np.full(N, -1.0)
-    port = (jf >= 9) & (jf <= 9 + NT)
-    stbd = (jf >= n - 9 - NT) & (jf <= n - 9)
-    t[port] = (jf[port] - 9) / NT
-    t[stbd] = (n - 9 - jf[stbd]) / NT
+    NC, NR = W * ss, H * ss
+    xs = X_STERN + (np.arange(NC) + 0.5) / NC * LOA
     zs = np.array([interp(SHEER, x) for x in xs])
     zc = np.array([interp(Z_CHINE, x) for x in xs])
-    T = np.clip(t, 0, 1)[:, None]
-    Z = zs[None, :] + (zc - zs)[None, :] * T
-    X = np.broadcast_to(xs[None, :], Z.shape)
-    img = livery_rgb(X, Z, 1 - T)
-    boot = (jf > 9 + NT) & (jf < n - 9 - NT)
-    img[boot] = NAVY
-    other = (t < 0) & ~boot
-    img[other] = WHITE
-    from PIL import Image
+    name, nw, nh = _hull_text("FOIL LAB", 0.62)        # sponsor name on the navy topsides, aft of the cockpit
+    num, uw, uh = _hull_text("FRA 60", 0.42)            # sail number forward, on the white
+    out = np.empty((NR, NC, 3), np.uint8)
+    for r0 in range(0, NR, 1024):
+        rr = np.arange(r0, min(NR, r0 + 1024))
+        v = 1 - (rr + 0.5) / NR
+        j = np.clip(np.searchsorted(V, v, side="right") - 1, 0, n - 2)
+        jf = j + (v - V[j]) / np.maximum(V[j + 1] - V[j], 1e-9)
+        t = np.full(len(rr), -1.0)
+        port = (jf >= 9) & (jf <= 9 + NT)
+        stbd = (jf >= n - 9 - NT) & (jf <= n - 9)
+        t[port] = (jf[port] - 9) / NT
+        t[stbd] = (n - 9 - jf[stbd]) / NT
+        T = np.clip(t, 0, 1)[:, None]
+        Z = zs[None, :] + (zc - zs)[None, :] * T
+        X = np.broadcast_to(xs[None, :], Z.shape)
+        img = livery_rgb(X, Z, 1 - T)
+        # lettering: reads bow-right on starboard, bow-left on port; tops 0.25 m / 0.3 m under the sheer
+        side = (t >= 0)[:, None]
+        pt = port[:, None]
+        for mask, mw, mh, x0, drop, col in ((name, nw, nh, -7.6, 0.25, WHITE), (num, uw, uh, 4.6, 0.30, NAVY)):
+            lx = np.where(pt, (x0 + mw) - X, X - x0)
+            ly = (zs[None, :] - drop) - Z
+            inside = side & (lx >= 0) & (lx < mw) & (ly >= 0) & (ly < mh)
+            ci = np.clip((lx / mw * mask.shape[1]).astype(int), 0, mask.shape[1] - 1)
+            ri = np.clip((ly / mh * mask.shape[0]).astype(int), 0, mask.shape[0] - 1)
+            a = np.where(inside, mask[ri, ci], 0.0)[..., None]
+            img = (img * (1 - a) + np.array(col, np.float32) * a).astype(np.uint8)
+        boot = (jf > 9 + NT) & (jf < n - 9 - NT)
+        img[boot] = NAVY
+        other = (t < 0) & ~boot
+        img[other] = WHITE
+        out[r0:r0 + len(rr)] = img
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    Image.fromarray(img, "RGB").resize((size, size), Image.LANCZOS).save(path, optimize=True)
+    Image.fromarray(out, "RGB").resize((W, H), Image.LANCZOS).save(path, optimize=True)
     return path
 
 
