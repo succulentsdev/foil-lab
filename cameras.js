@@ -205,7 +205,7 @@ export function createCameraRig(camera, domElement = null, options = {}) {
   let fpvOk = false;   // this frame's helm eye + gaze are valid
   // Follow/Foil drag look: orbit the preset camera around its target. Helm look: cursor position maps
   // directly to gaze yaw/pitch, smoothed in update(), so moving the mouse is enough.
-  let lookYaw = 0, lookPitch = 0, dragLook = null;
+  let lookYaw = 0, lookPitch = 0, lookYawT = 0, lookPitchT = 0, dragLook = null;
   let helmYaw = 0, helmPitch = 0, helmYawT = 0, helmPitchT = 0;
   const _lookOff = new THREE.Vector3(), _lookDir = new THREE.Vector3(), _lookRight = new THREE.Vector3();
 
@@ -433,8 +433,8 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       }
       if (!dragLook || e.pointerId !== dragLook.id || (preset !== 'follow' && preset !== 'bow')) return;
       if (e.buttons === 0) { dragLook = null; return; }
-      lookYaw -= ((e.clientX || 0) - dragLook.x) * 0.005;   // drag right looks right
-      lookPitch = clamp(lookPitch - ((e.clientY || 0) - dragLook.y) * 0.005, -0.9, 0.9);
+      lookYawT -= ((e.clientX || 0) - dragLook.x) * 0.0035;   // drag right looks right
+      lookPitchT = clamp(lookPitchT - ((e.clientY || 0) - dragLook.y) * 0.0035, -0.9, 0.9);
       dragLook.x = e.clientX || 0; dragLook.y = e.clientY || 0;
     });
     const endDrag = (e) => {
@@ -507,7 +507,7 @@ export function createCameraRig(camera, domElement = null, options = {}) {
     }
     prevMinY = CFG[from].minY;
     preset = name;
-    lookYaw = 0; lookPitch = 0; dragLook = null;
+    lookYaw = 0; lookPitch = 0; lookYawT = 0; lookPitchT = 0; dragLook = null;
     helmYaw = 0; helmPitch = 0; helmYawT = 0; helmPitchT = 0;
     if (domElement && domElement.style) domElement.style.cursor = (name === 'follow' || name === 'bow') ? 'grab' : '';
     transitionT = 0;
@@ -588,6 +588,11 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       helmYaw += (helmYawT - helmYaw) * k;
       helmPitch += (helmPitchT - helmPitch) * k;
     }
+    if (preset === 'follow' || preset === 'bow') {
+      const k = 1 - Math.exp(-18 * dt);
+      lookYaw += (lookYawT - lookYaw) * k;
+      lookPitch += (lookPitchT - lookPitch) * k;
+    }
     desired(preset, S, _boat, h, ride, t);
     const relPos = worldToRel(_desPos, _boat, hS, _relPos);
     const relTgt = worldToRel(_desTgt, _boat, hS, _relTgt);
@@ -602,7 +607,14 @@ export function createCameraRig(camera, domElement = null, options = {}) {
     const pos = relToWorld(offSpring.get(_relPos).add(tgtSpring.x), _boat, hS, _w);
     const tgt = relToWorld(tgtSpring.x, _boat, hS, _w2);
 
-    if ((preset === 'follow' || preset === 'bow') && (lookYaw !== 0 || lookPitch !== 0)) {
+    if (preset === 'follow' && (lookYaw !== 0 || lookPitch !== 0)) {
+      // Follow drag only pans the gaze: camera position stays exactly on the preset path.
+      _lookOff.subVectors(tgt, pos).applyAxisAngle(UP, lookYaw);
+      _lookDir.copy(_lookOff).normalize();
+      _lookRight.crossVectors(_lookDir, UP);
+      if (_lookRight.lengthSq() > 1e-8) _lookOff.applyAxisAngle(_lookRight.normalize(), lookPitch);
+      tgt.copy(pos).add(_lookOff);
+    } else if (preset === 'bow' && (lookYaw !== 0 || lookPitch !== 0)) {
       _lookOff.subVectors(pos, tgt).applyAxisAngle(UP, lookYaw);
       _lookDir.copy(_lookOff).multiplyScalar(-1).normalize();
       _lookRight.crossVectors(_lookDir, UP);
