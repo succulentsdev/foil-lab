@@ -203,6 +203,11 @@ export function createCameraRig(camera, domElement = null, options = {}) {
   const UP = new THREE.Vector3(0, 1, 0);
   const _fe = new THREE.Euler(0, 0, 0, 'YXZ'), _fq = new THREE.Quaternion(), _fd = new THREE.Vector3();
   let fpvOk = false;   // this frame's helm eye + gaze are valid
+  // Follow/Foil drag look: orbit the preset camera around its target. Helm look: cursor position maps
+  // directly to gaze yaw/pitch, smoothed in update(), so moving the mouse is enough.
+  let lookYaw = 0, lookPitch = 0, dragLook = null;
+  let helmYaw = 0, helmPitch = 0, helmYawT = 0, helmPitchT = 0;
+  const _lookOff = new THREE.Vector3(), _lookDir = new THREE.Vector3(), _lookRight = new THREE.Vector3();
 
   // ---- frame helpers (smoothed heading frame) -------------------------------------------------
   function relToWorld(rel, boat, h, out) {
@@ -290,8 +295,8 @@ export function createCameraRig(camera, domElement = null, options = {}) {
         // the helm's eye, carried rigidly by the boat (heel, pitch, heave); gaze along the heading, turned toward the
         // leeward bow (lee°, follows the smoothed tack side) and dipped dip° below the horizon so bow, jib and water show
         _desPos.copy(hl.eye).applyMatrix4(_mw);
-        const look = h + clamp(sideS, -1, 1) * finite(hl.lee, 10) * D2R;
-        _fe.set(-finite(hl.dip, 7) * D2R + CFG.fpv.pitch * finite(S.pitch), look - Math.PI / 2, -CFG.fpv.roll * finite(S.roll), 'YXZ');
+        const look = h + clamp(sideS, -1, 1) * finite(hl.lee, 10) * D2R + helmYaw;
+        _fe.set(-finite(hl.dip, 7) * D2R + CFG.fpv.pitch * finite(S.pitch) + helmPitch, look - Math.PI / 2, -CFG.fpv.roll * finite(S.roll), 'YXZ');
         _fq.setFromEuler(_fe);
         _desTgt.copy(_desPos).add(_fd.set(0, 0, -20).applyQuaternion(_fq));
         fpvOk = Number.isFinite(_desPos.x + _desPos.y + _desPos.z + _desTgt.x + _desTgt.y + _desTgt.z);
@@ -303,6 +308,11 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       const lz = side * Math.min(Math.max(finite(c.lever), MOUNT_Z), 1.6);
       _desPos.set(cx, cy + 0.75, lz).applyMatrix4(_mw);
       _desTgt.set(cx + 12, cy + 0.2, lz * 0.3).applyMatrix4(_mw);
+      _lookOff.subVectors(_desTgt, _desPos).applyAxisAngle(UP, helmYaw);
+      _lookDir.copy(_lookOff).normalize();
+      _lookRight.crossVectors(_lookDir, UP);
+      if (_lookRight.lengthSq() > 1e-8) _lookOff.applyAxisAngle(_lookRight.normalize(), helmPitch);
+      _desTgt.copy(_desPos).add(_lookOff);
       if (!Number.isFinite(_desPos.x + _desPos.y + _desPos.z + _desTgt.x)) { yawLocalToWorld(cx, 1.6 + ride, lz, boat, h, _desPos); yawLocalToWorld(cx + 12, 1.0 + ride, 0, boat, h, _desTgt); }
     } else if (name === 'intro') {
       introPose(S, boat, ride);
@@ -402,6 +412,40 @@ export function createCameraRig(camera, domElement = null, options = {}) {
     });
   }
 
+  if (domElement && typeof domElement.addEventListener === 'function') {
+    domElement.addEventListener('pointerdown', (e) => {
+      if (!e || (preset !== 'follow' && preset !== 'bow') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      dragLook = { id: e.pointerId, x: e.clientX || 0, y: e.clientY || 0 };
+      try { domElement.setPointerCapture(e.pointerId); } catch (err) { /* drag still tracks over the canvas */ }
+      if (domElement.style) domElement.style.cursor = 'grabbing';
+    });
+    domElement.addEventListener('pointermove', (e) => {
+      if (!e) return;
+      if (preset === 'fpv' && e.pointerType !== 'touch') {
+        const r = typeof domElement.getBoundingClientRect === 'function' ? domElement.getBoundingClientRect() : null;
+        const w = r && r.width > 0 ? r.width : finite(domElement.clientWidth, 1);
+        const hgt = r && r.height > 0 ? r.height : finite(domElement.clientHeight, 1);
+        const nx = clamp((((e.clientX || 0) - (r ? r.left : 0)) / w) * 2 - 1, -1, 1);
+        const ny = clamp((((e.clientY || 0) - (r ? r.top : 0)) / hgt) * 2 - 1, -1, 1);
+        helmYawT = -nx * 1.25;       // cursor right looks right (heading increases to port, so yaw sign flips)
+        helmPitchT = -ny * 0.65;     // cursor up looks up
+        return;
+      }
+      if (!dragLook || e.pointerId !== dragLook.id || (preset !== 'follow' && preset !== 'bow')) return;
+      if (e.buttons === 0) { dragLook = null; return; }
+      lookYaw -= ((e.clientX || 0) - dragLook.x) * 0.005;   // drag right looks right
+      lookPitch = clamp(lookPitch - ((e.clientY || 0) - dragLook.y) * 0.005, -0.9, 0.9);
+      dragLook.x = e.clientX || 0; dragLook.y = e.clientY || 0;
+    });
+    const endDrag = (e) => {
+      if (!dragLook || (e && e.pointerId !== dragLook.id)) return;
+      dragLook = null;
+      if (domElement.style) domElement.style.cursor = (preset === 'follow' || preset === 'bow') ? 'grab' : '';
+    };
+    domElement.addEventListener('pointerup', endDrag);
+    domElement.addEventListener('pointercancel', endDrag);
+  }
+
   function minYFor(name) {
     const m = CFG[name].minY;
     // while gliding OUT of 'bow' keep the bow clamp until the camera has climbed away
@@ -463,6 +507,9 @@ export function createCameraRig(camera, domElement = null, options = {}) {
     }
     prevMinY = CFG[from].minY;
     preset = name;
+    lookYaw = 0; lookPitch = 0; dragLook = null;
+    helmYaw = 0; helmPitch = 0; helmYawT = 0; helmPitchT = 0;
+    if (domElement && domElement.style) domElement.style.cursor = (name === 'follow' || name === 'bow') ? 'grab' : '';
     transitionT = 0;
     const dur = Number.isFinite(opts.duration) && opts.duration > 0.05 ? opts.duration : DEFAULT_GLIDE;
     glideOmega = 6 / dur; glideTime = dur * 1.35;
@@ -536,6 +583,11 @@ export function createCameraRig(camera, domElement = null, options = {}) {
       stepIntro(S, dt);
       if (preset !== 'intro') { lastBoatPos.copy(_boat); haveLastBoat = true; return update(S, 0); }   // handed to follow this frame
     }
+    if (preset === 'fpv') {
+      const k = 1 - Math.exp(-10 * dt);
+      helmYaw += (helmYawT - helmYaw) * k;
+      helmPitch += (helmPitchT - helmPitch) * k;
+    }
     desired(preset, S, _boat, h, ride, t);
     const relPos = worldToRel(_desPos, _boat, hS, _relPos);
     const relTgt = worldToRel(_desTgt, _boat, hS, _relTgt);
@@ -549,6 +601,14 @@ export function createCameraRig(camera, domElement = null, options = {}) {
 
     const pos = relToWorld(offSpring.get(_relPos).add(tgtSpring.x), _boat, hS, _w);
     const tgt = relToWorld(tgtSpring.x, _boat, hS, _w2);
+
+    if ((preset === 'follow' || preset === 'bow') && (lookYaw !== 0 || lookPitch !== 0)) {
+      _lookOff.subVectors(pos, tgt).applyAxisAngle(UP, lookYaw);
+      _lookDir.copy(_lookOff).multiplyScalar(-1).normalize();
+      _lookRight.crossVectors(_lookDir, UP);
+      if (_lookRight.lengthSq() > 1e-8) _lookOff.applyAxisAngle(_lookRight.normalize(), lookPitch);
+      pos.copy(tgt).add(_lookOff);
+    }
 
     // clamp above the water
     const minY = minYFor(preset) + waterAt(pos.x, pos.z, t);
