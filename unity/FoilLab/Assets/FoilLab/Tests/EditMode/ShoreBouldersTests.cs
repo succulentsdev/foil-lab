@@ -200,8 +200,34 @@ namespace FoilLab.Tests
             Assert.Greater(a.vertexCount, 0); Assert.AreEqual(a.vertexCount, b.vertexCount); Assert.AreEqual(0, a.vertexCount % 24);
             Assert.AreEqual(0, OakMesh.Build(q, -400, 400, -300, 300, 5, 300, maxH: 1000).vertexCount);   // open water: none
         }
+
+        // Unity renders the face whose (b-a)x(c-a) points at the camera: every triangle of a merged box mesh must face away from the box centre.
+        static void AssertOutward(Mesh m, Vector3 centre)
+        {
+            var v = m.vertices; var ix = m.triangles; int bad = 0;
+            for (int i = 0; i < ix.Length; i += 3)
+            {
+                Vector3 a = v[ix[i]], b = v[ix[i + 1]], c = v[ix[i + 2]];
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), (a + b + c) / 3f - centre) <= 0) bad++;
+            }
+            Assert.AreEqual(0, bad, "triangles facing inward in " + m.name);
+        }
+
+        [Test]
+        public void BoxesAndBoulderFacesPointOutward()
+        {
+            var k = new MeshKit(); k.Box(new Vector3(10, 5, -20), Vector3.right, Vector3.up, Vector3.forward, new Vector3(2, 3, 4), Color.white);
+            AssertOutward(k.ToMesh("t"), new Vector3(10, 5, 20));   // output is Unity space: z mirrored
+            var k2 = new MeshKit(); k2.BoxYaw(new Vector3(3, 2, 7), 0.8f, new Vector3(2, 1, 3), Color.white);
+            AssertOutward(k2.ToMesh("t2"), new Vector3(3, 2, -7));
+            var q = Synthetic();
+            var rocks = new System.Collections.Generic.List<ShoreScatter.Pt> { new ShoreScatter.Pt { X = 100, Z = 100, Scale = 2, Yaw = 0.3f } };
+            var bm = BoulderMesh.Build(q, rocks);
+            bm.name = "boulder"; AssertOutward(bm, bm.bounds.center);   // an icosahedron is convex, so its centre is inside
+        }
 }
 }
+
 
 
 
