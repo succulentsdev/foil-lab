@@ -301,16 +301,18 @@ def _st(vals):
 
 # Blunt reference AC40 hull lines (PR #2 calibration against ETNZ / American Magic / McConaghy photos)
 #              x/LOA: 0.0    0.1    0.2    0.3    0.4    0.5    0.6    0.7    0.8    0.9    1.0
-Z_SHEER_ST = [0.470, 0.588, 0.840, 0.974, 1.028, 1.054, 1.087, 1.047, 1.027, 1.028, 1.100]
-Z_KEEL_ST  = [0.270, 0.136, -0.092, -0.213, -0.267, -0.290, -0.272, -0.240, -0.200, -0.106, -0.020]
+# v9: near-level sheer (side-on photos: the deck runs almost straight from stem to transom, ~0.15 m lower aft) and a
+# keel that sweeps up aft to a ~0.5 m deep transom, replacing the old cigar profile (deck dropping 0.6 m to a knife stern)
+Z_SHEER_ST = [0.900, 0.950, 0.990, 1.020, 1.040, 1.050, 1.060, 1.060, 1.060, 1.070, 1.100]
+Z_KEEL_ST  = [0.400, 0.170, -0.060, -0.180, -0.250, -0.280, -0.280, -0.260, -0.210, -0.110, -0.020]
 Z_DECK_ST  = [0.010, 0.025, 0.055, 0.075, 0.065, 0.075, 0.080, 0.115, 0.125, 0.100, 0.000]
 F_CHINE_ST = [0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.60, 0.55, 0.48, 0.42, 0.38]
 SCOOP = _st([0.0] * 11)
 DECK_CROWN_SHARE = 0.6
 
 F_CHINE = _st(F_CHINE_ST)
-HB = _sx([
-    (-5.90, 0.22), (-5.75, 0.42), (-5.50, 0.62), (-5.00, 0.92), (-4.50, 1.16),
+HB = _sx([   # v9: ~1.0 m transom (was a 0.44 m pinched stern)
+    (-5.90, 0.50), (-5.75, 0.64), (-5.50, 0.80), (-5.00, 1.02), (-4.50, 1.20),
     (-3.50, 1.46), (-2.50, 1.62), (-0.50, 1.69), (0.10, 1.68), (0.70, 1.62),
     (1.70, 1.51), (2.90, 1.32), (4.43, 1.04), (5.04, 0.77), (5.65, 0.38),
     (5.82, 0.17), (5.90, 0.004),
@@ -1039,7 +1041,7 @@ def build_bowsprit(mats, parent):
 
 # ---------------------------------------------------------------- launch livery
 
-CYAN = (0, 210, 211)
+CYAN = (32, 196, 204)   # AC40 launch teal
 
 
 def _pick_font(size):
@@ -1070,9 +1072,13 @@ def make_livery(path, W=2048, H=1024):
     ht = np.interp(X, xs_, [h[0] for h in bh])
     hc = np.interp(X, xs_, [h[1] for h in bh])
     zt = T * ht
-    Ym = np.where(deck, (0.30 - S) / 0.30 * 1.45, -zt)
-    paint = np.where(deck, 1.0, np.where(side, np.clip((hc - zt) / 0.004 + 0.5, 0, 1), 0.0))
-    xb = X_FOIL - 0.30 + 0.45 * (Ym + 0.15)
+    # launch livery (refs: AC40 launch photo): black topsides carried ~0.4 m below the chine onto the white underbody,
+    # so the pattern field runs on continuous heights (zt2) across sheer -> chine -> bottom
+    q = np.clip((S - 0.55) / 0.45, 0, 1)
+    zt2 = np.where(S > 0.55, ht + q * 1.3, zt)
+    Ym = np.where(deck, (0.30 - S) / 0.30 * 1.45, -zt2)
+    paint = np.where(deck, 1.0, np.where(side, 1.0, np.clip((0.30 - q) / 0.01 + 0.5, 0, 1)))
+    xb = X_FOIL + 1.20 + 0.45 * (Ym + 0.15)   # black aft to about the mast, triangle field ahead of it (launch photo)
     d = np.clip(0.5 + (xb - X) / 2.6, 0, 1)
     cell = 0.085
     hgt = cell * math.sqrt(3) / 2
@@ -1090,7 +1096,8 @@ def make_livery(path, W=2048, H=1024):
     hsh = np.modf(np.abs(np.sin(i0 * 12.9898 + j0 * 78.233 + up * 37.719) * 43758.5453))[0]
     cyan_tri = (hsh < 0.24) & (d > 0.10) & (d < 0.76)
     solid = np.clip((d - 0.84) / 0.08, 0, 1)
-    WHITE, BLACK = np.array([246, 247, 245], float), np.array([6, 6, 8], float)
+    # white / pale-grey hull, black aft dissolving forward through a black + teal triangle field
+    WHITE, BLACK = np.array([238, 240, 240], float), np.array([10, 12, 14], float)
     col = np.where((cyan_tri & (solid < 0.5))[..., None], np.array(CYAN, float), BLACK)
     alpha = (np.maximum(tri, solid) * paint)[..., None]
     img = WHITE * (1 - alpha) + col * alpha
@@ -1099,7 +1106,7 @@ def make_livery(path, W=2048, H=1024):
     tm = Image.new("L", (2000, 560), 0)
     ImageDraw.Draw(tm).text((40, 40), "AC40", font=font, fill=255)
     tm = tm.crop(tm.getbbox()) if tm.getbbox() else tm
-    th, stretch, shear, mg = 0.165, 1.9, 0.30, 0.04
+    th, stretch, shear, mg = 0.30, 2.0, 0.30, 0.04   # big outlined AC40 (launch photo: ~0.3 m letters)
     tw = th * tm.width / max(1, tm.height) * stretch
     PX = 600
     tm = tm.resize((max(1, int(tw * PX)), max(1, int(th * PX))), Image.LANCZOS)

@@ -78,7 +78,7 @@ HOUNDS = 10.06                    # forestay / shroud height up the mast
 BOOM_GZ = 0.46                    # gooseneck height above the step
 BOOM_LEN = 3.95
 BOARD_X = 1.12
-NET_TILE = 0.06                   # trampoline mesh texture repeat (m)
+NET_TILE = 0.16                   # trampoline mesh texture repeat (m): 4 x 4 holes, ~4 cm pitch
 
 
 def interp(table, x):
@@ -187,15 +187,22 @@ def material(name, rgb, rough=0.5, metal=0.0):
 
 
 def net_material(name):
-    """Black open-weave trampoline mesh: tiled RGBA texture, alpha through Math Round (exports as MASK)."""
+    """Charcoal-grey open-weave trampoline mesh: tiled RGBA texture, strands opaque, holes 30 % (alpha wired straight to
+    the BSDF, so it exports as BLEND): up close the weave reads, far off the net mips to a visible grey sheet instead of
+    vanishing the way the old 64 px black alpha-cut mesh did."""
     import tempfile
-    N = 64
+    N, P, Wd = 128, 32, 11                                       # 4 x 4 holes per tile, strands ~1/3 of the pitch
     img = bpy.data.images.new("net_weave", N, N, alpha=True)
     px = []
     for j in range(N):
         for i in range(N):
-            on = (i % 32) < 7 or (j % 32) < 7                      # two strands each way per tile
-            px += [0.02, 0.02, 0.02, 1.0 if on else 0.0]
+            di, dj = min(i % P, P - i % P), min(j % P, P - j % P)        # distance to the nearest strand centre
+            si = min(1.0, max(0.0, (Wd / 2 + 0.5 - di)))
+            sj = min(1.0, max(0.0, (Wd / 2 + 0.5 - dj)))
+            on = max(si, sj)
+            knot = si * sj                                               # strand crossings a touch lighter
+            c = 0.075 + 0.05 * knot + 0.02 * on
+            px += [c, c, c * 1.06, 0.30 + 0.70 * on]
     img.pixels = px
     path = os.path.join(tempfile.gettempdir(), "net_weave.png")
     img.filepath_raw = path; img.file_format = 'PNG'; img.save()
@@ -204,19 +211,23 @@ def net_material(name):
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes.get("Principled BSDF")
-    bsdf.inputs["Base Color"].default_value = (0.02, 0.02, 0.025, 1.0)
-    bsdf.inputs["Roughness"].default_value = 0.9
-    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img; tex.interpolation = 'Closest'
-    rnd = nt.nodes.new("ShaderNodeMath"); rnd.operation = 'ROUND'
-    nt.links.new(tex.outputs["Alpha"], rnd.inputs[0])
-    nt.links.new(rnd.outputs[0], bsdf.inputs["Alpha"])
-    m.diffuse_color = (0.02, 0.02, 0.025, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.85
+    tex = nt.nodes.new("ShaderNodeTexImage"); tex.image = img; tex.interpolation = 'Linear'
+    nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
+    nt.links.new(tex.outputs["Alpha"], bsdf.inputs["Alpha"])
+    m.diffuse_color = (0.09, 0.09, 0.1, 1.0)
     m.use_backface_culling = False
     try:
-        m.surface_render_method = 'DITHERED'
+        m.surface_render_method = 'BLENDED'
     except Exception:
         pass
     return m
+
+
+def net_edge(name, pts, mats, piv):
+    """Bolt rope round a net's edge (light-grey webbing), so the net's outline reads against the water."""
+    v, f, uv, mi = polytube(pts, r=0.016, n=8)
+    new_obj(name, v, f, uv, [mats["webbing"]], [0] * len(f), parent=piv)
 
 
 def foil_section(chord, thick, n=28):
@@ -826,6 +837,10 @@ def build_ama_side(side, mats, root):
             fq = (a, a + ny + 1, a + ny + 2, a + 1)
             faces.append(fq if side > 0 else fq[::-1])
     new_obj(f"Trampoline_{name}", verts, faces, uvs, [mats["tramp"]], [0] * len(faces), parent=piv)
+    K = lambda i, j: verts[i * (ny + 1) + j]
+    ring = [K(0, j) for j in range(ny + 1)] + [K(i, ny) for i in range(1, nx + 1)] + \
+           [K(nx, j) for j in range(ny - 1, -1, -1)] + [K(i, 0) for i in range(nx - 1, -1, -1)]
+    net_edge(f"TrampEdge_{name}", ring, mats, piv)
     # triangular bow net forward of the front aka: hull, ama, and an apex on the main hull towards the bow
     pf, _ = aka_path(FWD_AKA, side, 60)
     yh = interp(MAIN["wd"], FWD_AKA["x_hull"] + 0.25) - 0.03
@@ -855,6 +870,9 @@ def build_ama_side(side, mats, root):
             for t in tri:
                 faces.append(t if side < 0 else t[::-1])
     new_obj(f"BowNet_{name}", verts, faces, uvs, [mats["tramp"]], [0] * len(faces), parent=piv)
+    ring = [verts[idx[(i, 0)]] for i in range(n + 1)] + [verts[idx[(n - k, k)]] for k in range(1, n + 1)] + \
+           [verts[idx[(0, j)]] for j in range(n - 1, -1, -1)]
+    net_edge(f"BowNetEdge_{name}", ring, mats, piv)
     return piv
 
 
@@ -1093,6 +1111,7 @@ def main():
         "tramp": net_material("Trampoline_Mesh"),
         "foil": material("Foil_White", (0.88, 0.89, 0.90), 0.35),
         "rope": material("Rope", (0.12, 0.12, 0.14), 0.9),
+        "webbing": material("Net_Webbing", (0.42, 0.43, 0.45), 0.8),
         "rope_wire": material("Rigging_Wire", (0.55, 0.56, 0.58), 0.35, 0.9),
         "carbon": material("Carbon", (0.02, 0.02, 0.025), 0.35),
         "decal_black": material("Decal_Black", (0.01, 0.01, 0.012), 0.5),

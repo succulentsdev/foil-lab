@@ -63,38 +63,190 @@ function rod(a, b, r, m, r2 = r) {
   return mesh;
 }
 
-// Soft sail: luff from tack (0,y0) to head (0,y1) at the pivot, foot running aft (−x) to the clew, roach, camber to +z.
-function sailGeo(y0, y1, foot, topChord, roach, camber, NV = 14, NF = 8) {
-  const pos = [], idx = [];
+// Soft sail: luff from tack (0,y0) to head up the luff, foot running aft (−x) to the clew, roach, camber to +z with the
+// draft ≈ 40 % back, deepest mid-height, and the leech twisting off to leeward toward the head. UVs: u luff → leech, v foot → head.
+// o: { slope (luff x per y: a raked luff), twist (rad at the head) }
+function sailChord(foot, topChord, roach) { return (v) => foot * (1 - v) + topChord * v + roach * Math.sin(PI * v) * (1 - v * 0.3); }
+function sailGeo(y0, y1, foot, topChord, roach, camber, o = {}) {
+  const NV = 28, NF = 14, pos = [], uv = [], idx = [], ch = sailChord(foot, topChord, roach), sl = o.slope || 0, tw = o.twist ?? 0.16;
   for (let i = 0; i <= NV; i++) {
-    const v = i / NV, y = y0 + (y1 - y0) * v;
-    const c = foot * (1 - v) + topChord * v + roach * Math.sin(PI * v) * (1 - v * 0.3);
-    for (let j = 0; j <= NF; j++) { const f = j / NF; pos.push(-c * f, y - f * 0.04 * foot, camber * c * 4 * f * (1 - f) * (1 - 0.6 * f)); }
+    const v = i / NV, y = y0 + (y1 - y0) * v, c = ch(v), lx = sl * (y - y0), t = tw * v * v, ct = Math.cos(t), st = Math.sin(t);
+    const dep = camber * (0.72 + 0.4 * Math.sin(PI * Math.min(1, v * 1.15))) * (v > 0.92 ? 1 - (v - 0.92) * 6 : 1);
+    for (let j = 0; j <= NF; j++) {
+      const f = j / NF, d = c * f, z = dep * c * 5.65 * f * Math.pow(1 - f, 1.6);
+      pos.push(lx - d * ct + z * st * 0.3, y, z * ct + d * st);
+      uv.push(f, v);
+    }
   }
   for (let i = 0; i < NV; i++) for (let j = 0; j < NF; j++) {
     const a = i * (NF + 1) + j, b = a + 1, c = a + NF + 1, d = c + 1;
     idx.push(a, b, c, b, d, c);
   }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals(); g.addGroup(0, idx.length, 0); g.addGroup(0, idx.length, 1);   // one face, two sides
+  g.userData.dims = { L: Math.hypot(y1 - y0, sl * (y1 - y0)), chord: ch };
   return g;
 }
-// Jib between tack, head and clew (absolute boat-frame points), camber to +z; built relative to the tack.
-function jibGeo(tack, head, clew, camber, N = 10) {
-  const pos = [], idx = [], p = V();
+// Jib between tack, head and clew (absolute boat-frame points), camber to +z with the draft forward; built relative to the tack.
+function jibGeo(tack, head, clew, camber, N = 18) {
+  const pos = [], uv = [], idx = [], p = V(), NF = 10;
   for (let i = 0; i <= N; i++) {
     const v = i / N;
-    const l = V().lerpVectors(tack, head, v), e = V().lerpVectors(clew, head, v);
-    for (let j = 0; j <= 6; j++) {
-      const f = j / 6;
+    const l = V().lerpVectors(tack, head, v), e = V().lerpVectors(clew, head, v), c = l.distanceTo(e);
+    for (let j = 0; j <= NF; j++) {
+      const f = j / NF;
       p.lerpVectors(l, e, f).sub(tack);
-      pos.push(p.x, p.y, camber * l.distanceTo(e) * 4 * f * (1 - f));
+      pos.push(p.x, p.y, camber * (0.8 + 0.3 * Math.sin(PI * v)) * c * 5.65 * f * Math.pow(1 - f, 1.6));
+      uv.push(f, v);
     }
   }
-  for (let i = 0; i < N; i++) for (let j = 0; j < 6; j++) { const a = i * 7 + j, b = a + 1, c = a + 7, d = c + 1; idx.push(a, b, c, b, d, c); }
+  for (let i = 0; i < N; i++) for (let j = 0; j < NF; j++) { const a = i * (NF + 1) + j, b = a + 1, c = a + NF + 1, d = c + 1; idx.push(a, b, c, b, d, c); }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals(); g.addGroup(0, idx.length, 0); g.addGroup(0, idx.length, 1);
+  const fc = clew.distanceTo(tack);
+  g.userData.dims = { L: tack.distanceTo(head), chord: (v) => fc * (1 - v) + 0.02 };
   return g;
+}
+
+// Sail cloth: a canvas texture on the sail UVs (u luff → leech, v foot → head), so a sail reads as built cloth: panel seams,
+// laminate strands, full-length battens in pockets, luff / leech / foot tapes, corner patches, colour panels, class insignia
+// and sail number. s: { base, film (laminate: strands, sheen), seams (panel count), battens [v], partial (battens from the
+// leech, fraction of chord), panels [[v0, v1, colour, slant]], logo, num, ink, tape, patch, uv (sun strip on leech / foot) }.
+// dims (geometry userData.dims): luff length and chord(v), so lettering keeps its true proportions. No DOM (node): flat colour.
+function sailMat(s, dims) {
+  const m = new THREE.MeshStandardMaterial({ color: s.base, roughness: s.film ? 0.48 : 0.78, metalness: s.film ? 0.06 : 0, side: THREE.DoubleSide });
+  if (typeof document === 'undefined' || !document.createElement) return m;
+  // two canvases: lettering reads right from either side (the cloth is the same, only the text is mirrored)
+  const tex = (mirror) => {
+    const W = 512, H = 1024, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    if (!c) return null;
+    const X = (u) => u * W, Y = (v) => (1 - v) * H;
+    c.fillStyle = s.base; c.fillRect(0, 0, W, H);
+    for (const [v0, v1, col, sl = 0] of s.panels || []) {      // colour panels (slant: rise toward the leech)
+      c.fillStyle = col; c.beginPath();
+      c.moveTo(0, Y(v0)); c.lineTo(W, Y(v0 + sl)); c.lineTo(W, Y(v1 + sl)); c.lineTo(0, Y(v1)); c.closePath(); c.fill();
+    }
+    if (s.film) {                                               // laminate: load-path strands fanning from the corners
+      c.lineWidth = 1; c.strokeStyle = s.strand || 'rgba(255,255,255,0.10)';
+      const fan = (u0, v0, n, a0, a1) => { for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * k / n; c.beginPath(); c.moveTo(X(u0), Y(v0)); c.lineTo(X(u0) + Math.cos(a) * 2400, Y(v0) - Math.sin(a) * 2400); c.stroke(); } };
+      fan(1, 0, 46, PI * 0.5, PI * 0.98); fan(0.5, 1, 40, -PI * 0.95, -PI * 0.05); fan(0, 0, 18, 0.05, PI * 0.45);
+    }
+    c.fillStyle = s.seam || 'rgba(0,0,0,0.10)';                  // cross-cut panel seams
+    for (let k = 1; k < (s.seams || 12); k++) c.fillRect(0, Y(k / (s.seams || 12)), W, 2);
+    const bat = s.batten || 'rgba(20,22,26,0.55)';
+    for (const v of s.battens || []) {                          // batten pockets (full length, or partial from the leech)
+      const u0 = s.partial ? 1 - s.partial : 0.03;
+      c.fillStyle = 'rgba(0,0,0,0.08)'; c.fillRect(X(u0), Y(v) - 7, X(0.985 - u0), 14);
+      c.fillStyle = bat; c.fillRect(X(u0), Y(v) - (s.thin ? 1.5 : 3), X(0.985 - u0), s.thin ? 3 : 6);
+      if (s.tell) { c.fillStyle = 'rgba(236,240,244,0.8)'; for (let k = 0; k < 5; k++) c.fillRect(X(0.55 + k * 0.07), Y(v) + 18, 14, 3); }   // telltale row
+    }
+    const tape = s.tape || 'rgba(30,32,36,0.65)';                 // luff bolt rope, leech and foot tapes
+    c.fillStyle = tape; c.fillRect(0, 0, 9, H); c.fillRect(W - 7, 0, 7, H); c.fillRect(0, H - 8, W, 8);
+    if (s.uv) { c.fillStyle = s.uv; c.fillRect(W - 46, 0, 46, H); c.fillRect(0, H - 40, W, 40); }   // furling sun strip
+    c.fillStyle = s.patch || 'rgba(0,0,0,0.06)';                 // corner reinforcement patches (layered radial)
+    for (const [u, v, r] of [[0, 0, 110], [1, 0, 130], [0, 1, 80], [1, 1, 80]]) for (const k of [1, 0.6]) { c.beginPath(); c.arc(X(u), Y(v), r * k, 0, 2 * PI); c.fill(); }
+    const text = (str, u, v, hpx, col) => {                    // true-proportioned lettering at (u, v), hpx tall
+      if (!str) return;
+      const k = dims ? (dims.L * W) / (H * Math.max(0.2, dims.chord(v))) : 1;
+      c.font = `800 ${hpx}px Arial, Helvetica, sans-serif`;
+      const fit = Math.min(1, (W * 0.84) / Math.max(1, c.measureText(str).width * k));   // shrink to fit the chord
+      if (fit < 1) c.font = `800 ${Math.floor(hpx * fit)}px Arial, Helvetica, sans-serif`;
+      c.save(); c.translate(X(u), Y(v)); c.scale(mirror ? -k : k, 1); c.fillStyle = col;
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(str, 0, 0); c.restore();
+    };
+    if (s.inline) {                                             // in-line display letters: concentric white outlines
+      const L = s.inline, k = dims ? (dims.L * W) / (H * Math.max(0.2, dims.chord(L.v[0]))) : 1;
+      L.text.forEach((str, i) => {
+        c.font = `700 ${L.h}px Arial, Helvetica, sans-serif`;
+        const hp = Math.floor(L.h * Math.min(1, (W * 0.62) / Math.max(1, c.measureText(str).width * k)));
+        c.save(); c.translate(X(0.42), Y(L.v[i])); c.scale(mirror ? -k : k, 1); c.font = `700 ${hp}px Arial, Helvetica, sans-serif`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        for (const [lw, col] of [[26, L.col], [18, s.base], [10, L.col], [4, s.base]]) { c.lineWidth = lw; c.strokeStyle = col; c.strokeText(str, 0, 0); }
+        c.restore();
+      });
+    }
+    if (s.script) {                                             // big flowing script, stroked in one line weight
+      const T = s.script, k = dims ? (dims.L * W) / (H * Math.max(0.2, dims.chord(T.v))) : 1;
+      c.save(); c.translate(X(0.5), Y(T.v)); c.scale(mirror ? -k * 0.55 : k * 0.55, 1); c.rotate(-0.18);
+      const ff = (h) => `italic 300 ${h}px "Brush Script MT", "Segoe Script", cursive, Georgia, serif`;
+      c.font = ff(T.h); c.font = ff(Math.floor(T.h * Math.min(1, (W * 1.05) / Math.max(1, c.measureText(T.text).width * k * 0.55))));
+      c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 13; c.strokeStyle = T.col; c.lineJoin = 'round'; c.strokeText(T.text, 0, 0);
+      c.restore();
+    }
+    if (s.logo) text(s.logo, s.logoU ?? 0.5, s.logoV ?? 0.84, s.logoH || 60, s.logoInk || s.ink || '#14161a');
+    if (s.num) text(s.num, 0.48, (s.numV ?? 0.66) + (mirror ? 0.05 : -0.05), s.numH || 46, s.ink || '#14161a');   // starboard number higher
+    if (s.word) text(s.word, s.wordU ?? 0.45, s.wordV ?? 0.4, s.wordH || 70, s.wordInk || '#ffffff');
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+    return t;
+  };
+  const a = tex(false), b = tex(true);
+  if (!a || !b) return m;
+  m.map = a; m.color.set(0xffffff); m.side = THREE.FrontSide;
+  const back = m.clone(); back.map = b; back.side = THREE.BackSide;
+  return [m, back];
+}
+// a sail on the other tack: mirror the cambered cloth to leeward and swap its two lettering maps so text still reads right
+function setTack(mesh, sg) {
+  mesh.scale.z = sg;
+  const a = mesh.material;
+  if (Array.isArray(a) && a.sg !== sg) { a.sg = sg; const t = a[0].map; a[0].map = a[1].map; a[1].map = t; }
+}
+// Sail styles per class (cloth, panels, battens, insignia)
+const SAILS = {
+  hobie16: { main: { base: '#f5f4ef', seams: 16, battens: [0.12, 0.23, 0.34, 0.45, 0.56, 0.67, 0.78, 0.88], batten: 'rgba(60,64,70,0.45)',
+    panels: [[0.10, 0.17, '#d8342c', 0.06], [0.17, 0.24, '#f0812a', 0.06], [0.24, 0.31, '#f6c61c', 0.06], [0.31, 0.38, '#2e9a49', 0.06], [0.38, 0.45, '#1f6fc2', 0.06]],
+    logo: '16', logoH: 120, logoV: 0.8, logoInk: '#1f6fc2', num: '116', numV: 0.63, ink: '#1b2430' },
+    jib: { base: '#f5f4ef', seams: 10, battens: [0.3, 0.55, 0.78], batten: 'rgba(60,64,70,0.45)',
+      panels: [[0.12, 0.2, '#d8342c', 0.05], [0.2, 0.28, '#f0812a', 0.05], [0.28, 0.36, '#f6c61c', 0.05], [0.36, 0.44, '#2e9a49', 0.05], [0.44, 0.52, '#1f6fc2', 0.05]] } },
+  nacra17: { main: { base: '#cfd3d7', film: true, strand: 'rgba(40,44,52,0.16)', seams: 9, battens: [0.1, 0.2, 0.31, 0.42, 0.53, 0.64, 0.75, 0.86], batten: 'rgba(16,18,22,0.85)',
+    logo: 'NACRA 17', logoH: 34, logoV: 0.9, num: 'NZL 17', numV: 0.72, numH: 52 },
+    jib: { base: '#cfd3d7', film: true, strand: 'rgba(40,44,52,0.16)', seams: 7, battens: [0.28, 0.52, 0.75], batten: 'rgba(16,18,22,0.85)' } },
+  '49er': { main: { base: '#e9ebee', film: true, strand: 'rgba(30,34,40,0.14)', seams: 9, battens: [0.12, 0.25, 0.38, 0.51, 0.64, 0.77, 0.89], batten: 'rgba(16,18,22,0.8)',
+    panels: [[0.52, 0.6, '#c8202a', 0.08]], logo: '49', logoH: 110, logoV: 0.86, logoInk: '#c8202a', num: 'GBR 49', numV: 0.7 },
+    jib: { base: '#e9ebee', film: true, strand: 'rgba(30,34,40,0.14)', seams: 6, battens: [0.35, 0.65], partial: 0.35 } },
+  skiff18: { main: { base: '#f3f3f1', film: true, strand: 'rgba(30,34,40,0.12)', seams: 10, battens: [0.1, 0.21, 0.32, 0.43, 0.54, 0.65, 0.76, 0.87], batten: 'rgba(16,18,22,0.8)',
+    panels: [[0.3, 0.58, '#d3202b', 0.1]], word: 'FOIL LAB', wordV: 0.45, wordH: 82, logo: '18', logoH: 90, logoV: 0.85, logoInk: '#d3202b' },
+    jib: { base: '#f3f3f1', film: true, strand: 'rgba(30,34,40,0.12)', seams: 7, panels: [[0.3, 0.55, '#d3202b', 0.08]], battens: [0.4, 0.7], partial: 0.3 } },
+  corsairF27: { main: { base: '#f4f2ea', seams: 18, battens: [0.13, 0.27, 0.41, 0.55, 0.69, 0.83], batten: 'rgba(70,72,78,0.5)', tape: 'rgba(40,44,52,0.5)',
+    logo: 'F27', logoH: 96, logoV: 0.84, logoInk: '#1d3f78', num: '28', numV: 0.68, numH: 120, ink: '#1d3f78' },
+    jib: { base: '#f4f2ea', seams: 14, uv: '#1d3f78' } },
+  imoca: { main: { base: '#25282e', film: true, strand: 'rgba(255,255,255,0.09)', seams: 10, battens: [0.1, 0.2, 0.3, 0.41, 0.52, 0.63, 0.74, 0.85, 0.94], batten: 'rgba(150,156,166,0.5)',
+    tape: 'rgba(200,204,210,0.35)', patch: 'rgba(255,255,255,0.07)', panels: [[0.04, 0.12, '#2aa6dc', 0.16], [0.12, 0.17, '#f4c21a', 0.16], [0.17, 0.25, '#f2541b', 0.16]],
+    word: 'FOIL LAB', wordV: 0.5, wordH: 92, num: 'FRA 60', numV: 0.76, numH: 56, ink: '#f2f3f5' },
+    jib: { base: '#25282e', film: true, strand: 'rgba(255,255,255,0.09)', seams: 9, tape: 'rgba(200,204,210,0.35)', panels: [[0.05, 0.13, '#2aa6dc', 0.12], [0.13, 0.18, '#f4c21a', 0.12]] } },
+  // AC40 launch scheme (class photo): charcoal 3Di with white battens and telltale rows, giant teal script 'AC40'
+  // over white in-line 'AC 40' letters on the main; plain charcoal jib with white battens
+  ac40: { main: { base: '#434850', film: true, strand: 'rgba(0,0,0,0.22)', seams: 1, battens: [0.12, 0.26, 0.4, 0.54, 0.68, 0.82, 0.93],
+    batten: 'rgba(236,240,244,0.9)', thin: true, tell: true, tape: 'rgba(15,17,20,0.7)', patch: 'rgba(0,0,0,0.12)',
+    inline: { text: ['AC', '40'], v: [0.76, 0.6], h: 190, col: '#f2f4f6' }, script: { text: 'AC40', v: 0.66, h: 420, col: '#20c4cc' } },
+    jib: { base: '#434850', film: true, strand: 'rgba(0,0,0,0.22)', seams: 1, battens: [0.2, 0.42, 0.64, 0.84], batten: 'rgba(236,240,244,0.9)', thin: true, tell: true,
+      tape: 'rgba(15,17,20,0.7)', patch: 'rgba(0,0,0,0.12)' } },
+};
+// Hang a drawn main on the glb's own spars: luff up the glb mast axis from its gooseneck (Pivot_Boom origin), foot along its
+// boom, head at the class's mast top less headDrop, so the sail rides on the glb boom (never below it) and swings with it.
+function hangSail(group, sail, pb, pm, o) {
+  group.updateWorldMatrix(true, true);
+  const gi = new THREE.Matrix4().copy(group.matrixWorld).invert(), bi = new THREE.Matrix4().copy(pb.matrixWorld).invert();
+  const toG = new THREE.Matrix4().multiplyMatrices(gi, pm.matrixWorld);
+  const base = V().applyMatrix4(toG), axis = V(0, 1, 0).transformDirection(toG);
+  const head = base.clone().addScaledVector(axis, (o.topY - base.y) / Math.max(0.3, axis.y)).applyMatrix4(group.matrixWorld).applyMatrix4(bi);
+  // glb boom in its own frame: length (aft-most vertex) and the top of the spar along its aft part (the foot's bolt rope)
+  let minX = 0, topY = -Infinity;
+  const p = V(), mm = new THREE.Matrix4();
+  pb.traverse((m) => {
+    if (!m.isMesh || m === sail || !m.geometry) return;
+    const a = m.geometry.attributes.position; mm.multiplyMatrices(bi, m.matrixWorld);
+    for (let i = 0; i < a.count; i++) { p.fromBufferAttribute(a, i).applyMatrix4(mm); if (Math.abs(p.z) < 0.25) { minX = Math.min(minX, p.x); if (p.x < -0.4 && p.x > -2.5) topY = Math.max(topY, p.y); } }
+  });
+  const foot = minX < -0.5 ? Math.min(o.foot * 1.25, -minX * 0.97) : o.foot;
+  const y0 = (Number.isFinite(topY) ? Math.max(0, topY) : 0) + 0.005;
+  const g = sailGeo(y0, head.y, foot, o.top, o.roach, o.camber ?? 0.09, { slope: head.x / Math.max(0.5, head.y - y0) });
+  sail.geometry.dispose(); sail.geometry = g;
+  if (Array.isArray(sail.material) && o.style) { for (const m of sail.material) m.map.dispose(); sail.material = sailMat(o.style, g.userData.dims); }
+  pb.add(sail); sail.position.set(0, 0, 0); sail.rotation.set(0, 0, 0);
 }
 // Rigid wing element: lofted symmetric section, chord c(v) at height y, leading edge at x = 0, running aft.
 function wingGeo(y0, y1, c0, c1, tk, N = 12, M = 16, lead = null) {   // lead(v): LE x offset (flap behind a tapered element)
@@ -204,7 +356,7 @@ function buildIlca(M) {
   const st = { side: 1, init: false };
   function update(S) {
     rig.rotation.y = S.sail.mainAngle;
-    sail.scale.z = Math.sign(S.sail.mainAngle) || 1;
+    setTack(sail, Math.sign(S.sail.mainAngle) || 1);
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     s.rotation.x = (S.crew.mode === 'tramp' ? 0.3 : 1.05);
@@ -229,12 +381,16 @@ function buildArmMono(M, id, o) {
   const R = p.rig, mastX = R.mastX;
   group.add(rod(V(mastX, deckY, 0), V(mastX, R.mastTopY, 0), 0.32 * ks, M.carbon, 0.14 * ks));
   const rig = new THREE.Group(); rig.position.set(mastX, 0, 0); group.add(rig);
-  const mainA = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6 * ks, o.main.foot, o.main.top, o.main.roach, 0.075), M.sailGrey);
-  const mainB = new THREE.Mesh(sailGeo(deckY + 0.1, R.mastTopY - 0.6 * ks, o.main.foot - 0.2 * ks, o.main.top - 0.1 * ks, o.main.roachB ?? o.main.roach * 0.92, 0.075), M.sailDark); mainB.position.z = -0.18 * ks;   // twin skin
+  const sty = o.sails && SAILS[o.sails];   // styled cloth (AC40), else the plain grey / dark skins
+  const ty = deckY + (o.main.tackY ?? 0.1);   // tack height over the deck (the AC40's foot clears the crew pods)
+  const gA = sailGeo(ty, R.mastTopY - 0.6 * ks, o.main.foot, o.main.top, o.main.roach, 0.075, { twist: 0.1 });
+  const gB = sailGeo(ty, R.mastTopY - 0.6 * ks, o.main.foot - 0.2 * ks, o.main.top - 0.1 * ks, o.main.roachB ?? o.main.roach * 0.92, 0.075, { twist: 0.1 });
+  const mainA = new THREE.Mesh(gA, sty ? sailMat(sty.main, gA.userData.dims) : M.sailGrey);
+  const mainB = new THREE.Mesh(gB, sty ? mainA.material : M.sailDark); mainB.position.z = -0.18 * ks;   // twin skin
   rig.add(mainA, mainB);
   const jTack = V(...o.jib.tack), jHead = V(mastX + 0.2 * ks, o.jib.headY, 0), jClew = V(o.jib.clewX, deckY + 0.3 * ks, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
-  const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.1), M.sailGrey); jib.add(jibMesh);
+  const jg = jibGeo(jTack, jHead, jClew, 0.1), jibMesh = new THREE.Mesh(jg, sty ? sailMat(sty.jib, jg.userData.dims) : M.sailGrey); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.02, M.carbon));
   const ap = appendages(p, M, group, { pivot: true });
@@ -247,8 +403,8 @@ function buildArmMono(M, id, o) {
   const st = { up: [1, 0], init: false };      // [stbd, port] raise fraction
   function update(S) {
     rig.rotation.y = S.sail.mainAngle;
-    const sg = Math.sign(S.sail.mainAngle) || 1; mainA.scale.z = mainB.scale.z = sg; mainB.position.z = -0.18 * ks * sg;
-    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    const sg = Math.sign(S.sail.mainAngle) || 1; setTack(mainA, sg); setTack(mainB, sg); mainB.position.z = -0.18 * ks * sg;
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); setTack(jibMesh, Math.sign(S.sail.jibAngle) || 1);
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.8) : 1; st.init = true;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
     for (let i = 0; i < 2; i++) { st.up[i] += (tgt[i] - st.up[i]) * k; ap.main[i].rotation.x = -(i === 0 ? 1 : -1) * raise * st.up[i]; }
@@ -263,9 +419,11 @@ function buildArmMono(M, id, o) {
 const buildAc75 = (M) => buildArmMono(M, 'ac75', { shape: { rockerBow: 0.9, rockerStern: 0.12, transom: 0.8, sheerBow: 0.25, sheerStern: -0.1, bowP: 1.6, flat: 0.8 },
   pods: { x: [4.5, 1.5, -1.8, -5.2], z: 1.55 }, main: { foot: 7.6, top: 1.4, roach: 1.2, roachB: 1.1 }, jib: { tack: [12.2, 1.22, 0], headY: 22.5, clewX: 2.6 },
   crew: { x: [-0.2, -2.9, -5.6, -8.3], z: 1.31, y: 1.21 } });
-// AC40: build_ac40.py — two crew pods each side (trimmers forward, helms aft), self-tacking J2 on the bow
+// AC40: build_ac40.py — two crew pods each side (trimmers forward, helms aft), self-tacking J2 on the bow. Deck-sweeping
+// square-top twin-skin main (foot ≈ 0.27, head ≈ 0.12 of the 17.9 m luff) and a low self-tacker hoisted ≈ 62 % up the mast
+// (side-on photos, refs/ac40); blue / black cloth
 const buildAc40 = (M) => buildArmMono(M, 'ac40', { shape: { rockerBow: 0.52, rockerStern: 0.07, transom: 0.8, sheerBow: 0.14, sheerStern: -0.06, bowP: 1.6, flat: 0.8 },
-  pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.6, top: 0.85, roach: 0.75 }, jib: { tack: [5.7, 0.9, 0], headY: 14.0, clewX: 1.3 },
+  pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.75 }, jib: { tack: [5.75, 0.95, 0], headY: 12.3, clewX: 1.0 }, sails: 'ac40',
   crew: { x: [-1.3, -3.6], z: 0.95, y: 1.0 } });
 
 // ---------------------------------------------------------------- AC50 / F50 / AC72 (wing-sail foiling cats)
@@ -315,7 +473,7 @@ function buildWingCat(M, id, o) {
       st.gw.pm.quaternion.copy(st.gw.q).multiply(st.gw.qa.setFromAxisAngle(UP, a * 0.85));
       for (const f of st.gw.flaps) f.f.quaternion.copy(f.q).multiply(st.gw.qa.setFromAxisAngle(UP, a * 0.25 + sg * 0.12));
     }
-    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); setTack(jibMesh, Math.sign(S.sail.jibAngle) || 1);
     const side = S.crew.side < 0 ? -1 : 1, dt = S.dt || 0, k = st.init ? 1 - Math.exp(-dt / 0.8) : 1; st.init = true;
     st.side += (side - st.side) * (st.init ? 1 - Math.exp(-dt / 0.5) : 1); crew.scale.z = st.side;
     const tgt = [side > 0 ? 1 : 0, side > 0 ? 0 : 1];
@@ -330,7 +488,7 @@ function buildWingCat(M, id, o) {
 }
 const buildAc50 = (M) => buildWingCat(M, 'ac50', { hullB: 0.95, beams: [2.6, -4.2], pod: { L: 5.5, x: 3.4 }, net: { len: 6.6, x: -0.8 },
   wing: { pivot: 0.8, c0: 3.2, c1: 1.1, f0: 2.0, f1: 0.7 }, jib: { tackX: 6.0, headY: 16.5, clewX: 1.6 },
-  crewX: [0.6, -0.4, -2.1, -3.8, -4.9], crewY: 0.79, hz: 3.835, lift: 2.4 });
+  crewX: [0.6, -0.4, -2.1, -3.8, -4.9], crewY: 0.79, hz: 3.835, lift: 2.4, glbWing: true });   // the glb carries the wing and jib
 // F50: build_f50.py — beams x 1.55 / −6.35, T-foil boards, crew in the windward hull's recessed pods (driver aft)
 const buildF50 = (M) => buildWingCat(M, 'f50', { hullB: 0.92, beams: [1.55, -6.35], pod: null, net: { len: 7.3, x: -2.4 },
   wing: { pivot: 0.8, c0: 3.2, c1: 1.1, f0: 2.0, f1: 0.7 }, jib: { tackX: 6.6, headY: 16.8, clewX: 1.9 },
@@ -360,10 +518,10 @@ function buildHobie16(M) {
   const rig = new THREE.Group(); raked.add(rig);
   const mast = rod(V(0, 0, 0), V(0, mastL, 0), 0.04, M.carbon, 0.03); rig.add(mast);
   const boomY = 0.5, boom = rod(V(0, boomY, 0), V(-2.55, boomY, 0), 0.035, M.carbon); rig.add(boom);
-  const sail = new THREE.Mesh(sailGeo(boomY + 0.03, mastL - 0.1, 2.5, 0.3, 0.55, 0.09), M.sailW); rig.add(sail);
+  const sg = sailGeo(boomY + 0.03, mastL - 0.1, 2.5, 0.3, 0.55, 0.09), sail = new THREE.Mesh(sg, sailMat(SAILS.hobie16.main, sg.userData.dims)); rig.add(sail);
   const hounds = 5.8, jTack = V(2.35, 0.75, 0), jHead = V(R.mastX - hounds * Math.sin(rake), R.mastBaseY + hounds * Math.cos(rake), 0), jClew = V(0.7, 1.15, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
-  const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M.sailW); jib.add(jibMesh);
+  const jg = jibGeo(jTack, jHead, jClew, 0.09), jibMesh = new THREE.Mesh(jg, sailMat(SAILS.hobie16.jib, jg.userData.dims)); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.006, M.carbon));                                         // forestay
   for (const s of [1, -1]) group.add(rod(V(-0.2, H.tramY, s * (H.centreZ + 0.05)), jHead, 0.005, M.carbon));   // shrouds
@@ -374,8 +532,8 @@ function buildHobie16(M) {
   const st = { side: 1, init: false, glb: null, look: 0 };
   function update(S) {
     const a = S.sail.mainAngle;
-    rig.rotation.y = a; sail.scale.z = Math.sign(a) || 1;
-    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    rig.rotation.y = a; setTack(sail, Math.sign(a) || 1);
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); setTack(jibMesh, Math.sign(S.sail.jibAngle) || 1);
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     const mode = S.crew.mode;
@@ -388,6 +546,8 @@ function buildHobie16(M) {
           rudders: ['Pivot_Rudder_Port', 'Pivot_Rudder_Stbd'].map((n) => group.getObjectByName(n)).filter(Boolean) };
         mast.visible = boom.visible = false;
         if (st.glb.rudders.length) for (const r of ap.rudders) r.visible = false;
+        const pb = group.getObjectByName('Pivot_Boom');   // main onto the glb boom / mast
+        if (pb) hangSail(group, sail, pb, m, { topY: R.mastTopY - 0.12, foot: 2.5, top: 0.3, roach: 0.55, style: SAILS.hobie16.main });
       }
     }
     if (st.glb) {
@@ -415,10 +575,10 @@ function buildNacra17(M) {
   const rig = new THREE.Group(); raked.add(rig);
   const mast = rod(V(0, 0, 0), V(0, mastL, 0), 0.04, M.carbon, 0.025); rig.add(mast);
   const boomY = 0.15, boom = rod(V(0, boomY, 0), V(-2.3, boomY, 0), 0.03, M.carbon); rig.add(boom);
-  const sail = new THREE.Mesh(sailGeo(boomY + 0.03, mastL - 0.1, 2.3, 0.7, 0.5, 0.09), M.sailDark); rig.add(sail);
+  const sg = sailGeo(boomY + 0.03, mastL - 0.1, 2.3, 0.7, 0.5, 0.09), sail = new THREE.Mesh(sg, sailMat(SAILS.nacra17.main, sg.userData.dims)); rig.add(sail);
   const hounds = 6.6, jTack = V(2.2, 0.62, 0), jHead = V(R.mastX - hounds * Math.sin(rake), R.mastBaseY + hounds * Math.cos(rake), 0), jClew = V(0.45, 1.0, 0);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
-  const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M.sailDark); jib.add(jibMesh);
+  const jg = jibGeo(jTack, jHead, jClew, 0.09), jibMesh = new THREE.Mesh(jg, sailMat(SAILS.nacra17.jib, jg.userData.dims)); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, 0.005, M.carbon));
   for (const s of [1, -1]) group.add(rod(V(-0.1, H.tramY, s * (H.centreZ + 0.05)), jHead, 0.004, M.carbon));
@@ -428,8 +588,8 @@ function buildNacra17(M) {
   const st = { side: 1, init: false, glb: null, look: 0 };
   function update(S) {
     const a = S.sail.mainAngle;
-    rig.rotation.y = a; sail.scale.z = Math.sign(a) || 1;
-    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    rig.rotation.y = a; setTack(sail, Math.sign(a) || 1);
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); setTack(jibMesh, Math.sign(S.sail.jibAngle) || 1);
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     const mode = S.crew.mode;
@@ -444,6 +604,8 @@ function buildNacra17(M) {
           rudders: ['Pivot_Rudder_Port', 'Pivot_Rudder_Stbd'].map((n) => group.getObjectByName(n)).filter(Boolean) };
         mast.visible = boom.visible = false;
         if (st.glb.rudders.length) for (const r of ap.rudders) r.visible = false;
+        const pb = group.getObjectByName('Pivot_Boom');   // main onto the glb boom (its foot was hanging below it)
+        if (pb) hangSail(group, sail, pb, m, { topY: R.mastTopY - 0.15, foot: 2.3, top: 0.7, roach: 0.5, style: SAILS.nacra17.main });
       }
     }
     if (st.glb) {
@@ -475,10 +637,12 @@ function buildSoftMono(M, id, o) {
   const mast = rod(V(R.mastX, R.mastBaseY, 0), V(R.mastX, R.mastTopY, 0), o.mastR, M[o.sparMat || 'carbon'], o.mastR * 0.7); group.add(mast);
   const rig = new THREE.Group(); rig.position.set(R.mastX, 0, 0); group.add(rig);   // swings with the main
   const boom = rod(V(0, o.boomY, 0), V(-o.boomLen, o.boomY + (o.boomRise || 0), 0), o.mastR * 0.8, M[o.sparMat || 'carbon']); rig.add(boom);
-  const sail = new THREE.Mesh(sailGeo(o.boomY + o.mastR, R.mastTopY - o.headDrop, o.boomLen * 0.98, o.topChord, o.roach, 0.09), M[o.sailMat || 'sailW']); rig.add(sail);
+  const sty = o.sails && SAILS[o.sails];   // styled cloth, else the plain class colour
+  const sg = sailGeo(o.boomY + o.mastR, R.mastTopY - o.headDrop, o.boomLen * 0.98, o.topChord, o.roach, 0.09);
+  const sail = new THREE.Mesh(sg, sty ? sailMat(sty.main, sg.userData.dims) : M[o.sailMat || 'sailW']); rig.add(sail);
   const jTack = V(...o.jib.tack), jHead = V(...o.jib.head), jClew = V(...o.jib.clew);
   const jib = new THREE.Group(); jib.position.copy(jTack); group.add(jib);
-  const jibMesh = new THREE.Mesh(jibGeo(jTack, jHead, jClew, 0.09), M[o.sailMat || 'sailW']); jib.add(jibMesh);
+  const jg = jibGeo(jTack, jHead, jClew, 0.09), jibMesh = new THREE.Mesh(jg, sty ? sailMat(sty.jib, jg.userData.dims) : M[o.sailMat || 'sailW']); jib.add(jibMesh);
   const jibAxis = V().subVectors(jHead, jTack).normalize();
   group.add(rod(jTack, jHead, o.mastR * 0.15, M.carbon));                                 // forestay
   const ap = appendages(p, M, group);
@@ -488,8 +652,8 @@ function buildSoftMono(M, id, o) {
   const st = { side: 1, init: false, glb: null, look: 0 };
   function update(S) {
     const a = S.sail.mainAngle;
-    rig.rotation.y = a; sail.scale.z = Math.sign(a) || 1;
-    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); jibMesh.scale.z = Math.sign(S.sail.jibAngle) || 1;
+    rig.rotation.y = a; setTack(sail, Math.sign(a) || 1);
+    jib.quaternion.setFromAxisAngle(jibAxis, S.sail.jibAngle); setTack(jibMesh, Math.sign(S.sail.jibAngle) || 1);
     const side = S.crew.side < 0 ? -1 : 1, k = st.init ? 1 - Math.exp(-(S.dt || 0) / 0.4) : 1; st.init = true;
     st.side += (side - st.side) * k; crew.scale.z = st.side;
     // crew out as far as the physics puts them (lever), on the wire past the rack / wing edge, else sitting or hiking
@@ -509,6 +673,7 @@ function buildSoftMono(M, id, o) {
         if (pb) boom.visible = false;
         if (pr) for (const r of ap.rudders) r.visible = false;
         if (o.glbHasKeel && (pm || pr)) for (const g of ap.main) g.visible = false;   // the glb hull carries its own keel
+        if (sty && pb) hangSail(group, sail, pb, pm || pb, { topY: R.mastTopY - o.headDrop, foot: o.boomLen * 0.98, top: o.topChord, roach: o.roach, style: sty.main });
       }
     }
     if (st.glb) {
@@ -528,12 +693,12 @@ function buildSoftMono(M, id, o) {
 const build49er = (M) => buildSoftMono(M, '49er', {
   loa: 4.99, shape: { rockerBow: 0.18, rockerStern: 0.02, transom: 0.92, sheerBow: 0.05, sheerStern: 0, bowP: 1.4, flat: 0.75 },
   rack: { x: -0.7, len: 2.2, out: 1.45 }, mastR: 0.035, boomY: 1.0, boomLen: 2.6, headDrop: 0.1, topChord: 0.9, roach: 0.35,
-  jib: { tack: [2.35, 0.55, 0], head: [0.62, 6.1, 0], clew: [0.85, 0.95, 0] }, crewN: 2, crewX0: -0.3, crewDX: 0.75,
+  jib: { tack: [2.35, 0.55, 0], head: [0.62, 6.1, 0], clew: [0.85, 0.95, 0] }, crewN: 2, crewX0: -0.3, crewDX: 0.75, sails: '49er',
 });
 const buildSkiff18 = (M) => buildSoftMono(M, 'skiff18', {
   loa: 5.49, shape: { rockerBow: 0.2, rockerStern: 0.02, transom: 0.9, sheerBow: 0.08, sheerStern: 0, bowP: 1.5, flat: 0.7 },
   rack: { x: -0.6, len: 2.6, out: 2.1, net: true }, mastR: 0.045, boomY: 1.05, boomLen: 3.3, headDrop: 0.15, topChord: 1.0, roach: 0.5,
-  jib: { tack: [2.65, 0.75, 0], head: [0.32, 7.6, 0], clew: [1.0, 1.05, 0] }, crewN: 3, crewX0: 0.2, crewDX: 0.75,
+  jib: { tack: [2.65, 0.75, 0], head: [0.32, 7.6, 0], clew: [1.0, 1.05, 0] }, crewN: 3, crewX0: 0.2, crewDX: 0.75, sails: 'skiff18',
 });
 // Persico 69F: build_persico-69f.py — racks along the aft 57 % (x −3.23 … 0.50, ±1.79), square-top main on an 11 m
 // mast (gooseneck 1.05 m up, 3.43 m boom), jib tacked at the stem; three crew sitting out on the racks, helm aft
@@ -554,7 +719,7 @@ const buildGitana17 = (M) => buildSoftMono(M, 'gitana17', {
 const buildCorsairF27 = (M) => buildSoftMono(M, 'corsairF27', {
   loa: 8.25, shape: { rockerBow: 0.3, rockerStern: 0.1, transom: 0.6, sheerBow: 0.2, sheerStern: 0, bowP: 1.5, flat: 0.4 },
   mastR: 0.08, boomY: 2.2, boomLen: 3.95, headDrop: 0.15, topChord: 0.6, roach: 0.5,
-  jib: { tack: [4.12, 1.46, 0], head: [1.75, 11.8, 0], clew: [1.25, 1.95, 0] }, crewN: 2, crewX0: -2.2, crewDX: 0.9, glbHasKeel: true,
+  jib: { tack: [4.12, 1.46, 0], head: [1.75, 11.8, 0], clew: [1.25, 1.95, 0] }, crewN: 2, crewX0: -2.2, crewDX: 0.9, glbHasKeel: true, sails: 'corsairF27',
 });
 const buildJclass = (M) => buildSoftMono(M, 'jclass', {
   loa: 41.2, hullX: 0.0, hullMat: 'hullDark',
@@ -566,7 +731,7 @@ const buildJclass = (M) => buildSoftMono(M, 'jclass', {
 const buildImoca = (M) => buildSoftMono(M, 'imoca', {
   loa: 18.28, hullMat: 'hullDark', shape: { rockerBow: 1.4, rockerStern: 0.3, transom: 0.95, sheerBow: 0.25, sheerStern: 0.05, bowP: 1.2, flat: 0.8 },
   mastR: 0.22, boomY: 3.2, boomLen: 7.6, headDrop: 0.4, topChord: 1.6, roach: 1.2, sailMat: 'sailDark',
-  jib: { tack: [9.1, 2.3, 0], head: [-0.4, 26.0, 0], clew: [-0.6, 3.0, 0] }, crewN: 1, crewX0: -5.5, crewDX: 0, glbHasKeel: true,
+  jib: { tack: [9.1, 2.3, 0], head: [-0.4, 26.0, 0], clew: [-0.6, 3.0, 0] }, crewN: 1, crewX0: -5.5, crewDX: 0, glbHasKeel: true, sails: 'imoca',
   keelCant: { lever: 2.65, deg: 38 },
 });
 

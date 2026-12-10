@@ -1087,9 +1087,9 @@
           3.5489
         ]
       },
-      "bytes": 1115548,
+      "bytes": 1193624,
       "tris": 35476,
-      "updated": "2026-12-10T01:58:38Z",
+      "updated": "2026-12-10",
       "buildScript": "scripts/boat-pipeline/build_ac50.py"
     },
     "49er": {
@@ -1122,7 +1122,10 @@
         "sailType": "soft_main",
         "hasJib": true
       },
-      "replace": [],
+      "replace": [
+        "hull_49er",
+        "rack_49er"
+      ],
       "pivots": {
         "Pivot_Mast": [
           0.5988,
@@ -1306,7 +1309,10 @@
         "hasJib": true,
         "hasGennaker": true
       },
-      "replace": [],
+      "replace": [
+        "hull_skiff18",
+        "rack_skiff18"
+      ],
       "pivots": {
         "Pivot_Mast": [
           0.3,
@@ -1466,9 +1472,9 @@
           -0.0
         ]
       },
-      "bytes": 1446484,
+      "bytes": 1700496,
       "tris": 48962,
-      "updated": "2026-12-10T01:58:26Z",
+      "updated": "2026-12-10",
       "buildScript": "scripts/boat-pipeline/build_imoca.py"
     },
     "ac72": {
@@ -1599,28 +1605,28 @@
       "pivots": {
         "Pivot_Rudder": [
           -6.02,
-          0.487,
-          -0.0
+          0.9129,
+          0
         ],
         "Pivot_Foil_Port": [
           -0.05,
-          0.4426,
-          -0.7297
+          0.4444,
+          -0.7211
         ],
         "Pivot_Foil_Stbd": [
           -0.05,
-          0.4426,
-          0.7297
+          0.4444,
+          0.7211
         ],
         "Pivot_Mast": [
           0.4,
-          1.1438,
-          -0.0
+          1.1308,
+          0
         ]
       },
-      "bytes": 1549604,
+      "bytes": 1654024,
       "tris": 50384,
-      "updated": "2026-12-10T01:58:16Z",
+      "updated": "2026-12-10",
       "buildScript": "scripts/boat-pipeline/build_ac40.py"
     },
     "persico-69f": {
@@ -1921,9 +1927,9 @@
           -0.0
         ]
       },
-      "bytes": 2136624,
+      "bytes": 2483536,
       "tris": 90638,
-      "updated": "2026-12-08T04:28:18Z",
+      "updated": "2026-12-10",
       "buildScript": "scripts/boat-pipeline/build_corsair-f27.py",
       "livery": "Mahana (Grant's photo, refs/corsair-f27/mahana_grant.jpg)",
       "replace": [
