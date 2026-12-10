@@ -8,13 +8,16 @@
       "modelPath": "models/boats/laser-dinghy/model.glb",
       "blendPath": "models/boats/laser-dinghy/master.blend",
       "meshSource": "parametric",
-      "lookup": {
-        "wikiTitle": "Laser (dinghy)",
-        "wikiUrl": "https://en.wikipedia.org/wiki/Laser_(dinghy)",
-        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laser_Standard_160588_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
-      },
       "spec": {
+        "slug": "laser-dinghy",
         "name": "Laser Dinghy",
+        "aliases": [
+          "laser",
+          "laser dinghy",
+          "ilca",
+          "ilca 7",
+          "ilca7"
+        ],
         "classId": "ilca",
         "type": "monohull",
         "loa": 4.19,
@@ -28,7 +31,125 @@
         "rudderCount": 1,
         "sailType": "soft_main",
         "hasJib": false,
-        "slug": "laser-dinghy"
+        "_lines": "Approximate ILCA lines: wide flat run aft into a ~1.0 m transom, max beam just aft of midships, fine raked entry with a high forefoot, sheer rising forward, crowned foredeck, flat aft deck, cockpit well aft of the mast.",
+        "lines": {
+          "u": [
+            -1,
+            -0.75,
+            -0.5,
+            -0.25,
+            0,
+            0.25,
+            0.5,
+            0.75,
+            0.9,
+            1
+          ],
+          "halfBreadth": [
+            0.52,
+            0.62,
+            0.675,
+            0.695,
+            0.69,
+            0.655,
+            0.57,
+            0.4,
+            0.24,
+            0.006
+          ],
+          "keel": [
+            0.06,
+            0.03,
+            0.01,
+            0.0,
+            0.005,
+            0.03,
+            0.08,
+            0.17,
+            0.25,
+            0.32
+          ],
+          "sheer": [
+            0.335,
+            0.35,
+            0.365,
+            0.38,
+            0.395,
+            0.415,
+            0.445,
+            0.485,
+            0.515,
+            0.535
+          ],
+          "deadrise": [
+            3,
+            4,
+            6,
+            8,
+            11,
+            16,
+            24,
+            34,
+            42,
+            50
+          ],
+          "flare": [
+            8,
+            10,
+            12,
+            12,
+            12,
+            12,
+            12,
+            14,
+            16,
+            18
+          ],
+          "fullness": [
+            0.85,
+            0.8,
+            0.75,
+            0.72,
+            0.68,
+            0.62,
+            0.55,
+            0.45,
+            0.38,
+            0.3
+          ],
+          "crown": [
+            0.02,
+            0.025,
+            0.03,
+            0.035,
+            0.05,
+            0.06,
+            0.06,
+            0.055,
+            0.045,
+            0.0
+          ]
+        },
+        "deckRecess": [
+          {
+            "_what": "cockpit well",
+            "x0": -1.33,
+            "x1": -0.18,
+            "z0": -0.31,
+            "z1": 0.31,
+            "floor": 0.22,
+            "edge": 0.07
+          }
+        ],
+        "hull": {
+          "rockerBow": 0.16,
+          "rockerStern": 0.03,
+          "transom": 0.78,
+          "bowP": 1.6,
+          "flat": 0.55,
+          "sheerBow": 0.04,
+          "sheerStern": -0.04
+        }
       },
       "replace": [
         "hull_ilca",
@@ -38,22 +159,33 @@
         "Pivot_Mast": [
           0.75,
           0.28,
-          0.0
+          -0.0
         ],
         "Pivot_Rudder": [
           -2.1201,
           0.22,
-          0.0
+          -0.0
         ],
         "Pivot_Centerboard": [
           0.3017,
           0.0,
-          0.0
+          -0.0
+        ],
+        "Pivot_Boom": [
+          0.7,
+          0.78,
+          -0.0
         ]
       },
-      "bytes": 22824,
-      "tris": 15539,
-      "updated": "2026-12-04T13:35:11Z"
+      "bytes": 672020,
+      "tris": 26152,
+      "updated": "2026-12-10T01:58:42Z",
+      "lookup": {
+        "wikiTitle": "Laser (dinghy)",
+        "wikiUrl": "https://en.wikipedia.org/wiki/Laser_(dinghy)",
+        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laser_Standard_160588_01.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
+      },
+      "buildScript": "scripts/boat-pipeline/build_laser-dinghy.py"
     },
     "ac75": {
       "slug": "ac75",
@@ -63,7 +195,13 @@
       "blendPath": "models/boats/ac75/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "ac75",
         "name": "AC75",
+        "aliases": [
+          "ac75",
+          "ac 75",
+          "america's cup 75"
+        ],
         "classId": "ac75",
         "type": "foiling_monohull",
         "loa": 20.7,
@@ -72,6 +210,7 @@
         "mastHeight": 28.5,
         "draft": 4.05,
         "waterlineOffsetY": 0.55,
+        "foilSpan": 4.0,
         "hasFoils": true,
         "foilType": "T-foil",
         "rudderCount": 1,
@@ -82,7 +221,384 @@
           "map": "models/boats/ac75/livery_luna-rossa_basecolor.png",
           "roughnessMap": "models/boats/ac75/livery_luna-rossa_roughness.png"
         },
-        "slug": "ac75"
+        "appendages": {
+          "foilArms": {
+            "x": 0.5,
+            "pivot": [
+              1.25,
+              2.2
+            ],
+            "tip": [
+              -2.7,
+              3.8
+            ],
+            "bow": 0.22,
+            "chord": [
+              1.0,
+              0.72
+            ],
+            "tc": [
+              0.17,
+              0.13
+            ],
+            "_path": "arched arm: leaves the side pocket almost level and outboard, turns through a knee, then runs down to the wing",
+            "path": [
+              [
+                1.25,
+                2.2
+              ],
+              [
+                1.22,
+                2.7
+              ],
+              [
+                1.05,
+                3.12
+              ],
+              [
+                0.45,
+                3.42
+              ],
+              [
+                -2.7,
+                3.8
+              ]
+            ],
+            "wing": {
+              "span": 4.0,
+              "chord": [
+                0.74,
+                0.3
+              ],
+              "tc": 0.115,
+              "gull": 0.2,
+              "sweep": -0.14,
+              "bulb": {
+                "length": 2.4,
+                "radius": 0.13,
+                "x": 0.15
+              }
+            }
+          },
+          "rudders": [
+            {
+              "name": "Rudder_Pivot",
+              "x": -10.0,
+              "y": 0.4,
+              "z": 0,
+              "top": 0.85,
+              "tip": -2.8,
+              "chord": [
+                0.46,
+                0.36
+              ],
+              "tc": 0.12,
+              "elevator": {
+                "span": 2.1,
+                "chord": [
+                  0.3,
+                  0.16
+                ]
+              },
+              "bulb": {
+                "length": 0.75,
+                "radius": 0.075
+              }
+            }
+          ]
+        },
+        "colors": {
+          "hull": [
+            0.55,
+            0.57,
+            0.6
+          ],
+          "carbon": [
+            0.035,
+            0.035,
+            0.04
+          ],
+          "cockpit": [
+            0.012,
+            0.012,
+            0.014
+          ]
+        },
+        "_lines": "AC75 reworked as a Luna Rossa-style 2024 boat: 20.7 m hull, 5.0 m beam. One seamless aero-fuselage surface per section with thin rounded outer edges and a slender full-length centreline bustle (keel = bustle bottom) that tapers forward into a rounded forefoot. Keel line runs straight from the bow and rises into the transom. The chine sits just under the sheer at the bow, dips lowest under the crew and lifts to the transom. Deck is low and slightly concave from the bow to the mast, rises sharply just aft of the mast and runs near level through four crew pits a side to the transom. Metallic silver topsides, clear-carbon deck.",
+        "lines": {
+          "u": [
+            -1,
+            -0.8,
+            -0.6,
+            -0.4,
+            -0.2,
+            0,
+            0.2,
+            0.4,
+            0.55,
+            0.7,
+            0.8,
+            0.88,
+            0.94,
+            0.98,
+            1
+          ],
+          "halfBreadth": [
+            1.9,
+            2.13,
+            2.35,
+            2.47,
+            2.5,
+            2.48,
+            2.36,
+            2.05,
+            1.75,
+            1.35,
+            1.0,
+            0.66,
+            0.36,
+            0.14,
+            0.03
+          ],
+          "keel": [
+            0.56,
+            0.22,
+            -0.02,
+            -0.17,
+            -0.24,
+            -0.25,
+            -0.19,
+            -0.06,
+            0.08,
+            0.26,
+            0.42,
+            0.56,
+            0.68,
+            0.88,
+            1.08
+          ],
+          "sheer": [
+            1.62,
+            1.76,
+            1.8,
+            1.8,
+            1.8,
+            1.66,
+            1.4,
+            1.31,
+            1.27,
+            1.24,
+            1.21,
+            1.19,
+            1.18,
+            1.17,
+            1.17
+          ],
+          "crown": [
+            0.04,
+            0.05,
+            0.05,
+            0.05,
+            0.05,
+            0.05,
+            0.05,
+            0.04,
+            0.03,
+            0.02,
+            0.02,
+            0.01,
+            0.01,
+            0.0,
+            0.0
+          ],
+          "shoulder": [
+            0.07,
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.08,
+            0.07,
+            0.06,
+            0.05,
+            0.04,
+            0.03,
+            0.02,
+            0.01,
+            0.0
+          ],
+          "spine": [
+            0.2,
+            0.2,
+            0.2,
+            0.2,
+            0.2,
+            0.2,
+            0.17,
+            0.12,
+            0.08,
+            0.05,
+            0.03,
+            0.02,
+            0.01,
+            0.0,
+            0.0
+          ],
+          "spineWidth": [
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.85,
+            0.82,
+            0.78,
+            0.72,
+            0.64,
+            0.54,
+            0.44,
+            0.34,
+            0.24,
+            0.1,
+            0.0
+          ],
+          "edge": [
+            0.2,
+            0.32,
+            0.46,
+            0.56,
+            0.6,
+            0.58,
+            0.5,
+            0.42,
+            0.36,
+            0.3,
+            0.25,
+            0.21,
+            0.17,
+            0.13,
+            0.06
+          ],
+          "edgeRound": [
+            0.12,
+            0.15,
+            0.18,
+            0.2,
+            0.21,
+            0.21,
+            0.2,
+            0.19,
+            0.17,
+            0.15,
+            0.13,
+            0.11,
+            0.09,
+            0.05,
+            0.02
+          ],
+          "bustleWidth": [
+            0.38,
+            0.42,
+            0.46,
+            0.52,
+            0.6,
+            0.66,
+            0.66,
+            0.62,
+            0.6,
+            0.58,
+            0.54,
+            0.46,
+            0.3,
+            0.13,
+            0.03
+          ]
+        },
+        "deckRecess": [
+          {
+            "_what": "Luna Rossa: four crew pits a side (trim, two cyclor pits, helm), dark clear carbon inside",
+            "x0": -1.55,
+            "x1": 0.75,
+            "z0": 0.76,
+            "z1": 1.72,
+            "floor": 1.22,
+            "edge": 0.12,
+            "lip": 0.07,
+            "lipWidth": 0.09,
+            "mirror": true,
+            "dark": true,
+            "darkRough": 0.6
+          },
+          {
+            "x0": -4.15,
+            "x1": -1.95,
+            "z0": 0.76,
+            "z1": 1.72,
+            "floor": 1.14,
+            "edge": 0.12,
+            "lip": 0.07,
+            "lipWidth": 0.09,
+            "mirror": true,
+            "dark": true,
+            "darkRough": 0.6
+          },
+          {
+            "x0": -6.75,
+            "x1": -4.55,
+            "z0": 0.76,
+            "z1": 1.72,
+            "floor": 1.14,
+            "edge": 0.12,
+            "lip": 0.07,
+            "lipWidth": 0.09,
+            "mirror": true,
+            "dark": true,
+            "darkRough": 0.6
+          },
+          {
+            "x0": -9.6,
+            "x1": -7.15,
+            "z0": 0.76,
+            "z1": 1.72,
+            "floor": 1.22,
+            "edge": 0.12,
+            "lip": 0.07,
+            "lipWidth": 0.09,
+            "mirror": true,
+            "dark": true,
+            "darkRough": 0.6
+          }
+        ],
+        "sidePockets": [
+          {
+            "_what": "recessed dark-carbon foil-arm sockets high on the hull sides, just under the shoulder",
+            "x0": -0.5,
+            "x1": 1.05,
+            "y0": 0.95,
+            "y1": 1.55,
+            "depth": 0.22,
+            "edge": 0.14,
+            "mirror": true
+          }
+        ],
+        "prod": {
+          "_what": "2.1 m bowsprit",
+          "x0": 8.6,
+          "y0": 1.24,
+          "r0": 0.09,
+          "x1": 12.45,
+          "y1": 1.16,
+          "r1": 0.045
+        },
+        "hull": {
+          "rockerBow": 0.9,
+          "rockerStern": 0.12,
+          "transom": 0.85,
+          "bowP": 1.5,
+          "flat": 0.65,
+          "sheerBow": 0.2,
+          "sheerStern": -0.1
+        }
       },
       "replace": [
         "hull_ac75",
@@ -94,12 +610,12 @@
         "Pivot_Mast": [
           1.8009,
           1.25,
-          0.0
+          -0.0
         ],
         "Pivot_Rudder": [
           -10.5984,
           -0.15,
-          0.0
+          -0.0
         ],
         "Pivot_Foil_Port": [
           0.4968,
@@ -112,6 +628,9 @@
           2.2
         ]
       },
+      "bytes": 595608,
+      "tris": 24290,
+      "updated": "2026-12-10T01:58:35Z",
       "materials": {
         "Hull_Livery": {
           "metalness": 0.55,
@@ -119,9 +638,7 @@
           "clearcoatRoughness": 0.05
         }
       },
-      "bytes": 86096,
-      "tris": 19204,
-      "updated": "2026-12-08T04:08:28Z"
+      "buildScript": "scripts/boat-pipeline/build_ac75.py"
     },
     "ac50": {
       "slug": "ac50",
@@ -131,14 +648,19 @@
       "blendPath": "models/boats/ac50/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "ac50",
         "name": "AC50",
+        "aliases": [
+          "ac50",
+          "ac 50",
+          "america's cup 50"
+        ],
         "classId": "ac50",
         "type": "foiling_catamaran",
         "loa": 15.0,
         "beam": 8.47,
         "hullDepth": 1.38,
         "hullBeam": 0.8,
-        "hullCenterOffset": 0.4528,
         "mastHeight": 23.6,
         "draft": 2.75,
         "waterlineOffsetY": 0.35,
@@ -147,12 +669,365 @@
         "rudderCount": 2,
         "sailType": "rigid_wingsail",
         "hasJib": true,
+        "hullCenterOffset": 0.4528,
         "livery": {
           "team": "etnz",
           "map": "models/boats/ac50/livery_etnz_basecolor.png",
           "roughnessMap": "models/boats/ac50/livery_etnz_roughness.png"
         },
-        "slug": "ac50"
+        "_lines": "AC50 (Aotearoa) to Grant's spec: 15.0 m hulls, 8.47 m overall beam, each hull about 0.8 m wide and 1.38 m tall, symmetrical about its own centreline: a rounded U/V bottom, topsides with a little tumblehome and a smoothly crowned deck; a reverse-raked wave-piercing bow whose keel reaches furthest forward, the crowned foredeck and sides closing to a knife stem; the upper hull narrowing toward a softer transom; and one long, deep, narrow crew trench per hull, dark inside with a smooth coaming, from just behind the front beam to just ahead of the aft beam.",
+        "lines": {
+          "u": [
+            -1,
+            -0.8,
+            -0.5,
+            -0.2,
+            0.1,
+            0.3,
+            0.5,
+            0.7,
+            0.85,
+            0.9,
+            0.93,
+            0.96,
+            0.99,
+            1
+          ],
+          "halfBreadth": [
+            0.31,
+            0.355,
+            0.375,
+            0.375,
+            0.375,
+            0.37,
+            0.355,
+            0.31,
+            0.235,
+            0.19,
+            0.15,
+            0.1,
+            0.035,
+            0.008
+          ],
+          "keel": [
+            0.28,
+            0.14,
+            0.04,
+            0,
+            0,
+            0.02,
+            0.05,
+            0.09,
+            0.13,
+            0.145,
+            0.155,
+            0.165,
+            0.175,
+            0.18
+          ],
+          "sheer": [
+            1.36,
+            1.37,
+            1.38,
+            1.38,
+            1.38,
+            1.37,
+            1.35,
+            1.31,
+            1.27,
+            1.25,
+            0.94,
+            0.63,
+            0.32,
+            0.22
+          ],
+          "deadrise": [
+            28,
+            28,
+            30,
+            30,
+            30,
+            32,
+            34,
+            38,
+            44,
+            48,
+            52,
+            56,
+            60,
+            60
+          ],
+          "flare": [
+            -9,
+            -7,
+            -5,
+            -5,
+            -5,
+            -5,
+            -4,
+            -3,
+            -2,
+            -1,
+            0,
+            2,
+            4,
+            4
+          ],
+          "fullness": [
+            0.72,
+            0.72,
+            0.72,
+            0.72,
+            0.72,
+            0.7,
+            0.68,
+            0.64,
+            0.58,
+            0.55,
+            0.52,
+            0.5,
+            0.5,
+            0.5
+          ],
+          "crown": [
+            0.09,
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.1,
+            0.09,
+            0.08,
+            0.06,
+            0.05,
+            0.04,
+            0.02,
+            0.0,
+            0.0
+          ]
+        },
+        "crossbeams": [
+          {
+            "_what": "front beam: slim wing section, arched in the middle, flaring into collars over the hulls",
+            "x": 2.0,
+            "y": 1.45,
+            "chord": 0.9,
+            "thick": 0.2,
+            "shape": "foil",
+            "arch": 0.12,
+            "root": {
+              "width": 1.0,
+              "grow": 0.35,
+              "drop": 0.08
+            },
+            "overhang": 0.25
+          },
+          {
+            "_what": "aft beam: slim wing section over the transoms",
+            "x": -6.6,
+            "y": 1.42,
+            "chord": 0.8,
+            "thick": 0.17,
+            "shape": "foil",
+            "arch": 0.08,
+            "root": {
+              "width": 0.9,
+              "grow": 0.3,
+              "drop": 0.05
+            },
+            "overhang": 0.25
+          }
+        ],
+        "deckRecess": [
+          {
+            "_what": "long deep crew trench, dark inside, with a smooth coaming, front beam to aft beam",
+            "x0": -5.95,
+            "x1": 1.35,
+            "z0": -0.2,
+            "z1": 0.2,
+            "floor": 0.77,
+            "edge": 0.08,
+            "lip": 0.04,
+            "lipWidth": 0.06,
+            "dark": true
+          }
+        ],
+        "pod": {
+          "_what": "centre spine between the beams: flat top at net level, V keel bowing down to its deepest under the wing, then a steep face up to the front beam",
+          "x": -1.85,
+          "length": 8.3,
+          "lines": {
+            "u": [
+              -1,
+              -0.6,
+              -0.2,
+              0.2,
+              0.5,
+              0.75,
+              0.9,
+              1
+            ],
+            "halfBreadth": [
+              0.18,
+              0.24,
+              0.28,
+              0.32,
+              0.36,
+              0.38,
+              0.36,
+              0.25
+            ],
+            "keel": [
+              1.32,
+              1.18,
+              1.0,
+              0.82,
+              0.66,
+              0.55,
+              0.6,
+              1.15
+            ],
+            "sheer": [
+              1.46,
+              1.46,
+              1.47,
+              1.47,
+              1.48,
+              1.49,
+              1.5,
+              1.5
+            ],
+            "deadrise": [
+              45,
+              48,
+              50,
+              50,
+              50,
+              48,
+              45,
+              40
+            ],
+            "flare": [
+              5,
+              5,
+              5,
+              5,
+              5,
+              5,
+              5,
+              5
+            ],
+            "fullness": [
+              0.45,
+              0.45,
+              0.45,
+              0.45,
+              0.45,
+              0.45,
+              0.45,
+              0.45
+            ],
+            "crown": [
+              0.02,
+              0.02,
+              0.02,
+              0.02,
+              0.02,
+              0.02,
+              0.02,
+              0.02
+            ],
+            "shoulder": [
+              0.01,
+              0.01,
+              0.01,
+              0.01,
+              0.01,
+              0.01,
+              0.01,
+              0.01
+            ]
+          }
+        },
+        "prod": {
+          "_what": "bowsprit from the front beam to the jib tack",
+          "x0": 2.3,
+          "y0": 1.5,
+          "r0": 0.11,
+          "x1": 6.5,
+          "y1": 1.48,
+          "r1": 0.055
+        },
+        "nets": [
+          {
+            "_what": "dark see-through trampolines filling the space between the beams, hulls and pod",
+            "x0": -6.2,
+            "x1": 1.55,
+            "z0": 0.3,
+            "z1": 3.44,
+            "y": 1.43,
+            "mirror": true
+          }
+        ],
+        "appendages": {
+          "daggerboards": {
+            "x": 1.25,
+            "bearing": [
+              1.2,
+              3.835
+            ],
+            "cant": 7,
+            "top": 0.42,
+            "length": 3.2,
+            "elbow": 0.38,
+            "chord": 0.42,
+            "tc": 0.13,
+            "wing": {
+              "span": 1.9,
+              "chord": [
+                0.42,
+                0.28
+              ],
+              "tc": 0.12
+            }
+          },
+          "rudders": [
+            {
+              "name": "Rudder",
+              "mirror": true,
+              "x": -7.2,
+              "y": 0.4,
+              "z": 3.835,
+              "top": 0.8,
+              "tip": -1.75,
+              "chord": [
+                0.3,
+                0.23
+              ],
+              "tc": 0.12,
+              "elevator": {
+                "span": 0.96,
+                "chord": [
+                  0.22,
+                  0.12
+                ]
+              },
+              "bulb": {
+                "length": 0.42,
+                "radius": 0.05
+              }
+            }
+          ]
+        },
+        "hull": {
+          "rockerBow": 0.45,
+          "rockerStern": 0.1,
+          "transom": 0.55,
+          "bowP": 1.3,
+          "flat": 0.4,
+          "sheerBow": 0.15,
+          "sheerStern": -0.1
+        }
       },
       "replace": [
         "hull_ac50",
@@ -161,10 +1036,35 @@
         "net_ac50"
       ],
       "pivots": {
+        "Daggerboard_Port": [
+          0.795,
+          0.25,
+          -3.5489
+        ],
+        "Daggerboard_Stbd": [
+          0.795,
+          0.25,
+          3.5489
+        ],
+        "Mast_Flap_1": [
+          1.005,
+          1.25,
+          -0.0
+        ],
+        "Mast_Flap_2": [
+          1.005,
+          1.25,
+          -0.0
+        ],
+        "Mast_Flap_3": [
+          1.005,
+          1.25,
+          -0.0
+        ],
         "Pivot_Mast": [
           1.005,
           1.25,
-          0.0
+          -0.0
         ],
         "Pivot_Rudder_Port": [
           -7.605,
@@ -187,9 +1087,10 @@
           3.5489
         ]
       },
-      "bytes": 568500,
-      "tris": 20000,
-      "updated": "2026-12-04T15:17:54Z"
+      "bytes": 1115548,
+      "tris": 35476,
+      "updated": "2026-12-10T01:58:38Z",
+      "buildScript": "scripts/boat-pipeline/build_ac50.py"
     },
     "49er": {
       "slug": "49er",
@@ -199,7 +1100,14 @@
       "blendPath": "models/boats/49er/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "49er",
         "name": "49er",
+        "aliases": [
+          "49er",
+          "49er skiff",
+          "49erfx",
+          "49er fx"
+        ],
         "classId": "49er",
         "type": "monohull",
         "loa": 4.99,
@@ -212,29 +1120,35 @@
         "foilType": "centerboard",
         "rudderCount": 1,
         "sailType": "soft_main",
-        "hasJib": true,
-        "slug": "49er"
+        "hasJib": true
       },
+      "replace": [],
       "pivots": {
         "Pivot_Mast": [
           0.5988,
           0.33,
-          0.0
+          -0.0
         ],
         "Pivot_Rudder": [
           -2.495,
           0.16,
-          0.0
+          -0.0
         ],
         "Pivot_Centerboard": [
           0.3493,
           0.0,
-          0.0
+          -0.0
+        ],
+        "Pivot_Boom": [
+          0.55,
+          0.86,
+          -0.0
         ]
       },
-      "bytes": 76536,
-      "tris": 4160,
-      "updated": "2026-12-04T13:13:05Z"
+      "bytes": 890740,
+      "tris": 34076,
+      "updated": "2026-12-10T01:58:45Z",
+      "buildScript": "scripts/boat-pipeline/build_49er.py"
     },
     "hobie-16": {
       "slug": "hobie-16",
@@ -243,18 +1157,20 @@
       "modelPath": "models/boats/hobie-16/model.glb",
       "blendPath": "models/boats/hobie-16/master.blend",
       "meshSource": "parametric",
-      "lookup": {
-        "wikiTitle": "Hobie Cat",
-        "wikiUrl": "https://en.wikipedia.org/wiki/Hobie_Cat",
-        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/2/24/St-Vaast_Catamaran_Wikimedia_Commons.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
-      },
       "spec": {
+        "slug": "hobie-16",
         "name": "Hobie 16",
+        "aliases": [
+          "hobie 16",
+          "hobie16",
+          "hobie-16"
+        ],
         "classId": "hobie16",
         "type": "catamaran",
         "loa": 5.04,
         "beam": 2.41,
         "hullDepth": 0.57,
+        "hullBeam": 0.384,
         "mastHeight": 8.08,
         "draft": 0.735,
         "waterlineOffsetY": 0.245,
@@ -263,41 +1179,44 @@
         "rudderCount": 2,
         "sailType": "soft_main",
         "hasJib": true,
-        "hullBeam": 0.384,
-        "hullCenterOffset": 1.005,
-        "slug": "hobie-16"
+        "hullCenterOffset": 1.005
       },
-      "pivots": {
-        "Pivot_Mast": [
-          0.49,
-          0.6545,
-          0.0
-        ],
-        "Pivot_Boom": [
-          0.4551,
-          1.1533,
-          0.0
-        ],
-        "Pivot_Rudder_Port": [
-          -2.59,
-          0.29,
-          -1.005
-        ],
-        "Pivot_Rudder_Stbd": [
-          -2.59,
-          0.29,
-          1.005
-        ]
-      },
-      "bytes": 470056,
-      "tris": 20912,
-      "updated": "2026-12-04T17:12:51Z",
-      "buildScript": "scripts/boat-pipeline/build_hobie-16.py",
       "replace": [
         "hull_hobie16",
         "frame_hobie16",
         "tramp_hobie16"
-      ]
+      ],
+      "pivots": {
+        "Pivot_Mast": [
+          0.49,
+          0.5683,
+          -0.0
+        ],
+        "Pivot_Boom": [
+          0.4551,
+          1.0671,
+          -0.0
+        ],
+        "Pivot_Rudder_Port": [
+          -2.59,
+          0.255,
+          -1.005
+        ],
+        "Pivot_Rudder_Stbd": [
+          -2.59,
+          0.255,
+          1.005
+        ]
+      },
+      "bytes": 569656,
+      "tris": 22788,
+      "updated": "2026-12-10T01:58:48Z",
+      "lookup": {
+        "wikiTitle": "Hobie Cat",
+        "wikiUrl": "https://en.wikipedia.org/wiki/Hobie_Cat",
+        "leadImage": "https://upload.wikimedia.org/wikipedia/commons/2/24/St-Vaast_Catamaran_Wikimedia_Commons.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail_unscaled"
+      },
+      "buildScript": "scripts/boat-pipeline/build_hobie-16.py"
     },
     "j-class": {
       "slug": "j-class",
@@ -362,7 +1281,14 @@
       "blendPath": "models/boats/18ft-skiff/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "18ft-skiff",
         "name": "18ft Skiff",
+        "aliases": [
+          "18ft skiff",
+          "18ft-skiff",
+          "skiff18",
+          "18 footer"
+        ],
         "classId": "skiff18",
         "type": "skiff",
         "loa": 9.25,
@@ -378,34 +1304,34 @@
         "rudderCount": 1,
         "sailType": "soft_main",
         "hasJib": true,
-        "hasGennaker": true,
-        "slug": "18ft-skiff"
+        "hasGennaker": true
       },
+      "replace": [],
       "pivots": {
         "Pivot_Mast": [
           0.3,
-          0.469,
-          0.0
+          0.4688,
+          -0.0
         ],
         "Pivot_Boom": [
-          0.271,
-          1.018,
-          0.0
+          0.2712,
+          1.0181,
+          -0.0
         ],
         "Pivot_Rudder": [
           -3.395,
           0.4,
-          0.0
+          -0.0
         ],
         "Pivot_Centerboard": [
           -0.25,
-          -0.129,
-          0.0
+          -0.1288,
+          -0.0
         ]
       },
-      "bytes": 855420,
-      "tris": 36542,
-      "updated": "2026-12-07T04:20:00Z",
+      "bytes": 1068256,
+      "tris": 37844,
+      "updated": "2026-12-10T01:58:32Z",
       "buildScript": "scripts/boat-pipeline/build_18ft-skiff.py"
     },
     "nacra-17": {
@@ -479,7 +1405,14 @@
       "blendPath": "models/boats/imoca/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "imoca",
         "name": "IMOCA 60 (foiling)",
+        "aliases": [
+          "imoca",
+          "imoca 60",
+          "imoca60",
+          "vendee globe"
+        ],
         "classId": "imoca",
         "type": "foiling_monohull",
         "loa": 18.28,
@@ -491,37 +1424,16 @@
         "hasFoils": true,
         "foilType": "curved_side_foils",
         "rudderCount": 2,
-        "keel": "canting",
         "sailType": "soft_main",
         "hasJib": true,
-        "slug": "imoca"
+        "keel": "canting"
       },
       "replace": [],
       "pivots": {
-        "Pivot_Mast": [
-          -0.75,
-          1.9925,
-          0.0
-        ],
-        "Pivot_Boom": [
-          -0.806,
-          2.7906,
-          0.0
-        ],
         "Pivot_Keel": [
           -1.6,
           -0.0479,
-          0.0
-        ],
-        "Pivot_Foil_Port": [
-          -0.1,
-          0.7126,
-          -2.774
-        ],
-        "Pivot_Foil_Stbd": [
-          -0.1,
-          0.7126,
-          2.774
+          -0.0
         ],
         "Pivot_Rudder_Port": [
           -9.3,
@@ -532,11 +1444,32 @@
           -9.3,
           0.55,
           1.55
+        ],
+        "Pivot_Foil_Port": [
+          -0.1,
+          0.7126,
+          -2.7737
+        ],
+        "Pivot_Foil_Stbd": [
+          -0.1,
+          0.7126,
+          2.7737
+        ],
+        "Pivot_Mast": [
+          -0.75,
+          1.9925,
+          -0.0
+        ],
+        "Pivot_Boom": [
+          -0.8058,
+          2.7906,
+          -0.0
         ]
       },
-      "bytes": 1415100,
-      "tris": 47239,
-      "updated": "2026-12-07T04:05:00Z"
+      "bytes": 1446484,
+      "tris": 48962,
+      "updated": "2026-12-10T01:58:26Z",
+      "buildScript": "scripts/boat-pipeline/build_imoca.py"
     },
     "ac72": {
       "slug": "ac72",
@@ -545,16 +1478,20 @@
       "modelPath": "models/boats/ac72/model.glb",
       "blendPath": "models/boats/ac72/master.blend",
       "meshSource": "parametric",
-      "buildScript": "scripts/boat-pipeline/build_ac72.py",
       "spec": {
+        "slug": "ac72",
         "name": "AC72",
+        "aliases": [
+          "ac72",
+          "ac 72",
+          "america's cup 72"
+        ],
         "classId": "ac72",
         "type": "foiling_catamaran",
         "loa": 22.0,
         "beam": 14.0,
         "hullDepth": 2.06,
         "hullBeam": 1.4,
-        "hullCenterOffset": 6.3,
         "mastHeight": 40.0,
         "draft": 4.4,
         "waterlineOffsetY": 0.42,
@@ -563,43 +1500,39 @@
         "rudderCount": 2,
         "sailType": "rigid_wingsail",
         "hasJib": true,
-        "slug": "ac72"
+        "hullCenterOffset": 6.3
       },
+      "replace": [
+        "hull_ac72",
+        "beam_ac72",
+        "net_ac72",
+        "pod_ac72"
+      ],
       "pivots": {
         "Pivot_Mast": [
           0.7,
           2.16,
-          0.0
+          -0.0
         ],
         "Mast_Flap_1": [
           -4.01,
           2.0956,
-          0.0
+          -0.0
         ],
         "Mast_Flap_2": [
           -3.6118,
           11.5905,
-          0.0
+          -0.0
         ],
         "Mast_Flap_3": [
           -3.2151,
           21.0476,
-          0.0
+          -0.0
         ],
         "Mast_Flap_4": [
           -2.8185,
           30.5047,
-          0.0
-        ],
-        "Pivot_Rudder_Port": [
-          -11.3,
-          0.0,
-          -6.3
-        ],
-        "Pivot_Rudder_Stbd": [
-          -11.3,
-          0.0,
-          6.3
+          -0.0
         ],
         "Pivot_Foil_Port": [
           -0.75,
@@ -610,17 +1543,22 @@
           -0.75,
           1.378,
           6.02
+        ],
+        "Pivot_Rudder_Port": [
+          -11.3,
+          0.0,
+          -6.3
+        ],
+        "Pivot_Rudder_Stbd": [
+          -11.3,
+          0.0,
+          6.3
         ]
       },
-      "bytes": 3009720,
-      "tris": 123850,
-      "updated": "2026-12-07T07:36:30Z",
-      "replace": [
-        "hull_ac72",
-        "beam_ac72",
-        "net_ac72",
-        "pod_ac72"
-      ]
+      "bytes": 1785228,
+      "tris": 54984,
+      "updated": "2026-12-10T01:58:20Z",
+      "buildScript": "scripts/boat-pipeline/build_ac72.py"
     },
     "ac40": {
       "slug": "ac40",
@@ -630,7 +1568,14 @@
       "blendPath": "models/boats/ac40/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "ac40",
         "name": "AC40",
+        "aliases": [
+          "ac40",
+          "ac 40",
+          "america's cup 40",
+          "ac40 one-design"
+        ],
         "classId": "ac40",
         "type": "foiling_monohull",
         "loa": 11.8,
@@ -643,8 +1588,7 @@
         "foilType": "T-foil",
         "rudderCount": 1,
         "sailType": "twin_skin",
-        "hasJib": true,
-        "slug": "ac40"
+        "hasJib": true
       },
       "replace": [
         "hull_ac40",
@@ -653,30 +1597,31 @@
         "pad_ac40"
       ],
       "pivots": {
-        "Pivot_Mast": [
-          0.4,
-          1.22,
-          0.0
+        "Pivot_Rudder": [
+          -6.02,
+          0.487,
+          -0.0
         ],
         "Pivot_Foil_Port": [
           -0.05,
-          0.56,
-          -1.172
+          0.4426,
+          -0.7297
         ],
         "Pivot_Foil_Stbd": [
           -0.05,
-          0.56,
-          1.172
+          0.4426,
+          0.7297
         ],
-        "Pivot_Rudder": [
-          -6.02,
-          0.692,
-          0.0
+        "Pivot_Mast": [
+          0.4,
+          1.1438,
+          -0.0
         ]
       },
-      "bytes": 3459756,
-      "tris": 115200,
-      "updated": "2026-12-08T04:25:16Z"
+      "bytes": 1549604,
+      "tris": 50384,
+      "updated": "2026-12-10T01:58:16Z",
+      "buildScript": "scripts/boat-pipeline/build_ac40.py"
     },
     "persico-69f": {
       "slug": "persico-69f",
@@ -686,7 +1631,13 @@
       "blendPath": "models/boats/persico-69f/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "persico-69f",
         "name": "Persico 69F",
+        "aliases": [
+          "persico 69f",
+          "persico69f",
+          "69f"
+        ],
         "classId": "persico69f",
         "type": "foiling_monohull",
         "loa": 6.9,
@@ -701,24 +1652,22 @@
         "sailType": "square_top_main",
         "hasJib": true,
         "rackBeam": 3.58,
-        "slug": "persico-69f",
         "bowsprit": 1.6
       },
+      "replace": [
+        "hull_persico69f",
+        "rack_persico69f"
+      ],
       "pivots": {
-        "Pivot_Mast": [
-          0.27,
-          0.406,
-          0
-        ],
-        "Pivot_Boom": [
-          0.1243,
-          1.4506,
-          0
+        "Pivot_Centerboard": [
+          -0.22,
+          -0.1496,
+          -0.0
         ],
         "Pivot_Rudder": [
           -3.48,
           0.39,
-          0
+          -0.0
         ],
         "Pivot_Foil_Port": [
           -0.07,
@@ -730,20 +1679,21 @@
           0.02,
           0.93
         ],
-        "Pivot_Centerboard": [
-          -0.22,
-          -0.1496,
-          0
+        "Pivot_Mast": [
+          0.27,
+          0.406,
+          -0.0
+        ],
+        "Pivot_Boom": [
+          0.1243,
+          1.4506,
+          -0.0
         ]
       },
-      "bytes": 1238572,
-      "tris": 51108,
-      "updated": "2026-12-08T04:20:58Z",
-      "buildScript": "scripts/boat-pipeline/build_persico-69f.py",
-      "replace": [
-        "hull_persico69f",
-        "rack_persico69f"
-      ]
+      "bytes": 903856,
+      "tris": 36048,
+      "updated": "2026-12-10T01:58:29Z",
+      "buildScript": "scripts/boat-pipeline/build_persico-69f.py"
     },
     "gitana-17": {
       "slug": "gitana-17",
@@ -753,7 +1703,14 @@
       "blendPath": "models/boats/gitana-17/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "gitana-17",
         "name": "Gitana 17 (Maxi Edmond de Rothschild)",
+        "aliases": [
+          "gitana 17",
+          "gitana17",
+          "edmond de rothschild",
+          "ultim"
+        ],
         "classId": "gitana17",
         "type": "trimaran",
         "loa": 32.0,
@@ -767,24 +1724,26 @@
         "rudderCount": 3,
         "sailType": "wing_mast_main",
         "hasJib": true,
-        "hullCenterOffset": 10.35,
-        "slug": "gitana-17"
+        "hullCenterOffset": 10.35
       },
+      "replace": [
+        "hull_gitana17"
+      ],
       "pivots": {
         "Pivot_Mast": [
           4.2,
           2.7388,
-          0.0
+          -0.0
         ],
         "Pivot_Boom": [
           4.1128,
           4.7369,
-          0.0
+          -0.0
         ],
         "Pivot_Centerboard": [
           1.6,
           2.533,
-          0.0
+          -0.0
         ],
         "Pivot_Foil_Port": [
           2.9,
@@ -799,7 +1758,7 @@
         "Pivot_Rudder": [
           -15.2,
           0.0834,
-          0.0
+          -0.0
         ],
         "Pivot_Rudder_Port": [
           -14.5,
@@ -812,13 +1771,10 @@
           10.35
         ]
       },
-      "bytes": 976080,
-      "tris": 43680,
-      "updated": "2026-12-06T21:05:47Z",
-      "buildScript": "scripts/boat-pipeline/build_gitana-17.py",
-      "replace": [
-        "hull_gitana17"
-      ]
+      "bytes": 693160,
+      "tris": 26256,
+      "updated": "2026-12-10T01:58:51Z",
+      "buildScript": "scripts/boat-pipeline/build_gitana-17.py"
     },
     "f50": {
       "slug": "f50",
@@ -828,12 +1784,19 @@
       "blendPath": "models/boats/f50/master.blend",
       "meshSource": "parametric",
       "spec": {
+        "slug": "f50",
         "name": "SailGP F50",
+        "aliases": [
+          "f50",
+          "sailgp f50",
+          "sailgp"
+        ],
         "classId": "f50",
         "type": "foiling_catamaran",
         "loa": 15.0,
         "beam": 8.8,
         "hullDepth": 1.38,
+        "hullBeam": 0.92,
         "mastHeight": 24.0,
         "draft": 2.64,
         "waterlineOffsetY": 0.0,
@@ -842,25 +1805,33 @@
         "rudderCount": 2,
         "sailType": "wing",
         "hasJib": true,
-        "hullBeam": 0.92,
-        "hullCenterOffset": 3.94,
-        "slug": "f50"
+        "hullCenterOffset": 3.94
       },
+      "replace": [
+        "hull_f50",
+        "beam_f50",
+        "net_f50"
+      ],
       "pivots": {
         "Pivot_Mast": [
           0.55,
           1.72,
-          0.0
+          -0.0
         ],
-        "Pivot_Rudder_Port": [
-          -7.7,
-          0.0,
-          -3.94
+        "Mast_Flap_1": [
+          -1.623,
+          1.7242,
+          -0.0
         ],
-        "Pivot_Rudder_Stbd": [
-          -7.7,
-          0.0,
-          3.94
+        "Mast_Flap_2": [
+          -1.526,
+          9.6266,
+          -0.0
+        ],
+        "Mast_Flap_3": [
+          -1.3484,
+          17.4964,
+          -0.0
         ],
         "Pivot_Foil_Port": [
           1.55,
@@ -871,17 +1842,22 @@
           1.55,
           1.1466,
           3.84
+        ],
+        "Pivot_Rudder_Port": [
+          -7.7,
+          0.0,
+          -3.94
+        ],
+        "Pivot_Rudder_Stbd": [
+          -7.7,
+          0.0,
+          3.94
         ]
       },
-      "bytes": 2689712,
-      "tris": 108103,
-      "updated": "2026-12-08T04:31:00Z",
-      "buildScript": "scripts/boat-pipeline/build_f50.py",
-      "replace": [
-        "hull_f50",
-        "beam_f50",
-        "net_f50"
-      ]
+      "bytes": 1734880,
+      "tris": 51992,
+      "updated": "2026-12-10T01:58:23Z",
+      "buildScript": "scripts/boat-pipeline/build_f50.py"
     },
     "corsair-f27": {
       "slug": "corsair-f27",
