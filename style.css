@@ -190,6 +190,8 @@ body{overscroll-behavior:none}
 .fl-cam .fl-ico{width:16px;height:16px}
 .fl-cam[aria-pressed="true"]{color:var(--ink);background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent-line)}
 .fl-cam[aria-pressed="true"] .fl-ico{color:var(--accent)}
+.fl-cam-key{display:grid;place-items:center;align-self:center;width:22px;height:22px;margin:0 2px;border:1px solid var(--line-2);border-bottom-width:2px;border-radius:6px;font-family:var(--f-mono);font-size:11px;font-weight:600;color:var(--muted);cursor:help}
+@media (max-width:720px){.fl-cam-key{display:none}}
 
 .fl-telemetry{display:flex;align-items:stretch;max-width:100%;margin:0 auto;padding:0;border-radius:14px;overflow:hidden}
 .fl-t{position:relative;display:flex;flex-direction:column;justify-content:center;gap:2px;padding:8px 14px;min-width:88px}

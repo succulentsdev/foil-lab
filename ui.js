@@ -198,7 +198,7 @@ function markup() {
   const crewBtns = CREW_MODES.map(m =>
     `<button type="button" class="fl-seg-btn" id="fl-crew-${m.id}" data-mode="${m.id}" aria-pressed="false">${m.label}</button>`).join('');
   const camBtns = CAMERAS.map(c => `
-      <button type="button" class="fl-cam" id="fl-cam-${c.id}" data-cam="${c.id}" aria-pressed="false" aria-label="${c.name}" title="${c.name}">
+      <button type="button" class="fl-cam" id="fl-cam-${c.id}" data-cam="${c.id}" aria-pressed="false" aria-label="${c.name}" title="${c.name} (press C to cycle camera views)">
         ${svg('fl-ico', '0 0 20 20', c.icon)}<span>${c.short}</span>
       </button>`).join('');
 
@@ -358,6 +358,7 @@ function markup() {
       <span>GFX</span>
     </button>
     <div class="fl-cams fl-glass" id="fl-cams" role="group" aria-label="Camera" data-roving>${camBtns}
+      <span class="fl-cam-key" title="Press C to cycle camera views" aria-label="Press C to cycle camera views">C</span>
     </div>
 
     <section class="fl-telemetry fl-glass" id="fl-telemetry" aria-label="Telemetry">

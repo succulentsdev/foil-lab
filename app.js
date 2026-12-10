@@ -17,7 +17,7 @@ import { createDemo, DEMO_START } from './demo.js';
 import { createBoat } from './boat.js';
 import { createEnvironment } from './env.js';
 import { createCameraRig, FOLLOW } from './cameras.js';
-import { createUI } from './ui.js?v=5';
+import { createUI } from './ui.js?v=6';
 import { resolveQuality, saveChoice } from './quality.js';
 const QNAME = { auto: 'Auto', ultra: 'Ultra', high: 'High', mobile: 'Mobile' };
 import { createWaves } from './waves.js';
@@ -1307,6 +1307,18 @@ export function start(opts = {}) {
       const tg = e.target && e.target.tagName;
       if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
       gybeNow();
+    });
+    // C: cycle camera views (Follow -> Foil -> Helm -> Orbit)
+    doc.addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || fly.on || (e.key !== 'c' && e.key !== 'C')) return;
+      const tg = e.target && e.target.tagName;
+      if (tg === 'INPUT' || tg === 'TEXTAREA' || tg === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+      const views = ['follow', 'bow', 'fpv', 'orbit'];
+      const next = views[(views.indexOf(rig.preset) + 1) % views.length] || 'follow';
+      releaseView();
+      rig.setPreset(next);
+      ui.setCamera(next);
+      e.preventDefault();
     });
     // [ / ]: previous / next fantasy map; \: back to the lake
     doc.addEventListener('keydown', (e) => {
