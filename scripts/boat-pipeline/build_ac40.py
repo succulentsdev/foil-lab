@@ -283,7 +283,7 @@ SX = LOA / 11.80
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 FORWARD_HULL = "reference"
 BOW_REV = 0.02   # v10: near-vertical stem
-R_FORE = 0.32 if FORWARD_HULL == "reference" else 0.10   # v11: ~0.25 m forefoot under a full-depth stem (side-profile render)
+R_FORE = 0.36 if FORWARD_HULL == "reference" else 0.10   # v11: ~0.25 m forefoot under a full-depth stem (side-profile render)
 R_TOP = 0.06 if FORWARD_HULL == "reference" else 0.0    # v10: near-square deck-to-stem knuckle (full-depth bow)
 RF = 0.04   # v11: tighter transom round-over (0.10 folded the deck-edge lip at the wider transom corners)
 
@@ -310,9 +310,11 @@ def _st(vals):
 # v12: traced from Grant's side-profile render (Dec 11; 85 px/m, crown top ~1.07 m amidships, keel within 2 cm): deck level forward of
 # x/L 0.3 and dropping ~0.5 m to the transom; keel deepest (-0.53) just forward of midships, a full-depth plumb bow
 # turned only by a small forefoot radius, a straight run up to a ~0.28 m transom; chine low (≈0.15-0.2 m) amidships
-Z_SHEER_ST = [0.536, 0.735, 0.911, 0.985, 1.010, 1.020, 1.020, 1.020, 1.010, 0.975, 0.900]
-Z_KEEL_ST  = [0.253, 0.118, -0.023, -0.154, -0.267, -0.370, -0.525, -0.530, -0.505, -0.450, -0.380]
-Z_DECK_ST  = [0.010, 0.025, 0.055, 0.060, 0.050, 0.055, 0.055, 0.060, 0.075, 0.090, 0.100]
+# v13: slimmed to the reference sheet's side profile (Dec 11; 105 px/m): 1.22 m deep amidships, deepest just forward of
+# midships, a long straight run up to a ~0.13 m knife transom, deck rising gently to the bow; datum keeps the keel at -0.36
+Z_SHEER_ST = [0.382, 0.570, 0.700, 0.781, 0.854, 0.878, 0.894, 0.898, 0.892, 0.904, 0.910]   # v13b: 5% taller than the sheet trace (Grant, Dec 11)
+Z_KEEL_ST  = [0.242, 0.047, -0.081, -0.195, -0.281, -0.336, -0.357, -0.357, -0.338, -0.290, -0.230]
+Z_DECK_ST  = [0.011, 0.026, 0.058, 0.063, 0.053, 0.058, 0.058, 0.063, 0.079, 0.095, 0.105]
 F_CHINE_ST = [0.21, 0.25, 0.30, 0.38, 0.43, 0.45, 0.43, 0.47, 0.57, 0.67, 0.95]
 SCOOP = _st([0.0] * 11)
 DECK_CROWN_SHARE = 0.6

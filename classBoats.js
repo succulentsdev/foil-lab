@@ -425,11 +425,11 @@ const buildAc75 = (M) => buildArmMono(M, 'ac75', { shape: { rockerBow: 0.9, rock
 // square-top twin-skin main (foot ≈ 0.27, head ≈ 0.12 of the 17.9 m luff) and a self-tacker on the reference sheet's
 // I 16.22 m / J 4.77 m forestay (build_ac40.py v11); blue / black cloth
 const buildAc40 = (M) => buildArmMono(M, 'ac40', { shape: { rockerBow: 0.52, rockerStern: 0.07, transom: 0.8, sheerBow: 0.14, sheerStern: -0.06, bowP: 1.6, flat: 0.8 },
-  // deck-sweeper: main tack flush on the 1.075 m deck at the mast, foot dropping ~0.27 m to the aft deck; jib tacked on
-  // the 1.03 m foredeck, clew on the 1.075 m deck at x 1.0 (glb deck heights, build_ac40.py v12 side-profile trace)
-  deckY: 1.075, pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.03, footDrop: 0.27 },
-  jib: { tack: [5.17, 1.05, 0], headY: 16.9, clewX: 1.0, clewY: 1.10 }, sails: 'ac40',
-  crew: { x: [-1.3, -3.6], z: 0.95, y: 0.11, dark: true } });
+  // deck-sweeper: main tack flush on the 0.94 m deck at the mast, foot dropping ~0.31 m to the aft deck; jib tacked on
+  // the 0.99 m foredeck, clew on the 0.95 m deck at x 1.0 (glb deck heights, build_ac40.py v13b reference-sheet profile)
+  deckY: 0.94, pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.03, footDrop: 0.31 },
+  jib: { tack: [5.17, 1.01, 0], headY: 16.9, clewX: 1.0, clewY: 0.97 }, sails: 'ac40',
+  crew: { x: [-1.3, -3.6], z: 0.95, y: -0.05, dark: true } });
 
 // ---------------------------------------------------------------- AC50 / F50 / AC72 (wing-sail foiling cats)
 // o: drawn hull beam, cross beams, pod, net, wing (front / flap chords), jib corners, crew stations, drawn hull centres
