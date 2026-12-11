@@ -169,6 +169,7 @@ function showTitle() {
     </header>
     <div class="fm-scroll">
       <section class="fm-sec" aria-labelledby="fm-h-boat"><h3 class="fm-sec-h" id="fm-h-boat">Boat</h3>
+        <div id="fm-fleet"></div>
         <div class="fm-boats" role="radiogroup" aria-labelledby="fm-h-boat">${boatCards(p.boat)}</div></section>
       <section class="fm-sec" aria-labelledby="fm-h-where"><h3 class="fm-sec-h" id="fm-h-where">Where</h3><div id="fm-where"></div></section>
       <section class="fm-sec" aria-labelledby="fm-h-gfx"><h3 class="fm-sec-h" id="fm-h-gfx">Graphics</h3>${gfxOpts(p.gfx)}</section>
@@ -197,6 +198,7 @@ function showTitle() {
       setup.querySelector('.fm-scroll').scrollTop = 0;
       const sel = setup.querySelector('.fm-boats [aria-checked="true"]');
       if (sel) toStart(sel, 20);
+      fleet();
     } else if (setupSeen && document.activeElement && setup.contains(document.activeElement)) {   // keyboard: back on the card you left
       const g = title.querySelector(`[data-game="${p.game}"]`);
       if (g) g.focus({ preventScroll: true });
@@ -204,6 +206,12 @@ function showTitle() {
     if (screen === 'setup') setupSeen = true;
   };
   let setupSeen = false;
+  // the 3D boat row (boatCarousel.js) replaces the cards once it runs; without WebGL the cards stay
+  let fleetP = null;
+  const fleet = () => fleetP || (fleetP = import('./boatCarousel.js')
+    .then((m) => m.createBoatCarousel($('fm-fleet'), { selected: p.boat, onPick: (id) => { p.boat = id; check(root, 'boat', id); sum(); }, onFail: () => $('fm-fleet').closest('.fm-sec').classList.remove('has-fleet') }))
+    .then(() => $('fm-fleet').closest('.fm-sec').classList.add('has-fleet'))
+    .catch((e) => { console.warn('boat carousel off:', e); const h = $('fm-fleet'); h.innerHTML = ''; h.className = ''; }));
   root.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
