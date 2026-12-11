@@ -5,6 +5,8 @@
 @media (max-width:720px){.wm-stage{aspect-ratio:4/3}}
 .fm-ingame .wm-stage{aspect-ratio:4/3}
 .wm-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.wm-3d .wm-stage{background:radial-gradient(90% 70% at 50% 100%,#13253d 0%,#081220 55%,#040a14 100%)}
+.wm-gl{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
 .wm-sea{fill:#081220}
 .wm-land{fill:#1d2a38;stroke:rgba(237,232,220,.30);stroke-width:1;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .wm-grat line{stroke:rgba(237,232,220,.06);stroke-width:1;vector-effect:non-scaling-stroke}
@@ -25,6 +27,14 @@
 .wm-lbl{position:absolute;left:34px;top:50%;transform:translateY(-50%);white-space:nowrap;padding:2px 7px;border-radius:7px;font-family:var(--f-ui);font-size:12px;font-weight:600;
   letter-spacing:.01em;color:var(--ink);background:rgba(8,18,32,.72);pointer-events:none;transition:opacity .15s ease}
 .lbl-left .wm-lbl{left:auto;right:34px}
+/* tilted chart: the dot stands on a short stem over its spot, with a shadow on the chart */
+.wm-3d .wm-pin i,.wm-3d .wm-bubble i{position:relative;top:-16px}
+.wm-3d .wm-bubble i{top:-20px}
+.wm-3d .wm-pin i::after{content:"";position:absolute;left:50%;top:100%;width:2px;height:16px;margin-left:-1px;background:linear-gradient(rgba(237,232,220,.8),rgba(237,232,220,0))}
+.wm-3d .wm-pin[aria-checked="true"] i::after{background:linear-gradient(rgba(230,126,34,.9),rgba(230,126,34,0))}
+.wm-3d .wm-pin::before,.wm-3d .wm-bubble::before{content:"";position:absolute;left:50%;top:50%;width:10px;height:4px;margin:-2px 0 0 -5px;border-radius:50%;background:rgba(0,0,0,.55)}
+.wm-3d .wm-lbl{top:calc(50% - 16px)}
+.wm-3d .wm-bubble .wm-lbl{top:calc(50% - 20px)}
 .lbl-off .wm-lbl{opacity:0}
 .wm-pin[aria-checked="true"] .wm-lbl{color:var(--accent)}
 .wm-out{position:absolute;left:10px;top:10px;display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px 0 9px;border-radius:999px;
@@ -35,6 +45,12 @@
 /* the picked place */
 .wm-card{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px;border-radius:14px;border:1px solid var(--line);background:rgba(237,232,220,.04)}
 .wm-thumb{width:84px;height:56px;flex:none;border-radius:10px;background-size:cover;background-position:center}
+/* the picked place's terrain, turning; the photo shows until it is built */
+.wm-thumb.wm-model{position:relative;width:108px;height:72px;overflow:hidden;background-color:#0b1a2c}
+.wm-model canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;opacity:0;transition:opacity .25s ease;
+  background:radial-gradient(80% 80% at 50% 70%,#17304d,#060c17)}
+.wm-model canvas.is-on{opacity:1}
+@media (min-width:721px){.fm-setup .wm-thumb.wm-model{width:150px;height:100px}}
 .wm-card-text{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
 .wm-card-name{font-family:var(--f-ui);font-size:15px;font-weight:600;letter-spacing:-.01em}
 .wm-card-sub{font-size:13px;color:var(--ink-2,#c9c4b8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
