@@ -19,7 +19,7 @@ const GAP = (a, b) => 3.5 + 0.18 * (a + b) / 2;   // m of clear space between tw
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 
-export async function createBoatCarousel(host, { selected = 'hobie', onPick = () => {} } = {}) {
+export async function createBoatCarousel(host, { selected = 'hobie', onPick = () => {}, onFail = () => {} } = {}) {
   const manifest = await loadBoatManifest();
   const loaOf = {};
   if (manifest && manifest.boats) for (const e of Object.values(manifest.boats)) if (e && e.classId && e.spec && e.spec.loa) loaOf[e.classId] = e.spec.loa;
@@ -291,15 +291,20 @@ export async function createBoatCarousel(host, { selected = 'hobie', onPick = ()
     S.t += dt; S.dt = dt;
     const cur = clamp(Math.round(f), 0, N - 1), ids = [];
     slots.forEach((s, i) => { if (s.settle > 0) { s.settle--; ids.push(B[i].id); } else if (i === cur && !reduced) ids.push(B[i].id); });
-    if (ids.length) drive(ids);
-    caption(); place();
-    renderer.render(scene, camera);
+    try {
+      if (ids.length) drive(ids);
+      caption(); place();
+      renderer.render(scene, camera);
+    } catch (err) {   // a broken frame takes the row down and the cards come back
+      console.warn('boat carousel stopped:', err);
+      api.dispose(); onFail(err);
+    }
   }
   q('.fm-fleet-load').remove();
   caption(); pump();
   requestAnimationFrame(frame);
 
-  return {
+  const api = {
     select(id) { const i = B.findIndex((b) => b.id === id); if (i >= 0) { picked = id; target = i; pump(); } },
     dispose() {
       dead = true; ro.disconnect();
@@ -309,4 +314,5 @@ export async function createBoatCarousel(host, { selected = 'hobie', onPick = ()
       host.classList.remove('fm-fleet'); host.innerHTML = '';
     },
   };
+  return api;
 }

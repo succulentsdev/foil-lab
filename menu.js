@@ -209,7 +209,7 @@ function showTitle() {
   // the 3D boat row (boatCarousel.js) replaces the cards once it runs; without WebGL the cards stay
   let fleetP = null;
   const fleet = () => fleetP || (fleetP = import('./boatCarousel.js')
-    .then((m) => m.createBoatCarousel($('fm-fleet'), { selected: p.boat, onPick: (id) => { p.boat = id; check(root, 'boat', id); sum(); } }))
+    .then((m) => m.createBoatCarousel($('fm-fleet'), { selected: p.boat, onPick: (id) => { p.boat = id; check(root, 'boat', id); sum(); }, onFail: () => $('fm-fleet').closest('.fm-sec').classList.remove('has-fleet') }))
     .then(() => $('fm-fleet').closest('.fm-sec').classList.add('has-fleet'))
     .catch((e) => { console.warn('boat carousel off:', e); const h = $('fm-fleet'); h.innerHTML = ''; h.className = ''; }));
   root.addEventListener('click', (e) => {
