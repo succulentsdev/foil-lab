@@ -1624,9 +1624,9 @@
           0
         ]
       },
-      "bytes": 1704604,
-      "tris": 51920,
-      "updated": "2026-12-10",
+      "bytes": 1702648,
+      "tris": 51608,
+      "updated": "2026-12-11",
       "buildScript": "scripts/boat-pipeline/build_ac40.py"
     },
     "persico-69f": {

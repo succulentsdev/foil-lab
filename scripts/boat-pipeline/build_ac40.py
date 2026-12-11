@@ -285,7 +285,7 @@ FORWARD_HULL = "reference"
 BOW_REV = 0.02   # v10: near-vertical stem
 R_FORE = 0.90 if FORWARD_HULL == "reference" else 0.10   # v10: tight forefoot radius over the last ~8 % of LOA
 R_TOP = 0.06 if FORWARD_HULL == "reference" else 0.0    # v10: near-square deck-to-stem knuckle (full-depth bow)
-RF = 0.10
+RF = 0.04   # v11: tighter transom round-over (0.10 folded the deck-edge lip at the wider transom corners)
 
 
 def _sx(tbl):
@@ -315,22 +315,21 @@ SCOOP = _st([0.0] * 11)
 DECK_CROWN_SHARE = 0.6
 
 F_CHINE = _st(F_CHINE_ST)
-HB = _sx([   # v9: ~1.0 m transom (was a 0.44 m pinched stern)
-    (-5.90, 0.50), (-5.75, 0.64), (-5.50, 0.80), (-5.00, 1.02), (-4.50, 1.20),
-    (-3.50, 1.46), (-2.50, 1.62), (-0.50, 1.69), (0.10, 1.68), (0.70, 1.62),
+HB = _sx([   # v11: near-parallel aft run to a ~2.8 m transom (reference sheet top / rear views)
+    (-5.90, 1.40), (-5.75, 1.44), (-5.50, 1.48), (-5.00, 1.53), (-4.50, 1.57),
+    (-3.50, 1.63), (-2.50, 1.67), (-0.50, 1.69), (0.10, 1.68), (0.70, 1.62),
     (1.70, 1.51), (2.90, 1.32), (4.43, 1.04), (5.04, 0.77), (5.65, 0.38),
     (5.82, 0.17), (5.90, 0.004),
 ])
 SHEER = _st(Z_SHEER_ST)
 KEEL = _st(Z_KEEL_ST)
-BUSTLE = _sx([
-    (-5.90, 0.08), (-4.80, 0.20), (-3.50, 0.36), (-1.50, 0.45), (1.00, 0.45),
-    (2.80, 0.40), (3.80, 0.32), (4.60, 0.22), (5.20, 0.10), (5.90, 0.0),
+BUSTLE = _sx([   # v11: small rounded keel under a straight V (front-on photo / sheet front view), no wineglass shelf
+    (-5.90, 0.04), (-3.50, 0.08), (1.00, 0.08), (3.80, 0.05), (5.20, 0.02), (5.90, 0.0),
 ])
 BUSTLE_W = _sx([
-    (-5.90, 0.20), (-4.50, 0.26), (-2.00, 0.34), (0.00, 0.40), (2.50, 0.40),
-    (3.80, 0.36), (4.60, 0.30), (5.20, 0.20), (5.90, 0.08),
+    (-5.90, 0.10), (-2.00, 0.13), (2.50, 0.13), (4.60, 0.09), (5.90, 0.05),
 ])
+VEE, VEE_BULGE = 1.0, 0.05   # v11: underbody control points on the keel-to-chine chord, bulged out 5 cm (rounded V)
 FLANK_P = _sx([(-5.90, 0.60), (-1.00, 0.65), (2.00, 0.68), (4.60, 0.74), (5.90, 0.78)])   # v10: fuller forebody
 SPINE_W = 0.48
 SPINE_H = _sx([(-5.90, 0.00), (-5.20, 0.05), (-4.40, 0.16), (-3.50, 0.22), (-1.00, 0.24),
@@ -504,6 +503,11 @@ def flank_arr(x, s):
     R = max(zc - kl - D, 0.04)
     u = np.linspace(0, 1, 260)
     p0, p1, p2, p3 = (wb, kl + D), (wb, kl + D + P * R), (wb + 0.55 * (yu - wb), zc - 0.02 * R), (yu, zc)
+    dy, dz = yu - wb, zc - kl - D
+    ln = max(math.hypot(dy, dz), 1e-6)
+    lv = lambda t: (wb + t * dy + VEE_BULGE * dz / ln, kl + D + t * dz - VEE_BULGE * dy / ln)
+    p1 = tuple(a + VEE * (b - a) for a, b in zip(p1, lv(1 / 3)))
+    p2 = tuple(a + VEE * (b - a) for a, b in zip(p2, lv(2 / 3)))
     by = sum(c * v[0] for c, v in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u ** 2 * (1 - u), u ** 3), (p0, p1, p2, p3)))
     bz = sum(c * v[1] for c, v in zip(((1 - u) ** 3, 3 * u * (1 - u) ** 2, 3 * u ** 2 * (1 - u), u ** 3), (p0, p1, p2, p3)))
     zf = np.interp(y, by, bz)
@@ -744,6 +748,13 @@ def build_hull(mats, parent):
     S = [band_s(r[:nh]) for r in rings]
     me = ob.data
     uvl = me.uv_layers.new(name="UVMap")
+    # v11: the weld in finalize_mesh renumbers vertices, so find each one's loft (ring, column) by position, not by index
+    from mathutils import kdtree
+    kd = kdtree.KDTree(len(v))
+    for vi_, co in enumerate(v):
+        kd.insert(co, vi_)
+    kd.balance()
+    src = [kd.find(vt.co)[1] for vt in me.vertices]
     for poly in me.polygons:
         if all(me.vertices[vi].co.x < X_STERN + 0.005 for vi in poly.vertices):
             for li in poly.loop_indices:
@@ -755,7 +766,7 @@ def build_hull(mats, parent):
             continue
         port = sum(me.vertices[vi].co.y for vi in poly.vertices) >= 0
         for li in poly.loop_indices:
-            vx = me.loops[li].vertex_index
+            vx = src[me.loops[li].vertex_index]
             ci = min(max(vx // n, 0), len(xr) - 1)
             cj = vx % n
             uu = min(max((xr[ci] - X_STERN) / LOA, 0.0015), 0.9985)
@@ -839,8 +850,8 @@ def build_foil_pockets(mats, parent):
 # ---------------------------------------------------------------- appendages
 
 def foil_pivot(side):
-    z = foil_z()
-    return (X_FOIL, side * (side_y(X_FOIL, z) - 0.10), z)
+    # pinned to the v10 cant axis (manifest pivots / sim loader); the v11 V underbody moved the hull side outboard
+    return (X_FOIL, side * 0.716239, foil_z())
 
 
 def pivot_empty(name, loc, parent, rot=(0, 0, 0)):
@@ -898,24 +909,28 @@ def build_foil(side, mats, parent):
     rad = math.radians
     dvec = lambda ang: np.array([0.0, side * math.sin(rad(ang)), -math.cos(rad(ang))])
     tz = FOIL_TIP_Z - pz
-    ty = abs(tz) * math.tan(rad(19))
-    a0, a1 = 68.0, 15.0
+    # v11 (reference sheet front view + front-on photo): near-level shoulder out through the topsides, a ~1 m radius
+    # knee, then a near-vertical leg; wing root 2.518 m off the centreline (the sim's foil.main polyline), same depth/pivot
+    ty = 2.518 - abs(foil_pivot(side)[1])
+    a0, a1, S = 78.0, 3.0, 0.95
+    ty0, tz0 = ty - S * math.sin(rad(a0)), abs(tz) - S * math.cos(rad(a0))
     ay, az = math.cos(rad(a1)) - math.cos(rad(a0)), math.sin(rad(a0)) - math.sin(rad(a1))
     A = np.array([[ay, math.sin(rad(a1))], [az, math.cos(rad(a1))]])
-    R, L = np.linalg.solve(A, [ty, abs(tz)])
-    arc = lambda a: np.array([
+    R, L = np.linalg.solve(A, [ty0, tz0])
+    sh = dvec(a0) * S
+    arc = lambda a: sh + np.array([
         0.0,
         side * R * (math.cos(rad(a)) - math.cos(rad(a0))),
         R * (math.sin(rad(a)) - math.sin(rad(a0))),
     ])
-    path = [dvec(a0) * t for t in (-0.36, -0.24, -0.12)]
-    path += [arc(a) for a in np.linspace(a0, a1, 16)]
+    path = [dvec(a0) * t for t in (-0.36, -0.24, -0.12, 0.0, 0.25, 0.5, 0.75)]
+    path += [arc(a) for a in np.linspace(a0, a1, 18)]
     k_end = arc(a1)
     path += [k_end + dvec(a1) * L * t for t in np.linspace(0, 1, 10)[1:]]
     tip = path[-1]
     frac = np.linspace(0, 1, len(path))
     # v10: ~1.9x the old 0.60 -> 0.50 m chord; white upper strut, carbon over the lower third to the T-wing
-    ch = list(1.12 - 0.20 * frac)
+    ch = list(0.72 - 0.14 * frac)   # v11: ~0.7 m chord (sheet side profile), was 1.12 m
     arm = sweep(path, ch, 0.12, le_frac=0.40, n=14)   # one closed sweep; faces above path[ks] take the white material
     wing = t_wing(tip[0] + 0.02, tip[1], tip[2], 2.50, 0.46, 0.14, 0.12, 6.5)
     blb = bulb(tip[0] + 0.40, tip[1], tip[2], 0.88, 0.075)
@@ -927,8 +942,10 @@ def build_foil(side, mats, parent):
     ob["appendage"] = True
     # faired canting housing: a long blister on the hull side round the arm's bearing (static, part of the hull)
     px, py, pz = foil_pivot(side)
-    hv, hf, huv, _ = bulb(px + 1.05, py + side * 0.06, pz + 0.02, 2.10, 0.27, 22, 16)
-    new_obj(f"FoilHousing_{name}", hv, hf, huv, [mats["foil_white"]], [0] * len(hf), parent=parent, sharp_deg=60)
+    # v11: slim dark lozenge where the arm leaves the topsides (sheet side profile), was a 0.27 m white blister
+    hy = side * (side_y(px, pz) - 0.07)
+    hv, hf, huv, _ = bulb(px + 0.70, hy, pz + 0.01, 1.45, 0.15, 22, 16)
+    new_obj(f"FoilHousing_{name}", hv, hf, huv, [mats["cockpit"]], [0] * len(hf), parent=parent, sharp_deg=60)
     return piv
 
 
@@ -971,6 +988,14 @@ def stem_head():
     return (5.802469 * SX, 0.0, 1.082882)
 
 
+JIB_I, JIB_J = 16.22, 4.77   # v11: reference sheet forestay height above the deck and tack forward of the mast
+
+
+def forestay_tack():
+    x = X_MAST + JIB_J
+    return (x, 0.0, deck_z(x) + 0.02)
+
+
 def build_mast(mats, parent):
     piv = pivot_empty("Pivot_Mast", (X_MAST, 0, deck_z(X_MAST)), parent, (0, -MAST_RAKE, 0))
     path = [(0, 0, z) for z in np.linspace(-0.25, MAST_LEN, 30)]
@@ -994,7 +1019,7 @@ def build_mast(mats, parent):
         parts.append((tube(cap, tipp, 0.011, n=8), 0))
         parts.append((tube(tipp, chain, 0.011, n=8), 0))
         parts.append((tube((-0.05, 0.0, SPREADER_H - 0.25), chain, 0.010, n=8), 0))
-    parts.append((tube((0.05, 0.0, MAST_LEN * 0.84), loc(stem_head()), 0.013, n=8), 0))
+    parts.append((tube((0.05, 0.0, JIB_I / math.cos(MAST_RAKE)), loc(forestay_tack()), 0.013, n=8), 0))
     v, f, uv, mi = merge(parts)
     new_obj("Rigging", v, f, uv, [mats["hardware"]], mi, parent=piv)
     return piv
