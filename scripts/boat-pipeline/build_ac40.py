@@ -312,9 +312,9 @@ def _st(vals):
 # turned only by a small forefoot radius, a straight run up to a ~0.28 m transom; chine low (≈0.15-0.2 m) amidships
 # v13: slimmed to the reference sheet's side profile (Dec 11; 105 px/m): 1.22 m deep amidships, deepest just forward of
 # midships, a long straight run up to a ~0.13 m knife transom, deck rising gently to the bow; datum keeps the keel at -0.36
-Z_SHEER_ST = [0.375, 0.545, 0.663, 0.735, 0.800, 0.820, 0.834, 0.838, 0.833, 0.847, 0.856]
+Z_SHEER_ST = [0.382, 0.570, 0.700, 0.781, 0.854, 0.878, 0.894, 0.898, 0.892, 0.904, 0.910]   # v13b: 5% taller than the sheet trace (Grant, Dec 11)
 Z_KEEL_ST  = [0.242, 0.047, -0.081, -0.195, -0.281, -0.336, -0.357, -0.357, -0.338, -0.290, -0.230]
-Z_DECK_ST  = [0.010, 0.025, 0.055, 0.060, 0.050, 0.055, 0.055, 0.060, 0.075, 0.090, 0.100]
+Z_DECK_ST  = [0.011, 0.026, 0.058, 0.063, 0.053, 0.058, 0.058, 0.063, 0.079, 0.095, 0.105]
 F_CHINE_ST = [0.21, 0.25, 0.30, 0.38, 0.43, 0.45, 0.43, 0.47, 0.57, 0.67, 0.95]
 SCOOP = _st([0.0] * 11)
 DECK_CROWN_SHARE = 0.6
