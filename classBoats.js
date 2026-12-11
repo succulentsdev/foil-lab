@@ -422,14 +422,14 @@ const buildAc75 = (M) => buildArmMono(M, 'ac75', { shape: { rockerBow: 0.9, rock
   pods: { x: [4.5, 1.5, -1.8, -5.2], z: 1.55 }, main: { foot: 7.6, top: 1.4, roach: 1.2, roachB: 1.1 }, jib: { tack: [12.2, 1.22, 0], headY: 22.5, clewX: 2.6 },
   crew: { x: [-0.2, -2.9, -5.6, -8.3], z: 1.31, y: 1.21 } });
 // AC40: build_ac40.py — two crew pods each side (trimmers forward, helms aft), self-tacking J2 on the bow. Deck-sweeping
-// square-top twin-skin main (foot ≈ 0.27, head ≈ 0.12 of the 17.9 m luff) and a low self-tacker hoisted ≈ 62 % up the mast
-// (side-on photos, refs/ac40); blue / black cloth
+// square-top twin-skin main (foot ≈ 0.27, head ≈ 0.12 of the 17.9 m luff) and a self-tacker on the reference sheet's
+// I 16.22 m / J 4.77 m forestay (build_ac40.py v11); blue / black cloth
 const buildAc40 = (M) => buildArmMono(M, 'ac40', { shape: { rockerBow: 0.52, rockerStern: 0.07, transom: 0.8, sheerBow: 0.14, sheerStern: -0.06, bowP: 1.6, flat: 0.8 },
-  // deck-sweeper: main tack flush on the 1.14 m deck at the mast, foot dropping ~0.17 m to the aft deck; jib tacked on
-  // the 1.10 m foredeck, clew on the 1.16 m deck at x 1.0 (glb deck heights, build_ac40.py v10)
-  deckY: 1.14, pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.03, footDrop: 0.17 },
-  jib: { tack: [5.62, 1.1, 0], headY: 12.3, clewX: 1.0, clewY: 1.18 }, sails: 'ac40',
-  crew: { x: [-1.3, -3.6], z: 0.95, y: 0.18, dark: true } });
+  // deck-sweeper: main tack flush on the 1.075 m deck at the mast, foot dropping ~0.27 m to the aft deck; jib tacked on
+  // the 1.03 m foredeck, clew on the 1.075 m deck at x 1.0 (glb deck heights, build_ac40.py v12 side-profile trace)
+  deckY: 1.075, pods: { x: [-1.3, -3.6], z: 1.0 }, main: { foot: 4.9, top: 2.1, roach: 0.8, tackY: 0.03, footDrop: 0.27 },
+  jib: { tack: [5.17, 1.05, 0], headY: 16.9, clewX: 1.0, clewY: 1.10 }, sails: 'ac40',
+  crew: { x: [-1.3, -3.6], z: 0.95, y: 0.11, dark: true } });
 
 // ---------------------------------------------------------------- AC50 / F50 / AC72 (wing-sail foiling cats)
 // o: drawn hull beam, cross beams, pod, net, wing (front / flap chords), jib corners, crew stations, drawn hull centres
