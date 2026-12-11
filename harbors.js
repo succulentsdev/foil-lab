@@ -23,9 +23,10 @@ const yawOf = (deg) => { const d = bearingToDir(deg); return Math.atan2(-d.z, d.
 let DATA = {};
 try { DATA = await (await fetch(new URL('./assets/harbors.json', import.meta.url))).json(); } catch (e) { /* no data: empty scene */ }
 // skyline bakes (FLSK, from the Unity port's Tools/VenueBake/bake_venue_buildings.py): fetched with the module so createLandmarks stays sync
-const SKY = {};
+const SKY = {}, DETAIL_COVERED = {};   // DETAIL_COVERED[detail src] = { skyBytes, covered } (the small sidecar json)
 for (const L of (DATA[AREA.harbor] && DATA[AREA.harbor].landmarks) || []) {
   if (L.k === 'skyline' && L.src) try { SKY[L.src] = await (await fetch(new URL(`./assets/${L.src}`, import.meta.url))).arrayBuffer(); } catch (e) { /* no bake: no skyline */ }
+  if (L.k === 'skyline' && L.detail) try { DETAIL_COVERED[L.detail] = await (await fetch(new URL(`./assets/${L.detail.replace(/\.bin\.gz$/, '.json')}`, import.meta.url))).json(); } catch (e) { /* no detail */ }
 }
 
 // FLSK v1: "FLSK", u32 version, u32 count, then per building u16 n, f32 height, f32 minHeight (real m), u8 r g b (0 = none),
@@ -41,6 +42,38 @@ function readSkyline(buf) {
     out.push(b);
   }
   return out;
+}
+
+// FLDT v1 (the Unity port's Tools/VenueBake/bake_venue_detail.py, OSM2World downtown meshes; read as VenueDetail.cs): "FLDT", u32 1,
+// u32 FLSK byte length, u32 n + n x u32 covered FLSK indices, u32 textures (u16 + UTF-8 name, u8 overlay), u32 parts, per part:
+// u16 texture, f32 origin xyz, u32 nv, nv x i16 xyz (1/64 m), nv x i8 normal + pad, nv x f32 uv, nv x u8 rgba (linear tint x 63.75), u32 ni, ni x u32.
+// Shipped gzipped (assets/skylines/<id>-detail.bin.gz) and loaded after the scene is up, so it never delays the start.
+async function fetchDetail(src) {
+  const r = await fetch(new URL(`./assets/${src}`, import.meta.url)); if (!r.ok) throw new Error(`${src}: ${r.status}`);
+  let buf = await r.arrayBuffer(); const h = new Uint8Array(buf, 0, 2);
+  if (h[0] === 0x1f && h[1] === 0x8b) buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return buf;
+}
+function readDetail(buf) {
+  const v = new DataView(buf), dec = new TextDecoder();
+  if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'FLDT' || v.getUint32(4, true) !== 1) throw new Error('not a detail bake');
+  const d = { skyBytes: v.getUint32(8, true), covered: new Set(), tex: [], parts: [] };
+  let o = 16; for (let i = 0, n = v.getUint32(12, true); i < n; i++, o += 4) d.covered.add(v.getUint32(o, true));
+  for (let i = 0, n = v.getUint32((o += 4) - 4, true); i < n; i++) { const l = v.getUint16(o, true); d.tex.push({ name: dec.decode(new Uint8Array(buf, o + 2, l)), overlay: v.getUint8(o + 2 + l) !== 0 }); o += 3 + l; }
+  for (let p = 0, np = v.getUint32((o += 4) - 4, true); p < np; p++) {
+    const t = v.getUint16(o, true), ox = v.getFloat32(o + 2, true), oy = v.getFloat32(o + 6, true), oz = v.getFloat32(o + 10, true), nv = v.getUint32(o + 14, true);
+    o += 18;
+    const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), uv = new Float32Array(nv * 2), col = new Uint8Array(nv * 3);
+    for (let i = 0; i < nv; i++, o += 6) { pos[i * 3] = ox + v.getInt16(o, true) / 64; pos[i * 3 + 1] = oy + v.getInt16(o + 2, true) / 64; pos[i * 3 + 2] = oz + v.getInt16(o + 4, true) / 64; }
+    for (let i = 0; i < nv; i++, o += 4) { nrm[i * 3] = v.getInt8(o); nrm[i * 3 + 1] = v.getInt8(o + 1); nrm[i * 3 + 2] = v.getInt8(o + 2); }
+    for (let i = 0; i < nv * 2; i++, o += 4) uv[i] = v.getFloat32(o, true);
+    for (let i = 0; i < nv; i++, o += 4) { col[i * 3] = v.getUint8(o); col[i * 3 + 1] = v.getUint8(o + 1); col[i * 3 + 2] = v.getUint8(o + 2); }
+    const ni = v.getUint32(o, true), idx = new Uint32Array(ni); o += 4;
+    for (let i = 0; i < ni; i++, o += 4) idx[i] = v.getUint32(o, true);
+    d.parts.push({ t, nv, pos, nrm, uv, col, idx });
+  }
+  if (o !== buf.byteLength) throw new Error('detail bake: trailing bytes');
+  return d;
 }
 
 // box kit (as the Unity port's MeshKit): oriented boxes in world m, one InstancedMesh, linear colours
@@ -97,6 +130,38 @@ export function createLandmarks(scene, opts = {}) {
   const beaconLight = (g, y, color) => { const m = own(new THREE.MeshBasicMaterial({ color, fog: false })); const o = new THREE.Mesh(own(new THREE.SphereGeometry(0.9, 8, 6)), m); o.position.y = y; g.add(o); night.push(m); return o; };
   const cable = (pts, r, m) => new THREE.Mesh(own(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, r, 6)), m);
 
+  let disposed = false;
+  const detailDowntown = (L, skyBytes, coveredBoxes) => {   // OSM2World downtown (VenueDetail.cs): one mesh per texture, swapped in for the covered boxes
+    fetchDetail(L.detail).then((buf) => {
+      if (disposed) return;
+      const d = readDetail(buf); if (d.skyBytes !== skyBytes) throw new Error('detail bake is stale against its skyline bake');
+      const tl = new THREE.TextureLoader(), mats = [];
+      d.tex.forEach((t, ti) => {
+        const ps = d.parts.filter((p) => p.t === ti); if (!ps.length) return;
+        const nv = ps.reduce((a, p) => a + p.nv, 0), ni = ps.reduce((a, p) => a + p.idx.length, 0);
+        const pos = new Float32Array(nv * 3), nrm = new Int8Array(nv * 3), uv = new Float32Array(nv * 2), col = new Uint8Array(nv * 3), idx = new Uint32Array(ni);
+        let v0 = 0, i0 = 0;
+        for (const p of ps) { pos.set(p.pos, v0 * 3); nrm.set(p.nrm, v0 * 3); uv.set(p.uv, v0 * 2); col.set(p.col, v0 * 3); for (let i = 0; i < p.idx.length; i++) idx[i0 + i] = p.idx[i] + v0; v0 += p.nv; i0 += p.idx.length; }
+        const g = own(new THREE.BufferGeometry());
+        g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nrm, 3, true));
+        g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.BufferAttribute(col, 3, true)); g.setIndex(new THREE.BufferAttribute(idx, 1));
+        g.computeBoundingSphere();
+        // tint x texture: colours are linear albedo x 63.75 (0..4), so x4 on the normalized byte; OSM2World faces are single sided
+        const m = own(new THREE.MeshStandardMaterial({ vertexColors: true, color: new THREE.Color(4, 4, 4), roughness: 0.8, metalness: 0.05, side: THREE.DoubleSide, emissive: 0x000000 }));
+        if (t.name) {
+          const map = own(tl.load(new URL(`./assets/skylines/detail/${t.name}.${t.overlay ? 'png' : 'jpg'}`, import.meta.url).href));
+          map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.anisotropy = 4; m.map = map;
+        }
+        if (t.overlay) Object.assign(m, { alphaTest: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // window decals 4 cm proud of their wall
+        night.push(m); mats.push(m);
+        const o = new THREE.Mesh(g, m); o.name = `${L.name || 'skyline'} detail ${t.name || 'plain'}`;
+        o.castShadow = !t.overlay; o.receiveShadow = true; o.userData.nearOnly = false; group.add(o);
+      });
+      for (const o of coveredBoxes) o.visible = false;
+      if (api.mode) api.setMode(api.mode);
+      group.updateMatrixWorld(true);
+    }).catch((e) => console.warn('harbor detail', L.name, e));   // the boxes stay
+  };
   const kinds = {
     suspension(L) {   // towers at ±main/2 along local x; deck runs through with side spans; catenary cables + suspenders
       const g = place(L, yawOf(L.bearing + 90), WORLD_SCALE), m = mat(L.color || '#c0361f', { roughness: 0.6 }), M = L.main, S = L.side, T = L.towerH, D = L.deckH, W = L.width;
@@ -181,6 +246,7 @@ export function createLandmarks(scene, opts = {}) {
     skyline(L) {   // OSM footprints, grounded on the DEM: walls from SKIRT below the lowest ground sample, roof at mean ground + h x 0.7
       const buf = SKY[L.src]; if (!buf) return;
       const bs = readSkyline(buf), CHUNK = 500, SKIRT = 1.5, minH = opts.quality === 'low' ? 12 : 0, chunks = new Map();
+      const DC = DETAIL_COVERED[L.detail], covered = new Set(DC && DC.skyBytes === buf.byteLength ? DC.covered : []);   // boxes the detailed downtown replaces: own chunks, hidden once it loads
       const lin = (u) => { u /= 255; return u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4); };
       bs.forEach((b, bi) => {
         let f = b.foot; if (f.length < 3 || b.h < minH) return;
@@ -194,8 +260,8 @@ export function createLandmarks(scene, opts = {}) {
         let bot = b.minH > 0 ? gMean + b.minH * S : gMin - SKIRT;
         if (wet === f.length) bot = Math.min(bot, -1.5);   // pier pilings reach into the water
         if (!(top > bot + 0.5)) return;
-        const key = `${Math.floor(cx / CHUNK)},${Math.floor(cz / CHUNK)}`;
-        let B = chunks.get(key); if (!B) chunks.set(key, (B = { p: [], n: [], c: [] }));
+        const key = `${Math.floor(cx / CHUNK)},${Math.floor(cz / CHUNK)}${covered.has(bi) ? 'd' : ''}`;
+        let B = chunks.get(key); if (!B) chunks.set(key, (B = { p: [], n: [], c: [], d: covered.has(bi) }));
         let col;
         if (b.rgb[0] + b.rgb[1] + b.rgb[2] > 0) col = b.rgb.map(lin);
         else {
@@ -217,14 +283,16 @@ export function createLandmarks(scene, opts = {}) {
         }
       });
       const m = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, emissive: 0x000000 })); night.push(m);
-      let i = 0;
+      let i = 0; const coveredBoxes = [];
       for (const B of chunks.values()) {
         if (!B.p.length) continue;
         const g = own(new THREE.BufferGeometry());
         g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
         g.computeBoundingSphere();
         const o = new THREE.Mesh(g, m); o.name = `${L.name || 'skyline'} ${i++}`; group.add(o);
+        if (B.d) coveredBoxes.push(o);
       }
+      if (L.detail && covered.size && opts.detail !== false) detailDowntown(L, buf.byteLength, coveredBoxes);
     },
     girder(L) {   // curved concrete box girder on column pairs, rising to the navigation span (VenueBridges Girder)
       const STEP = 5 * S, OVERRUN = 150 * S, MAXHALF = 2600 * S, THICK = 3.2 * S, hw = L.width * S * 0.5;
@@ -308,7 +376,7 @@ export function createLandmarks(scene, opts = {}) {
   for (const L of data.landmarks || []) if (L.name) api.points.push({ name: L.name, ...latLonToWorld(L.at[0], L.at[1]) });
 
   api.setShift = (x, z) => { group.position.set(x || 0, 0, z || 0); group.updateMatrixWorld(true); };
-  api.setMode = (m) => { for (const x of night) { if (x.emissive) { x.emissive.set(0xffc880); x.emissiveIntensity = m === 'night' ? 0.55 : 0; } else x.visible = true; } };
-  api.dispose = () => { scene.remove(group); owned.forEach((o) => o.dispose && o.dispose()); };
+  api.setMode = (m) => { api.mode = m; for (const x of night) { if (x.emissive) { x.emissive.set(0xffc880); x.emissiveIntensity = m === 'night' ? 0.55 : 0; } else x.visible = true; } };
+  api.dispose = () => { disposed = true; scene.remove(group); owned.forEach((o) => o.dispose && o.dispose()); };
   return api;
 }
