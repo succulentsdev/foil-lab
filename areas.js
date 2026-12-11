@@ -21,6 +21,17 @@ export const AREAS = {
     bounds: { ax: -200, az: 0, bx: 1100, bz: 0, r: 300 } },
   goldengate: { name: 'San Francisco Bay (Golden Gate)', origin: { lat: 37.8280, lon: -122.4480 }, bearing: 252, dem: 'areas/goldengate', harbor: 'goldengate',
     bounds: { ax: -200, az: 0, bx: 1400, bz: 0, r: 300 } },
+  // San Diego Bay, ported from the Unity port (FoilLabUnity Tools/VenueBake): real DEM + OSM shoreline (assets/areas/sandiego-*.png),
+  // OSM skyline (assets/skylines/sandiego.bin), Coronado Bridge, USS Midway, Point Loma lights, marinas (assets/harbors.json).
+  // Wind blows from +z = compass bearing + 90 = 292.5 (the WNW sea breeze). race: the Unity "Bay to Bridge" route (geo m).
+  sandiego: { name: 'San Diego Bay (Coronado Bridge & Point Loma)', origin: { lat: 32.709, lon: -117.182 }, bearing: 202.5, dem: 'areas/sandiego', harbor: 'sandiego', trees: 0.02,
+    bounds: { ax: 116, az: -331, bx: 1608, bz: -3643, r: 450 },
+    race: { tag: 'San Diego', gates: [
+      { x: 165, z: -473, name: 'Navy Pier', kind: 'start' },
+      { x: 454, z: -1809, name: 'Coronado Ferry', kind: 'waypoint' },
+      { x: 934, z: -3354, name: 'Under the Coronado Bridge', kind: 'waypoint' },
+      { x: 2297, z: -5205, name: 'South Bay', kind: 'finish' },
+    ] } },
   // Race to Alaska: the 750-mile course compressed into one channel (tools/bake_area_dem.py r2ak; keep the gates in
   // sync). race.gates: geo m, +x north / +z east, in order; r2ak.js times the run. bounds spans the whole course, so
   // the scenery never slides (only the shore guard).

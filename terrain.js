@@ -66,6 +66,7 @@ const QUALITY = {
 const SKIRT = { near: 6, mid: 28, far: 210 };     // world m
 const TREE_RADIUS = 4200;                        // world m around TREE_C
 const TREE_C = IS_CDA ? { x: 500, z: 0 } : { x: 0, z: 0 };
+const TREE_K = AREA.trees != null ? AREA.trees : 1;   // areas.js trees: share of the conifer forest (San Diego's dry urban shore: few)
 const TREE_NEAR = 1100;                          // full tree density this close to the course (detail: Q.treeNear)
 const TREE_SHORE_RADIUS = 2400;                  // world m from course: beyond this, no full 3D trees
 const TREE_SHORE_TAPER  = 150;                   // m: smooth scale-out zone at the outer edge
@@ -291,12 +292,12 @@ function surfaceColor(x, z, h, slopeDeg, dW, y) {
   const city = cityMask(x, z, h), tub = tubbsMask(x, z);
   // forest cover: slopes and hills dense, flats patchy, city sparse; Tubbs Hill fully forested
   const slopeF = smooth(4, 16, slopeDeg), hillF = smooth(15, 70, h);
-  let ff = clamp(0.25 + 0.75 * Math.max(slopeF, hillF) + 0.4 * n1, 0, 1) * (1 - 0.8 * city);
+  let ff = clamp(0.25 + 0.75 * Math.max(slopeF, hillF) + 0.4 * n1, 0, 1) * (1 - 0.8 * city) * TREE_K;
   ff = Math.max(ff, tub * smooth(2, 8, h) * (0.82 + 0.18 * n2));
   // pass 3: the hills across the lake are near-continuous conifer forest (little bare ground between the trees)
   { const wx = x * S - ACROSS_C.x, wz = z * S - ACROSS_C.z, az = Math.atan2(wz, wx), d = Math.hypot(wx, wz);
     const acr = smooth(-0.5, -0.2, az) * (1 - smooth(2.0, 2.3, az)) * smooth(1100, 1700, d) * smooth(4, 14, h) * (1 - city);
-    ff = Math.max(ff, acr * (0.9 + 0.1 * n2)); }
+    ff = Math.max(ff, acr * (0.9 + 0.1 * n2) * TREE_K); }
   const fc = smooth(0.3, 0.85, ff);   // linear-light mixing is dominated by the brighter grass: sharpen cover
   // open ground: dry gold-green grass on the open slopes, greener on the flats
   let col = mix3(PAL.dryGrass, PAL.dryGrass2, clamp(0.5 + n2 * 0.9, 0, 1));
@@ -1803,7 +1804,7 @@ export function createTerrain(scene, opts = {}) {
       const distW = r < TREE_NEAR ? 1 : Math.pow(TREE_NEAR / r, Q.treeFall);                 // individual trees matter up close
       wts[j * NC + i] = s * distW; W += s * distW;
     }
-    const target = Q.trees, cap = 5;   // pass 3: 4 → 5 per 18 m cell
+    const target = Math.round(Q.trees * TREE_K), cap = 5;   // pass 3: 4 → 5 per 18 m cell
     const sets = [0, 1, 2, 3, 4].map(() => []).concat([0, 1, 2, 3, 4].map(() => []));   // fir v0..4, ponderosa v0..4 (3, 4: hero)
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), sc = new THREE.Vector3();
     // place(): one tree at world (x, z); hFix > 0 = measured lidar height (m), else the random height range.
@@ -2002,6 +2003,7 @@ export function createTerrain(scene, opts = {}) {
     const room = Q.ridgeTrees - list.length;
     if (fl.length > room) { const keep = room / fl.length; fl = fl.filter(() => rand() < keep).slice(0, Math.max(0, room)); }
     list = list.concat(fl);
+    if (TREE_K < 1) list = list.filter(() => rand() < TREE_K);   // areas.js trees
     const geo = makeRidgeClumpGeometry(); disposables.push(geo);
     const secs = Array.from({ length: RIDGE_SECTORS }, () => []);
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3(), Yax = new THREE.Vector3(0, 1, 0);
