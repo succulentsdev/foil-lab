@@ -1,0 +1,95 @@
+// bake_world_map.mjs — bakes worldMapData.js (the menu's world map coastlines) from Natural Earth via world-atlas.
+// Not a project dependency: unpack world-atlas@2 and topojson-client@3 anywhere (npm pack) and pass their folders:
+//   node tools/bake_world_map.mjs <world-atlas/package> <topojson-client/package>
+// Mercator, world = 1000 × 1000 units (lon −180…180, lat ±85.05). Coordinates are stored ×100 as integers, relative.
+// Layers: the whole world (1:110m), then finer boxes that worldMap.js swaps in once the view sits inside them.
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const [atlasDir, topoDir] = process.argv.slice(2);
+const topo = createRequire(import.meta.url)(path.resolve(topoDir, 'dist/topojson-client.js'));
+const land = (res) => {
+  const t = JSON.parse(fs.readFileSync(path.join(atlasDir, `land-${res}.json`), 'utf8'));
+  return topo.feature(t, t.objects.land);
+};
+const X = (lon) => (lon + 180) / 360 * 1000;
+const Y = (lat) => { const p = Math.max(-80, Math.min(84, lat)) * Math.PI / 180; return 1000 / (2 * Math.PI) * (Math.PI - Math.log(Math.tan(Math.PI / 4 + p / 2))); };
+
+// Douglas–Peucker on a closed ring
+function simplify(pts, tol) {
+  if (pts.length < 5) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop();
+    const [ax, ay] = pts[a], [bx, by] = pts[b];
+    const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1e-9;
+    let m = -1, md = tol;
+    for (let i = a + 1; i < b; i++) {
+      const d = L > 1e-9 ? Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / L : Math.hypot(pts[i][0] - ax, pts[i][1] - ay);
+      if (d > md) { md = d; m = i; }
+    }
+    if (m > 0) { keep[m] = 1; st.push([a, m], [m, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+// Sutherland–Hodgman against a box [x0, y0, x1, y1]
+function clip(ring, [x0, y0, x1, y1]) {
+  const edges = [[(p) => p[0] >= x0, (a, b) => [x0, a[1] + (b[1] - a[1]) * (x0 - a[0]) / (b[0] - a[0])]],
+    [(p) => p[0] <= x1, (a, b) => [x1, a[1] + (b[1] - a[1]) * (x1 - a[0]) / (b[0] - a[0])]],
+    [(p) => p[1] >= y0, (a, b) => [a[0] + (b[0] - a[0]) * (y0 - a[1]) / (b[1] - a[1]), y0]],
+    [(p) => p[1] <= y1, (a, b) => [a[0] + (b[0] - a[0]) * (y1 - a[1]) / (b[1] - a[1]), y1]]];
+  let out = ring;
+  for (const [inside, cut] of edges) {
+    const src = out; out = [];
+    for (let i = 0; i < src.length; i++) {
+      const a = src[(i + src.length - 1) % src.length], b = src[i];
+      if (inside(b)) { if (!inside(a)) out.push(cut(a, b)); out.push(b); } else if (inside(a)) out.push(cut(a, b));
+    }
+    if (!out.length) break;
+  }
+  return out;
+}
+function layer(res, box, tol) {
+  const rings = [];
+  for (const f of land(res).features) {
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+    for (const poly of polys) for (const r of poly) {
+      let off = 0, last = null;   // rings that cross the antimeridian: keep them continuous (the map tiles the world sideways)
+      let pts = r.map(([lon, lat]) => { let x = X(lon) + off; if (last !== null && Math.abs(x - last) > 500) { off += x > last ? -1000 : 1000; x = X(lon) + off; } last = x; return [x, Y(lat)]; });
+      const sh = 1000 * Math.floor(Math.min(...pts.map((q) => q[0])) / 1000);
+      if (sh) pts = pts.map(([x, y]) => [x - sh, y]);
+      if (box) pts = clip(pts, box);
+      pts = simplify(pts, tol);
+      if (pts.length < 3) continue;
+      let ar = 0; for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; ar += a[0] * b[1] - b[0] * a[1]; }
+      if (Math.abs(ar) / 2 < tol * tol * 4) continue;
+      rings.push(pts);
+    }
+  }
+  let d = '', n = 0;
+  for (const r of rings) {
+    let px = Math.round(r[0][0] * 100), py = Math.round(r[0][1] * 100);
+    const t = [];
+    for (let i = 1; i < r.length; i++) {
+      const x = Math.round(r[i][0] * 100), y = Math.round(r[i][1] * 100);
+      if (x === px && y === py) continue;
+      t.push(x - px, y - py);
+      px = x; py = y; n++;
+    }
+    d += `M${Math.round(r[0][0] * 100)} ${Math.round(r[0][1] * 100)}l${t.join(' ').replace(/ -/g, '-')}z`;
+  }
+  return { box: box ? box.map((v) => +v.toFixed(2)) : null, d, n };
+}
+const B = (lon0, lat0, lon1, lat1) => [X(lon0), Y(lat1), X(lon1), Y(lat0)];
+const layers = [
+  layer('110m', null, 0.25),
+  layer('50m', B(-170, 20, -80, 66), 0.04),             // western North America: the lakes, the Gorge, R2AK, the ocean
+  layer('10m', B(-123.6, 37.0, -121.2, 38.7), 0.004),    // San Francisco Bay: Berkeley Circle and the Golden Gate
+];
+for (const l of layers) console.error(`layer ${l.box ? l.box.join(',') : 'world'}: ${l.n} pts, ${(l.d.length / 1024).toFixed(1)} KB`);
+fs.writeFileSync(new URL('../worldMapData.js', import.meta.url),
+  `// worldMapData.js — generated by tools/bake_world_map.mjs from Natural Earth (public domain) via world-atlas. Do not edit.\n` +
+  `// Mercator, world 1000 × 1000; path coordinates ×100. box = [x0, y0, x1, y1] in world units (null = everywhere).\n` +
+  `export const LAYERS = ${JSON.stringify(layers.map(({ box, d }) => ({ box, d })))};\n`);

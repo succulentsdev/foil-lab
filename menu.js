@@ -39,6 +39,8 @@ const GFX = {
 const lakeName = (id) => AREAS[id].name.replace(/\s*\(.*\)\s*$/, '');
 const lakeSub = (id) => LAKE_SUB[id] || ((/\((.*)\)/.exec(AREAS[id].name) || [])[1] || '');
 const mapName = (m) => m.name.replace(/^The /, '');
+// every real area as a pin for the world map (worldMap.js)
+const places = () => Object.keys(AREAS).map((id) => ({ id, name: lakeName(id), sub: lakeSub(id), lat: AREAS[id].origin.lat, lon: AREAS[id].origin.lon, img: IMG(`lake-${id}`) }));
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const ICON = {
   back: '<path d="M12.5 4.5L7 10l5.5 5.5"/>',
@@ -171,7 +173,7 @@ function showTitle() {
       <section class="fm-sec" aria-labelledby="fm-h-boat"><h3 class="fm-sec-h" id="fm-h-boat">Boat</h3>
         <div id="fm-fleet"></div>
         <div class="fm-boats" role="radiogroup" aria-labelledby="fm-h-boat">${boatCards(p.boat)}</div></section>
-      <section class="fm-sec" aria-labelledby="fm-h-where"><h3 class="fm-sec-h" id="fm-h-where">Where</h3><div id="fm-where"></div></section>
+      <section class="fm-sec" aria-labelledby="fm-h-where"><h3 class="fm-sec-h" id="fm-h-where">Where</h3><div id="fm-world" hidden></div><div id="fm-where"></div></section>
       <section class="fm-sec" aria-labelledby="fm-h-gfx"><h3 class="fm-sec-h" id="fm-h-gfx">Graphics</h3>${gfxOpts(p.gfx)}</section>
       <section class="fm-sec" aria-labelledby="fm-h-look"><h3 class="fm-sec-h" id="fm-h-look">Look</h3>${lookOpts(p.look)}</section>
     </div>
@@ -199,6 +201,7 @@ function showTitle() {
       const sel = setup.querySelector('.fm-boats [aria-checked="true"]');
       if (sel) toStart(sel, 20);
       fleet();
+      world();
     } else if (setupSeen && document.activeElement && setup.contains(document.activeElement)) {   // keyboard: back on the card you left
       const g = title.querySelector(`[data-game="${p.game}"]`);
       if (g) g.focus({ preventScroll: true });
@@ -212,6 +215,17 @@ function showTitle() {
     .then((m) => m.createBoatCarousel($('fm-fleet'), { selected: p.boat, onPick: (id) => { p.boat = id; check(root, 'boat', id); sum(); }, onFail: () => $('fm-fleet').closest('.fm-sec').classList.remove('has-fleet') }))
     .then(() => $('fm-fleet').closest('.fm-sec').classList.add('has-fleet'))
     .catch((e) => { console.warn('boat carousel off:', e); const h = $('fm-fleet'); h.innerHTML = ''; h.className = ''; }));
+  // the world map (worldMap.js) replaces the lake tiles in Lake Sim; Fantasy Voyages keeps its map tiles
+  let worldP = null;
+  const world = () => {
+    const host = $('fm-world'), sec = host.closest('.fm-sec');
+    host.hidden = p.game !== 'lake';
+    if (p.game !== 'lake') return;
+    worldP = worldP || import('./worldMap.js')
+      .then((m) => m.createWorldMap(host, { places: places(), selected: p.lake, onPick: (id) => { p.lake = id; check(root, 'lake', id); sum(); } }))
+      .catch((e) => { console.warn('world map off:', e); host.innerHTML = ''; host.className = ''; worldP = null; return null; });
+    worldP.then((w) => { if (w && p.game === 'lake') { w.select(p.lake); sec.classList.add('has-world'); } });
+  };
   root.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -361,6 +375,20 @@ function inGameMenu() {
     if (e.key === 'Escape' && !root.hidden) { e.stopPropagation(); setOpen(false); }
     else if ((e.key === 'm' || e.key === 'M') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) setOpen(root.hidden);
   }, true);
+  // Lake Sim: the world map (worldMap.js) over the lake tiles while the sheet is open; its Sail here button reloads
+  let worldP = null;
+  new MutationObserver(() => {
+    if (root.hidden) { const w = worldP; worldP = null; if (w) w.then((m) => m && m.dispose()); return; }
+    const p = current(), tiles = body.querySelector('.fm-tiles[aria-label="Lake"]');
+    if (p.game !== 'lake' || !tiles || worldP) return;
+    const host = document.createElement('div'), sec = tiles.closest('.fm-sec');
+    tiles.before(host);
+    const mine = worldP = import('./worldMap.js')
+      .then((m) => m.createWorldMap(host, { places: places(), selected: p.lake, current: p.lake,
+        action: { label: 'Sail here', note: 'reloads', onGo: (id) => go({ ...current(), lake: id }) } }))
+      .then((w) => { if (worldP !== mine) { w.dispose(); return null; } sec.classList.add('has-world'); return w; })
+      .catch((e) => { console.warn('world map off:', e); host.remove(); return null; });
+  }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 }
 
 async function boot() {
