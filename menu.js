@@ -291,7 +291,7 @@ function inGameMenu() {
     const p = current();
     root.querySelector('#fm-sheet-eyebrow').textContent = GAMES[p.game].name;
     body.innerHTML = `
-      <section class="fm-sec"><h3 class="fm-sec-h">Boat</h3><div class="fm-boats" role="radiogroup" aria-label="Boat">${boatCards(p.boat, true)}</div></section>
+      <section class="fm-sec"><h3 class="fm-sec-h">Boat</h3><div id="fm-fleet-g"></div><div class="fm-boats" role="radiogroup" aria-label="Boat">${boatCards(p.boat, true)}</div></section>
       <section class="fm-sec"><h3 class="fm-sec-h">${GAMES[p.game].where}${p.game === 'lake' ? '<small>reloads</small>' : ''}</h3>${whereTiles(p.game, p, true)}</section>
       <section class="fm-sec"><h3 class="fm-sec-h">Graphics<small>reloads</small></h3>${gfxOpts(p.gfx)}</section>
       <section class="fm-sec"><h3 class="fm-sec-h">Look<small>reloads</small></h3>${lookOpts(p.look)}</section>
@@ -302,15 +302,38 @@ function inGameMenu() {
       </section>`;
   };
   let lastFocus = null;
+  // live: the panel's own boat button runs the class swap
+  const pickBoat = (id) => {
+    const b = ui && ui.querySelector(`#fl-boat-${id}`);
+    if (b && id !== current().boat) b.click();
+    check(root, 'boat', id);
+    setParam('boat', id);
+    writeStore({ ...readStore(), boat: id });
+  };
+  // the 3D boat row (boatCarousel.js) while the menu is open; a swipe swaps the boat once it settles, closing frees it
+  let fleetP = null, pending = null, pickT = 0;
+  const flush = () => { clearTimeout(pickT); if (pending) { const id = pending; pending = null; pickBoat(id); } };
+  const fleetOn = () => {
+    const host = body.querySelector('#fm-fleet-g'), sec = host && host.closest('.fm-sec');
+    if (!host) return;
+    const mine = fleetP = import('./boatCarousel.js')
+      .then((m) => m.createBoatCarousel(host, { selected: current().boat,
+        onPick: (id) => { pending = id; clearTimeout(pickT); pickT = setTimeout(flush, 450); },
+        onFail: () => sec.classList.remove('has-fleet') }))
+      .then((c) => { if (fleetP !== mine) { c.dispose(); return null; } sec.classList.add('has-fleet'); return c; })
+      .catch((e) => { console.warn('boat carousel off:', e); host.innerHTML = ''; host.className = ''; return null; });
+  };
+  const fleetOff = () => { flush(); const p = fleetP; fleetP = null; if (p) p.then((c) => c && c.dispose()); };
   const setOpen = (open) => {
     if (open === !root.hidden) return;
-    if (open) { lastFocus = document.activeElement; render(); }
+    if (open) { lastFocus = document.activeElement; render(); } else fleetOff();
     root.hidden = !open;
     gear.setAttribute('aria-expanded', String(open));
     document.body.classList.toggle('fm-sheet-open', open);
     if (open) {
       root.querySelector('.fm-sheet').focus({ preventScroll: true });
       body.querySelectorAll('.fm-boats [aria-checked="true"],.fm-tiles [aria-checked="true"]').forEach((el) => toStart(el, 18));
+      fleetOn();
     } else if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
   };
   const go = (p) => { writeStore({ game: p.game, boat: p.boat, lake: p.lake, map: p.map }); saveChoice(window, p.gfx); saveLook(p.look); location.href = playURL(p); };
@@ -321,13 +344,8 @@ function inGameMenu() {
     const t = e.target.closest('button');
     if (!t) return;
     const p = current();
-    if (t.dataset.boat) {   // live: the panel's own boat button runs the class swap
-      const b = ui && ui.querySelector(`#fl-boat-${t.dataset.boat}`);
-      if (b && t.dataset.boat !== p.boat) b.click();
-      check(root, 'boat', t.dataset.boat);
-      setParam('boat', t.dataset.boat);
-      writeStore({ ...readStore(), boat: t.dataset.boat });
-    } else if (t.dataset.lake) {
+    if (t.dataset.boat) pickBoat(t.dataset.boat);
+    else if (t.dataset.lake) {
       if (t.dataset.lake !== p.lake) go({ ...p, lake: t.dataset.lake }); else setOpen(false);
     } else if (t.dataset.map) {   // live: the panel's Lake picker switches fantasy maps in place
       const sel = pick('fl-sel-lake');

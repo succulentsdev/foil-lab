@@ -227,9 +227,10 @@ export async function createBoatCarousel(host, { selected = 'hobie', onPick = ()
   });
   stage.addEventListener('keydown', (e) => {
     const m = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-    if (m) { e.preventDefault(); go(target + m); }
-    else if (e.key === 'Home') { e.preventDefault(); go(0); }
-    else if (e.key === 'End') { e.preventDefault(); go(N - 1); }
+    const k = m ? target + m : e.key === 'Home' ? 0 : e.key === 'End' ? N - 1 : null;
+    if (k === null) return;
+    e.preventDefault(); e.stopPropagation();   // in game: the row's keys don't steer the boat
+    go(k);
   });
   let drag = null;
   const perBoat = () => Math.max(120, stage.clientWidth * 0.3);
@@ -308,9 +309,17 @@ export async function createBoatCarousel(host, { selected = 'hobie', onPick = ()
     select(id) { const i = B.findIndex((b) => b.id === id); if (i >= 0) { picked = id; target = i; pump(); } },
     dispose() {
       dead = true; ro.disconnect();
-      scene.traverse((o) => { if (o.isMesh) { o.geometry && o.geometry.dispose(); } });
+      scene.traverse((o) => {
+        if (!o.isMesh) return;
+        if (o.geometry) o.geometry.dispose();
+        for (const mt of Array.isArray(o.material) ? o.material : [o.material]) {
+          if (!mt) continue;
+          for (const k of ['map', 'roughnessMap', 'normalMap', 'metalnessMap', 'alphaMap', 'emissiveMap', 'aoMap']) if (mt[k] && mt[k].isTexture) mt[k].dispose();
+          mt.dispose();
+        }
+      });
       for (const d of disposables) d.dispose();
-      renderer.dispose();
+      renderer.dispose(); renderer.forceContextLoss();   // the in-game menu opens and closes it: hand the GL context back
       host.classList.remove('fm-fleet'); host.innerHTML = '';
     },
   };
