@@ -69,6 +69,17 @@ body.fm-on-title #veil{display:none}
 
 /* 3D boat row (boatCarousel.js): true-scale fleet floating in space; the cards stay as the fallback */
 .has-fleet .fm-boats{display:none}
+.fm-sec.has-world .fm-tiles[aria-label="Lake"]{display:none}
+/* while the 3D boat row / world map load: a quiet placeholder where they will appear, not the fallback cards */
+.has-fleet #fm-fleet:empty,.has-fleet #fm-fleet-g:empty,.has-world #fm-world:not([hidden]):empty,.has-world .fm-world-g:empty{display:grid;place-items:center;border-radius:20px;
+  border:1px solid var(--line);background:radial-gradient(90% 70% at 50% 100%,#13253d 0%,#081220 60%)}
+.has-fleet #fm-fleet:empty,.has-fleet #fm-fleet-g:empty{height:clamp(280px,46vh,500px)}
+.fm-sheet .has-fleet #fm-fleet-g:empty{height:clamp(210px,32vh,340px)}
+.has-world #fm-world:not([hidden]):empty,.has-world .fm-world-g:empty{aspect-ratio:2/1;max-height:460px}
+.fm-ingame .has-world .fm-world-g:empty{aspect-ratio:4/3}
+@media (max-width:720px){.has-world #fm-world:not([hidden]):empty{aspect-ratio:4/3}}
+.has-fleet #fm-fleet:empty::before,.has-fleet #fm-fleet-g:empty::before{content:"Loading the fleet…";font-size:13px;color:var(--muted)}
+.has-world #fm-world:not([hidden]):empty::before,.has-world .fm-world-g:empty::before{content:"Loading the map…";font-size:13px;color:var(--muted)}
 .fm-fleet-stage{position:relative;height:clamp(280px,46vh,500px);border-radius:20px;overflow:hidden;touch-action:pan-y;cursor:grab;
   background:radial-gradient(90% 80% at 50% 70%,rgba(40,70,105,.32),rgba(3,6,13,0) 70%);border:1px solid var(--line)}
 .fm-fleet-stage.is-drag{cursor:grabbing}

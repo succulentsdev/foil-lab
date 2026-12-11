@@ -226,19 +226,21 @@ function showTitle() {
   let setupSeen = false;
   // the 3D boat row (boatCarousel.js) replaces the cards once it runs; without WebGL the cards stay
   let fleetP = null;
-  const fleet = () => fleetP || (fleetP = import('./boatCarousel.js')
+  // has-fleet goes on before the import so the old cards never flash; it comes off again only if the 3D fails
+  const fleet = () => fleetP || ($('fm-fleet').closest('.fm-sec').classList.add('has-fleet'), fleetP = import('./boatCarousel.js')
     .then((m) => m.createBoatCarousel($('fm-fleet'), { selected: p.boat, onPick: (id) => { p.boat = id; check(root, 'boat', id); sum(); }, onFail: () => $('fm-fleet').closest('.fm-sec').classList.remove('has-fleet') }))
     .then(() => $('fm-fleet').closest('.fm-sec').classList.add('has-fleet'))
-    .catch((e) => { console.warn('boat carousel off:', e); const h = $('fm-fleet'); h.innerHTML = ''; h.className = ''; }));
+    .catch((e) => { console.warn('boat carousel off:', e); const h = $('fm-fleet'); h.innerHTML = ''; h.className = ''; h.closest('.fm-sec').classList.remove('has-fleet'); }));
   // the world map (worldMap.js) replaces the lake tiles in Lake Sim; Fantasy Voyages keeps its map tiles
   let worldP = null;
   const world = () => {
     const host = $('fm-world'), sec = host.closest('.fm-sec');
     host.hidden = p.game !== 'lake';
     if (p.game !== 'lake') return;
+    if (!worldP) sec.classList.add('has-world');
     worldP = worldP || import('./worldMap.js')
       .then((m) => m.createWorldMap(host, { places: places(), selected: p.lake, onPick: (id) => { p.lake = id; check(root, 'lake', id); sum(); } }))
-      .catch((e) => { console.warn('world map off:', e); host.innerHTML = ''; host.className = ''; worldP = null; return null; });
+      .catch((e) => { console.warn('world map off:', e); host.innerHTML = ''; host.className = ''; sec.classList.remove('has-world'); worldP = null; return null; });
     worldP.then((w) => { if (w && p.game === 'lake') { w.select(p.lake); sec.classList.add('has-world'); } });
   };
   const toBoat = () => { try { history.pushState({ fm: 'boat' }, ''); } catch (_e) { /* no history */ } show('boat'); };
@@ -348,12 +350,13 @@ function inGameMenu() {
   const fleetOn = () => {
     const host = body.querySelector('#fm-fleet-g'), sec = host && host.closest('.fm-sec');
     if (!host) return;
+    sec.classList.add('has-fleet');
     const mine = fleetP = import('./boatCarousel.js')
       .then((m) => m.createBoatCarousel(host, { selected: current().boat,
         onPick: (id) => { pending = id; clearTimeout(pickT); pickT = setTimeout(flush, 450); },
         onFail: () => sec.classList.remove('has-fleet') }))
       .then((c) => { if (fleetP !== mine) { c.dispose(); return null; } sec.classList.add('has-fleet'); return c; })
-      .catch((e) => { console.warn('boat carousel off:', e); host.innerHTML = ''; host.className = ''; return null; });
+      .catch((e) => { console.warn('boat carousel off:', e); host.innerHTML = ''; host.className = ''; sec.classList.remove('has-fleet'); return null; });
   };
   const fleetOff = () => { flush(); const p = fleetP; fleetP = null; if (p) p.then((c) => c && c.dispose()); };
   const setOpen = (open) => {
@@ -418,12 +421,12 @@ function inGameMenu() {
     const p = current(), tiles = body.querySelector('.fm-tiles[aria-label="Lake"]');
     if (p.game !== 'lake' || !tiles || worldP) return;
     const host = document.createElement('div'), sec = tiles.closest('.fm-sec');
-    tiles.before(host);
+    host.className = 'fm-world-g'; tiles.before(host); sec.classList.add('has-world');
     const mine = worldP = import('./worldMap.js')
       .then((m) => m.createWorldMap(host, { places: places(), selected: p.lake, current: p.lake,
         action: { label: 'Sail here', note: 'reloads', onGo: (id) => go({ ...current(), lake: id }) } }))
       .then((w) => { if (worldP !== mine) { w.dispose(); return null; } sec.classList.add('has-world'); return w; })
-      .catch((e) => { console.warn('world map off:', e); host.remove(); return null; });
+      .catch((e) => { console.warn('world map off:', e); host.remove(); sec.classList.remove('has-world'); return null; });
   }).observe(root, { attributes: true, attributeFilter: ['hidden'] });
 }
 
