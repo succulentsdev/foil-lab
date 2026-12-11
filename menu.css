@@ -123,6 +123,17 @@ body.fm-on-title #veil{display:none}
 .fm-sail:hover{filter:brightness(1.07);box-shadow:0 10px 30px rgba(230,126,34,.45)}
 .fm-sail:active{transform:scale(.97)}
 .fm-sail:disabled{filter:saturate(.6);cursor:progress}
+.fm-sail[hidden]{display:none!important}
+.fm-next .fm-ico{width:18px;height:18px}
+/* setup steps: where, then boat */
+.fm-steps{display:flex;gap:6px;margin:0 0 0 auto;padding:0;list-style:none;counter-reset:fm-step}
+.fm-steps li{counter-increment:fm-step;display:flex;align-items:center;gap:7px;height:32px;padding:0 12px 0 6px;border-radius:999px;border:1px solid var(--line);
+  font-family:var(--f-ui);font-size:12.5px;font-weight:600;color:var(--muted)}
+.fm-steps li::before{content:counter(fm-step);display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:rgba(237,232,220,.1);font-size:11px}
+.fm-steps li.is-on{color:var(--ink);border-color:var(--accent-line,rgba(230,126,34,.5))}
+.fm-steps li.is-on::before{background:var(--accent);color:#1a0f05}
+.fm-steps li.is-done::before{content:"✓";background:rgba(230,126,34,.25);color:var(--accent)}
+@media (max-width:520px){.fm-steps li{padding:0 6px;font-size:0;gap:0}.fm-steps li::before{font-size:11px}}
 
 /* ------------------------------------------------ in game: gear + sheet */
 .fm-gear{display:flex;align-items:center;gap:7px;height:40px;padding:0 14px 0 11px;border-radius:12px;font-family:var(--f-ui);font-size:13px;font-weight:700;letter-spacing:.04em;color:var(--ink);pointer-events:auto;cursor:pointer}

@@ -23,6 +23,7 @@ let uid = 0;
 // height-map span and highest point (m) per place, for the card's model (relief is exaggerated so flat lakes still read)
 const DEM = { cda: [49.6, 1046], tahoe: [49.6, 1314], sfbay: [49.6, 748], garda: [49.6, 2778], hoodriver: [11.2, 666], ocean: [11.2, 27],
   sydney: [11.2, 100], goldengate: [11.2, 298], r2ak: [7.2, 1033] };
+const KIND = { cda: 'Lake', tahoe: 'Lake', garda: 'Lake', sfbay: 'Bay', goldengate: 'Bay', sydney: 'Harbour', hoodriver: 'River gorge', ocean: 'Open ocean', r2ak: 'Race route' };
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---- the chart as a picture: ocean, faint grid, land, coast, routes; finer layers painted over inside their boxes
@@ -35,17 +36,22 @@ const RINGS = LAYERS.map((l) => [...l.d.matchAll(/M(-?\d+) (-?\d+)l([^z]*)z/g)].
 function paintChart(cv, x0, y0, w, h) {
   const g = cv.getContext('2d'), sx = cv.width / w, sy = cv.height / h, P = (x, y) => [(x - x0) * sx, (y - y0) * sy];
   g.fillStyle = '#0a1727'; g.fillRect(0, 0, cv.width, cv.height);
-  g.strokeStyle = 'rgba(237,232,220,.05)'; g.lineWidth = 1;
-  const step = Math.pow(10, Math.floor(Math.log10(w / 4)));
-  for (let x = Math.ceil(x0 / step) * step; x < x0 + w; x += step) { g.beginPath(); g.moveTo(P(x, 0)[0], 0); g.lineTo(P(x, 0)[0], cv.height); g.stroke(); }
-  for (let y = Math.ceil(y0 / step) * step; y < y0 + h; y += step) { g.beginPath(); g.moveTo(0, P(0, y)[1]); g.lineTo(cv.width, P(0, y)[1]); g.stroke(); }
+  // graticule in whole degrees (30° on the world, finer as the view shrinks); the equator a little brighter
+  const span = w * 0.36, step = [30, 10, 5, 2, 1, 0.5, 0.25, 0.1].find((s) => span / s >= 3) || 0.1, L = Math.max(1, cv.width / 900);
+  g.lineWidth = 1;
+  for (let lo = Math.ceil((x0 * 0.36 - 180) / step) * step; lo <= (x0 + w) * 0.36 - 180; lo += step) {
+    g.strokeStyle = 'rgba(237,232,220,.055)'; g.beginPath(); g.moveTo(P(X(lo), 0)[0], 0); g.lineTo(P(X(lo), 0)[0], cv.height); g.stroke();
+  }
+  for (let la = -80; la <= 80; la += step) {
+    const y = Y(la); if (y < y0 || y > y0 + h) continue;
+    g.strokeStyle = la === 0 ? 'rgba(237,232,220,.12)' : 'rgba(237,232,220,.055)'; g.beginPath(); g.moveTo(0, P(0, y)[1]); g.lineTo(cv.width, P(0, y)[1]); g.stroke();
+  }
   g.lineJoin = 'round';
   LAYERS.forEach((l, li) => {
     const b = l.box;
     if (b && (b[2] < x0 || b[0] > x0 + w || b[3] < y0 || b[1] > y0 + h || w > (b[2] - b[0]) * 6)) return;
     g.save();
     if (b) { const [ax, ay] = P(b[0], b[1]), [bx, by] = P(b[2], b[3]); g.beginPath(); g.rect(ax, ay, bx - ax, by - ay); g.clip(); g.fillStyle = '#0a1727'; g.fill(); }
-    g.fillStyle = '#1f2e3e'; g.strokeStyle = 'rgba(237,232,220,.38)'; g.lineWidth = Math.max(1, cv.width / 900);
     for (const off of b ? [0] : [-1000, 0, 1000]) {
       g.beginPath();
       for (const r of RINGS[li]) {
@@ -55,7 +61,11 @@ function paintChart(cv, x0, y0, w, h) {
         for (let i = 0; i < r.length; i += 2) { const [px, py] = P(r[i] + off, r[i + 1]); if (i) g.lineTo(px, py); else g.moveTo(px, py); }
         g.closePath();
       }
-      g.fill(); g.stroke();
+      // shallow-water halo off the coast (two soft strokes under the land), then the land and a fine coastline
+      g.strokeStyle = 'rgba(72,150,200,.09)'; g.lineWidth = L * 7; g.stroke();
+      g.strokeStyle = 'rgba(96,176,222,.14)'; g.lineWidth = L * 3; g.stroke();
+      g.fillStyle = '#223244'; g.fill();
+      g.strokeStyle = 'rgba(237,232,220,.42)'; g.lineWidth = L; g.stroke();
     }
     g.restore();
   });
@@ -211,16 +221,21 @@ export async function createWorldMap(host, opts) {
         <g class="wm-grat">${[-60, -30, 0, 30, 60].map((la) => `<line x1="-1000" x2="2000" y1="${Y(la).toFixed(1)}" y2="${Y(la).toFixed(1)}"/>`).join('')}</g>
         ${routes}
       </svg>
+      <div class="wm-shade" aria-hidden="true"></div>
+      <span class="wm-count" aria-hidden="true">${places.length} places to sail</span>
+      <span class="wm-north" aria-hidden="true"><i></i>N</span>
       <div class="wm-pins" role="radiogroup" aria-label="Where to sail">
         ${places.map((p) => `<button type="button" class="wm-pin" data-wm-place="${p.id}" role="radio" aria-checked="false" aria-label="${esc(p.name)}, ${esc(p.sub)}"><i aria-hidden="true"></i><span class="wm-lbl">${esc(p.name)}</span></button>`).join('')}
       </div>
       <div class="wm-clusters"></div>
       <button type="button" class="wm-out" hidden aria-label="Zoom out"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M6.5 9h5M13 13l3.5 3.5"/></svg><span>World</span></button>
     </div>
+    <div class="wm-list" aria-label="Jump to a place">${places.map((p) => `<button type="button" class="wm-chip" data-wm-go="${p.id}" tabindex="-1">${esc(p.name)}</button>`).join('')}</div>
     <div class="wm-card" aria-live="polite"></div>`;
   const stage = host.querySelector('.wm-stage'), svg = host.querySelector('.wm-svg');
   const pinEl = Object.fromEntries([...host.querySelectorAll('.wm-pin')].map((b) => [b.dataset.wmPlace, b]));
   const clusterBox = host.querySelector('.wm-clusters'), out = host.querySelector('.wm-out'), card = host.querySelector('.wm-card');
+  const count = host.querySelector('.wm-count'), chips = [...host.querySelectorAll('.wm-chip')];
   const layers = [...host.querySelectorAll('.wm-layer')];
   try { gl = makeChart(stage); model = makeModel(); svg.style.display = 'none'; host.classList.add('wm-3d'); }
   catch (e) { if (gl) gl.dispose(); gl = model = null; console.warn('world map: flat chart (no WebGL)', e); }
@@ -307,6 +322,7 @@ export async function createWorldMap(host, opts) {
       clusterBox.appendChild(b);
     }
     out.hidden = !stack.length;
+    count.hidden = !!stack.length;
   }
   function settle() { regroup(view); draw(); labels(); }
 
@@ -332,14 +348,18 @@ export async function createWorldMap(host, opts) {
   function paintCard() {
     const p = byId[sel], here = cur() === sel;
     card.innerHTML = `<span class="wm-thumb${model ? ' wm-model' : ''}" style="background-image:url('${esc(p.img)}')" aria-hidden="true"></span>
-      <span class="wm-card-text"><span class="wm-card-name">${esc(p.name)}</span><span class="wm-card-sub">${esc(p.sub)}</span>
-        <span class="wm-card-geo">${deg(p.lat, 'N', 'S')} · ${deg(p.lon, 'E', 'W')}${DEM[p.id] ? ` · ${DEM[p.id][0]} km shown` : ''}</span></span>
+      <span class="wm-card-text"><span class="wm-card-kind">${esc(KIND[p.id] || 'Water')}</span><span class="wm-card-name">${esc(p.name)}</span><span class="wm-card-sub">${esc(p.sub)}</span>
+        <span class="wm-card-facts">${DEM[p.id] ? `<span>${Math.round(DEM[p.id][0])} km across</span>${DEM[p.id][1] > 60 ? `<span>${DEM[p.id][1].toLocaleString('en-US')} m peak</span>` : ''}` : ''}
+          <span class="wm-card-geo">${deg(p.lat, 'N', 'S')} · ${deg(p.lon, 'E', 'W')}</span></span></span>
       ${opts.action ? `<button type="button" class="wm-go"${here ? ' disabled' : ''}>${here ? 'Sailing here' : esc(opts.action.label)}${!here && opts.action.note ? `<small>${esc(opts.action.note)}</small>` : ''}</button>` : ''}`;
   }
   function select(pid, fromUser) {
     if (!byId[pid]) return;
     sel = pid;
     Object.entries(pinEl).forEach(([k, b]) => b.setAttribute('aria-checked', String(k === pid)));
+    chips.forEach((c) => c.classList.toggle('is-sel', c.dataset.wmGo === pid));
+    const chip = chips.find((c) => c.dataset.wmGo === pid);
+    if (chip && chip.parentNode.scrollTo) chip.parentNode.scrollTo({ left: chip.offsetLeft - chip.parentNode.clientWidth / 2 + chip.offsetWidth / 2, behavior: reduceMotion() ? 'auto' : 'smooth' });
     clusterBox.querySelectorAll('.wm-bubble').forEach((b, i) => b.classList.toggle('is-sel', groups.filter((g) => g.el)[i].members.some((p) => p.id === pid)));
     paintCard();
     if (model) {
@@ -358,6 +378,13 @@ export async function createWorldMap(host, opts) {
       // keyboard can land on a pin hidden in a bubble: zoom until it stands alone
       const g = groups.find((q) => q.el && q.members.some((p) => p.id === pid));
       if (g) zoomTo(fit(g.members), true, () => { if (pinEl[pid].hidden) { const g2 = groups.find((q) => q.el && q.members.some((p) => p.id === pid)); if (g2) zoomTo(fit(g2.members), true, () => hadFocus && pinEl[pid].focus({ preventScroll: true })); } else if (hadFocus) pinEl[pid].focus({ preventScroll: true }); });
+      return;
+    }
+    const chip = e.target.closest('.wm-chip');
+    if (chip) {
+      const pid = chip.dataset.wmGo, [px, py] = toPx(byId[pid], view);
+      if (!pinEl[pid].hidden && px > 20 && px < W - 20 && py > 20 && py < H - 20) { select(pid, true); return; }
+      if (stack.length) { stack = []; zoomTo({ ...WORLD }, null, () => pinEl[pid].click()); } else pinEl[pid].click();
       return;
     }
     if (e.target.closest('.wm-out')) zoomTo(stack[stack.length - 1] || WORLD, false);

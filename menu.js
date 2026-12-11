@@ -167,18 +167,20 @@ function showTitle() {
   <section class="fm-screen fm-setup" id="fm-setup" aria-labelledby="fm-setup-h" hidden>
     <header class="fm-bar">
       <button type="button" class="fm-icon-btn" id="fm-back" aria-label="Back to the title screen">${ico('back')}</button>
-      <div><p class="fm-eyebrow" id="fm-setup-eyebrow"></p><h2 class="fm-h" id="fm-setup-h">Set up your sail</h2></div>
+      <div><p class="fm-eyebrow" id="fm-setup-eyebrow"></p><h2 class="fm-h" id="fm-setup-h">Where to sail</h2></div>
+      <ol class="fm-steps" aria-label="Setup steps"><li data-step="where">Where</li><li data-step="boat">Boat</li></ol>
     </header>
     <div class="fm-scroll">
-      <section class="fm-sec" aria-labelledby="fm-h-boat"><h3 class="fm-sec-h" id="fm-h-boat">Boat</h3>
+      <section class="fm-sec" data-step="where" aria-labelledby="fm-h-where"><h3 class="fm-sec-h" id="fm-h-where">Where</h3><div id="fm-world" hidden></div><div id="fm-where"></div></section>
+      <section class="fm-sec" data-step="boat" aria-labelledby="fm-h-boat"><h3 class="fm-sec-h" id="fm-h-boat">Boat</h3>
         <div id="fm-fleet"></div>
         <div class="fm-boats" role="radiogroup" aria-labelledby="fm-h-boat">${boatCards(p.boat)}</div></section>
-      <section class="fm-sec" aria-labelledby="fm-h-where"><h3 class="fm-sec-h" id="fm-h-where">Where</h3><div id="fm-world" hidden></div><div id="fm-where"></div></section>
-      <section class="fm-sec" aria-labelledby="fm-h-gfx"><h3 class="fm-sec-h" id="fm-h-gfx">Graphics</h3>${gfxOpts(p.gfx)}</section>
-      <section class="fm-sec" aria-labelledby="fm-h-look"><h3 class="fm-sec-h" id="fm-h-look">Look</h3>${lookOpts(p.look)}</section>
+      <section class="fm-sec" data-step="boat" aria-labelledby="fm-h-gfx"><h3 class="fm-sec-h" id="fm-h-gfx">Graphics</h3>${gfxOpts(p.gfx)}</section>
+      <section class="fm-sec" data-step="boat" aria-labelledby="fm-h-look"><h3 class="fm-sec-h" id="fm-h-look">Look</h3>${lookOpts(p.look)}</section>
     </div>
     <footer class="fm-sailbar">
       <p class="fm-sum" id="fm-sum"></p>
+      <button type="button" class="fm-sail fm-next" id="fm-next"><span>Pick a boat</span>${ico('back', 'fm-ico fm-flip')}</button>
       <button type="button" class="fm-sail" id="fm-sail">${ico('sail')}<span>Sail</span></button>
     </footer>
   </section>`;
@@ -187,26 +189,39 @@ function showTitle() {
   const title = $('fm-title'), setup = $('fm-setup');
   const sum = () => {
     const where = p.game === 'fantasy' ? mapName(FANTASY_MAPS.find((m) => m.id === p.map)) : lakeName(p.lake);
-    $('fm-sum').innerHTML = `<b>${esc(BOAT_CLASSES[p.boat].name)}</b><span>${esc(where)} · ${GFX[p.gfx].name}</span>`;
+    $('fm-sum').innerHTML = step === 'where' ? `<b>${esc(where)}</b><span>Next: pick your boat</span>`
+      : `<b>${esc(BOAT_CLASSES[p.boat].name)}</b><span>${esc(where)} · ${GFX[p.gfx].name}</span>`;
   };
+  // setup is two steps: where (the world map or fantasy map tiles), then boat (the 3D boat row, graphics, look)
+  let step = 'where';
   const show = (screen) => {
     title.hidden = screen !== 'title';
-    setup.hidden = screen !== 'setup';
-    if (screen === 'setup') {
-      $('fm-setup-eyebrow').textContent = GAMES[p.game].name;
-      $('fm-where').innerHTML = whereTiles(p.game, p);
+    setup.hidden = screen === 'title';
+    if (screen !== 'title') {
+      step = screen === 'boat' ? 'boat' : 'where';
+      setup.dataset.step = step;
+      setup.querySelectorAll('[data-step]').forEach((el) => {
+        if (el.tagName === 'LI') { el.classList.toggle('is-on', el.dataset.step === step); el.classList.toggle('is-done', step === 'boat' && el.dataset.step === 'where'); }
+        else el.hidden = el.dataset.step !== step;
+      });
+      $('fm-next').hidden = step !== 'where';
+      $('fm-sail').hidden = step !== 'boat';
+      $('fm-setup-eyebrow').textContent = `${GAMES[p.game].name} · Step ${step === 'where' ? 1 : 2} of 2`;
+      $('fm-setup-h').textContent = step === 'where' ? (p.game === 'fantasy' ? 'Pick a map' : 'Where to sail') : 'Pick your boat';
+      if (!$('fm-where').childElementCount) $('fm-where').innerHTML = whereTiles(p.game, p);
       $('fm-h-where').textContent = p.game === 'fantasy' ? 'Map' : 'Lake';
       sum();
       setup.querySelector('.fm-scroll').scrollTop = 0;
-      const sel = setup.querySelector('.fm-boats [aria-checked="true"]');
-      if (sel) toStart(sel, 20);
-      fleet();
-      world();
+      if (step === 'boat') {
+        const sel = setup.querySelector('.fm-boats [aria-checked="true"]');
+        if (sel) toStart(sel, 20);
+        fleet();
+      } else world();
     } else if (setupSeen && document.activeElement && setup.contains(document.activeElement)) {   // keyboard: back on the card you left
       const g = title.querySelector(`[data-game="${p.game}"]`);
       if (g) g.focus({ preventScroll: true });
     }
-    if (screen === 'setup') setupSeen = true;
+    if (screen !== 'title') setupSeen = true;
   };
   let setupSeen = false;
   // the 3D boat row (boatCarousel.js) replaces the cards once it runs; without WebGL the cards stay
@@ -226,16 +241,18 @@ function showTitle() {
       .catch((e) => { console.warn('world map off:', e); host.innerHTML = ''; host.className = ''; worldP = null; return null; });
     worldP.then((w) => { if (w && p.game === 'lake') { w.select(p.lake); sec.classList.add('has-world'); } });
   };
+  const toBoat = () => { try { history.pushState({ fm: 'boat' }, ''); } catch (_e) { /* no history */ } show('boat'); };
   root.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
     if (t.dataset.game) {
+      if (p.game !== t.dataset.game) $('fm-where').innerHTML = '';
       p.game = t.dataset.game;
       try { history.pushState({ fm: 'setup' }, ''); } catch (_e) { /* no history */ }
       show('setup');
     } else if (t.id === 'fm-back') {
-      if (history.state && history.state.fm === 'setup') history.back(); else show('title');
-    } else if (t.dataset.boat) { p.boat = t.dataset.boat; check(root, 'boat', p.boat); sum(); }
+      if (history.state && (history.state.fm === 'setup' || history.state.fm === 'boat')) history.back(); else show(step === 'boat' ? 'setup' : 'title');
+    } else if (t.id === 'fm-next') toBoat(); else if (t.dataset.boat) { p.boat = t.dataset.boat; check(root, 'boat', p.boat); sum(); }
     else if (t.dataset.lake) { p.lake = t.dataset.lake; check(root, 'lake', p.lake); sum(); }
     else if (t.dataset.map) { p.map = t.dataset.map; check(root, 'map', p.map); sum(); }
     else if (t.dataset.gfx) { p.gfx = t.dataset.gfx; check(root, 'gfx', p.gfx); sum(); }
@@ -243,12 +260,13 @@ function showTitle() {
     else if (t.id === 'fm-sail') { t.disabled = true; t.querySelector('span').textContent = 'Rigging…'; sail(p); }
   });
   roving(root);
-  window.addEventListener('popstate', () => show(history.state && history.state.fm === 'setup' ? 'setup' : 'title'));
+  const fromHistory = () => (history.state && history.state.fm === 'boat' ? 'boat' : history.state && history.state.fm === 'setup' ? 'setup' : 'title');
+  window.addEventListener('popstate', () => show(fromHistory()));
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && !setup.hidden) $('fm-back').click();
-    else if (e.key === 'Enter' && !setup.hidden && !(e.target.closest && e.target.closest('button'))) $('fm-sail').click();
+    else if (e.key === 'Enter' && !setup.hidden && !(e.target.closest && e.target.closest('button'))) $(step === 'where' ? 'fm-next' : 'fm-sail').click();
   });
-  show(history.state && history.state.fm === 'setup' ? 'setup' : 'title');
+  show(fromHistory());
 }
 
 // ---------------------------------------------------------------- in game
