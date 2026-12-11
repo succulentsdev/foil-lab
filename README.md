@@ -86,6 +86,13 @@ lighthouses, forts, skylines). The ocean level starts in the Deep ocean water pr
 Coastlines are stylised, not surveyed. To add a harbour: an entry in `areas.js` and in
 `tools/bake_area_dem.py` AREAS (same origin and bearing), then its block in `harbors.json`.
 
+**San Diego Bay** (`?lake=sandiego`) is ported from the Unity port (FoilLabUnity `Tools/VenueBake`): the terrain PNGs are its
+real DEM + OSM shoreline bake (same format, so it is not in `bake_area_dem.py`), `assets/skylines/sandiego.bin` is its OSM
+building skyline (FLSK, ~7,950 footprints extruded by `harbors.js`), plus the Coronado Bridge, USS Midway, Old and New Point Loma
+lights and three marinas kept clear of the race legs. The race (`areas.js` `race`, timed by `r2ak.js`) is Navy Pier → Coronado
+Ferry → under the Coronado Bridge → South Bay, with the WNW sea breeze (wind always blows from +z = bearing + 90 = 292.5°).
+`trees: 0.02` thins the conifer forest for the dry urban shore. Data: © OpenStreetMap contributors (ODbL), AWS Terrain Tiles.
+
 **Race to Alaska** (`?lake=r2ak`): Port Townsend → Victoria → Seymour Narrows →
 Bella Bella → Ketchikan, compressed into one channel. Sail through the start
 gate to start the clock; the light beam marks the next gate. The checked-in

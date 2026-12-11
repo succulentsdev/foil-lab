@@ -385,7 +385,7 @@ export function start(opts = {}) {
   // Race to Alaska (?lake=r2ak): gates + clock (r2ak.js); the boat starts just short of the start line
   if (AREA.race && !LAB) load('r2ak').then((mod) => {
     if (!mod || typeof mod.createRace !== 'function') return;
-    const r = safe('createRace', () => mod.createRace(scene, { gates: AREA.race.gates, toast: (t, o) => ui.toast(t, o), doc }));
+    const r = safe('createRace', () => mod.createRace(scene, { gates: AREA.race.gates, tag: AREA.race.tag, toast: (t, o) => ui.toast(t, o), doc }));
     if (!r) return;
     race = r;
     onBothLayers(r.group);

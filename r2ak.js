@@ -1,7 +1,7 @@
 // r2ak.js — Race to Alaska level (?lake=r2ak): Port Townsend → Victoria → Seymour Narrows → Bella Bella → Ketchikan,
 // compressed into one channel (areas.js AREAS.r2ak.race.gates, terrain from tools/bake_area_dem.py r2ak).
 //
-// export createRace(scene, { gates, toast(text, opts), doc }) ->
+// export createRace(scene, { gates, toast(text, opts), doc, tag }) ->   tag: HUD name for other areas' races (best time kept per tag)
 //   { group, startPose(), update(pos, shift, t), show(on), dispose }
 // Gates are in the terrain's UNSLID frame (world m); update() takes the boat's world position and terrain.shift
 // (world = unslid + shift, as buoys/landmarks). Sailing through the start gate (re)starts the clock; the other
@@ -30,6 +30,7 @@ function banner(doc, text, sub) {
 export function createRace(scene, opts = {}) {
   const doc = opts.doc || (typeof document !== 'undefined' ? document : null);
   const toast = typeof opts.toast === 'function' ? opts.toast : () => {};
+  const TAG = opts.tag || 'R2AK', R2AK = TAG === 'R2AK', bestKey = R2AK ? BEST_KEY : `foillab.race.${TAG.toLowerCase().replace(/\W+/g, '-')}.best`;
   const G = (opts.gates || []).map((g) => ({ ...g, x: g.x * WORLD_SCALE, z: g.z * WORLD_SCALE }));
   const group = new THREE.Group(); group.name = 'r2ak';
   if (G.length < 2) return { group, startPose: () => null, update() {}, show() {}, dispose() {} };
@@ -70,7 +71,7 @@ export function createRace(scene, opts = {}) {
     doc.body.appendChild(hud);
   }
   let best = NaN;
-  try { best = parseFloat(localStorage.getItem(BEST_KEY)); } catch (e) { /* storage off */ }
+  try { best = parseFloat(localStorage.getItem(bestKey)); } catch (e) { /* storage off */ }
 
   // state: next = index of the gate to sail through (0 = start), t0 = clock start, done = finish time
   let next = 0, t0 = NaN, done = NaN, lastHud = -1, lastText = '', inStart = false;
@@ -95,15 +96,15 @@ export function createRace(scene, opts = {}) {
     inStart = atStart;
     if (gun) {   // into the start gate: the gun (again)
       t0 = t; done = NaN; splits.length = 0; setNext(1);
-      toast(`R2AK — go! ${G.length - 1} gates to ${G[G.length - 1].name}.`, { ms: 3000 });
+      toast(`${TAG} — go! ${G.length - 1} gates to ${G[G.length - 1].name}.`, { ms: 3000 });
     } else if (next > 0 && next < G.length && pass(G[next], x, z)) {
       const g = G[next], el = t - t0;
       splits.push(el);
       if (g.kind === 'finish') {
         done = el;
         const pb = !(best <= el);
-        if (pb) { best = el; try { localStorage.setItem(BEST_KEY, String(el)); } catch (e) { /* storage off */ } }
-        toast(pb ? `${g.name}! ${fmt(el)} — the $10,000 is yours (new best).` : `${g.name} in ${fmt(el)} — steak knives. Best ${fmt(best)}.`, { tone: 'info', ms: 7000 });
+        if (pb) { best = el; try { localStorage.setItem(bestKey, String(el)); } catch (e) { /* storage off */ } }
+        toast(!R2AK ? `${g.name}! ${fmt(el)}${pb ? ' (new best)' : ` · best ${fmt(best)}`}.` : pb ? `${g.name}! ${fmt(el)} — the $10,000 is yours (new best).` : `${g.name} in ${fmt(el)} — steak knives. Best ${fmt(best)}.`, { tone: 'info', ms: 7000 });
         setNext(G.length);
       } else {
         toast(`${g.name} · ${fmt(el)}`, { ms: 2600 });
@@ -113,9 +114,9 @@ export function createRace(scene, opts = {}) {
     if (hud && (t - lastHud > 0.2 || t < lastHud)) {
       lastHud = t;
       let s;
-      if (next === 0) s = `R2AK · sail through the start at ${G[0].name}${Number.isFinite(best) ? ` · best ${fmt(best)}` : ''}`;
-      else if (next >= G.length) s = `R2AK · finished ${fmt(done)} · back through the start to race again`;
-      else { const g = G[next]; s = `R2AK · ${next}/${G.length - 1} ${g.name} · ${(Math.hypot(x - g.x, z - g.z) / 1000).toFixed(2)} km · ${fmt(t - t0)}`; }
+      if (next === 0) s = `${TAG} · sail through the start at ${G[0].name}${Number.isFinite(best) ? ` · best ${fmt(best)}` : ''}`;
+      else if (next >= G.length) s = `${TAG} · finished ${fmt(done)} · back through the start to race again`;
+      else { const g = G[next]; s = `${TAG} · ${next}/${G.length - 1} ${g.name} · ${(Math.hypot(x - g.x, z - g.z) / 1000).toFixed(2)} km · ${fmt(t - t0)}`; }
       if (s !== lastText) { lastText = s; hud.textContent = s; }
     }
   }

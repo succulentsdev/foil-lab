@@ -58,5 +58,18 @@
       { "k": "lighthouse", "at": [37.8157, -122.5295], "h": 11, "r": 2.4, "name": "Point Bonita Light", "bands": 0 },
       { "k": "lighthouse", "at": [37.8247, -122.4793], "h": 11, "r": 2.2, "name": "Lime Point Light", "bands": 0 }
     ]
+  },
+  "sandiego": {
+    "_doc": "Ported from the Unity port (FoilLabUnity Tools/VenueBake + Runtime/Landmarks/VenueProps.cs). Terrain is the real DEM + OSM shoreline bake (assets/areas/sandiego-*.png), not ops/hills, so it is not in tools/bake_area_dem.py AREAS. Skyline: OSM footprints (ODbL).",
+    "landmarks": [
+      { "k": "skyline", "src": "skylines/sandiego.bin", "at": [32.7157, -117.1611], "name": "Downtown San Diego" },
+      { "k": "girder", "at": [32.6905, -117.1535], "axis": 50, "curve": 60, "navSpan": 201, "clearance": 61, "width": 20, "maxSpan": 140, "name": "Coronado Bridge" },
+      { "k": "carrier", "at": [32.7137, -117.1751], "heading": 268, "name": "USS Midway" },
+      { "k": "lighthouse", "at": [32.6722, -117.2409], "h": 7, "r": 1.8, "house": [11, 8, 6], "name": "Old Point Loma Lighthouse" },
+      { "k": "skeleton", "at": [32.6650, -117.2425], "h": 21, "name": "New Point Loma Light" },
+      { "k": "marina", "at": [32.7165, -117.2290], "heading": 300, "len": 420, "seed": 11, "name": "Shelter Island basin" },
+      { "k": "marina", "at": [32.7250, -117.2050], "heading": 290, "len": 380, "seed": 12, "name": "Harbor Island West" },
+      { "k": "marina", "at": [32.7060, -117.1655], "heading": 200, "len": 260, "seed": 13, "name": "Marriott Marina" }
+    ]
   }
 }
