@@ -68,7 +68,9 @@ body.fm-on-title #veil{display:none}
   .fm-boat[aria-checked="true"]:hover,.fm-tile[aria-checked="true"]:hover,.fm-gfx-opt[aria-checked="true"]:hover{border-color:var(--accent)!important;background:var(--accent-soft)}}
 
 /* 3D boat row (boatCarousel.js): true-scale fleet floating in space; the cards stay as the fallback */
-.has-fleet .fm-boats{display:none}
+.fm-sec.has-fleet .fm-boats{display:none!important}
+/* in game the 3D row is the whole boat picker: no class boxes under it */
+.fm-sheet .fm-fleet-strip{display:none}
 .fm-sec.has-world .fm-tiles[aria-label="Lake"]{display:none}
 /* while the 3D boat row / world map load: a quiet placeholder where they will appear, not the fallback cards */
 .has-fleet #fm-fleet:empty,.has-fleet #fm-fleet-g:empty,.has-world #fm-world:not([hidden]):empty,.has-world .fm-world-g:empty{display:grid;place-items:center;border-radius:20px;
