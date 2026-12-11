@@ -283,7 +283,7 @@ SX = LOA / 11.80
 X_STERN, X_BOW = -LOA / 2, LOA / 2
 FORWARD_HULL = "reference"
 BOW_REV = 0.02   # v10: near-vertical stem
-R_FORE = 0.90 if FORWARD_HULL == "reference" else 0.10   # v10: tight forefoot radius over the last ~8 % of LOA
+R_FORE = 0.32 if FORWARD_HULL == "reference" else 0.10   # v11: ~0.25 m forefoot under a full-depth stem (side-profile render)
 R_TOP = 0.06 if FORWARD_HULL == "reference" else 0.0    # v10: near-square deck-to-stem knuckle (full-depth bow)
 RF = 0.04   # v11: tighter transom round-over (0.10 folded the deck-edge lip at the wider transom corners)
 
@@ -307,10 +307,13 @@ def _st(vals):
 # ~8 % by the R_FORE radius into a near-vertical blunt stem; aft of the arm a straight diagonal run up to a shallow
 # transom. Sheer eases down toward the stem under a turtle-back foredeck crown (Z_DECK_ST); the upper chine
 # sweeps down from the sheer near midships toward the forefoot (F_CHINE_ST).
-Z_SHEER_ST = [0.900, 0.950, 0.990, 1.020, 1.040, 1.050, 1.055, 1.050, 1.035, 1.015, 0.990]
-Z_KEEL_ST  = [0.450, 0.288, 0.126, -0.037, -0.199, -0.280, -0.280, -0.278, -0.272, -0.262, -0.250]
-Z_DECK_ST  = [0.010, 0.025, 0.055, 0.075, 0.065, 0.080, 0.110, 0.150, 0.185, 0.200, 0.120]
-F_CHINE_ST = [0.62, 0.62, 0.62, 0.62, 0.62, 0.62, 0.58, 0.52, 0.45, 0.37, 0.30]
+# v12: traced from Grant's side-profile render (Dec 11; 85 px/m, crown top ~1.07 m amidships, keel within 2 cm): deck level forward of
+# x/L 0.3 and dropping ~0.5 m to the transom; keel deepest (-0.53) just forward of midships, a full-depth plumb bow
+# turned only by a small forefoot radius, a straight run up to a ~0.28 m transom; chine low (≈0.15-0.2 m) amidships
+Z_SHEER_ST = [0.536, 0.735, 0.911, 0.985, 1.010, 1.020, 1.020, 1.020, 1.010, 0.975, 0.900]
+Z_KEEL_ST  = [0.253, 0.118, -0.023, -0.154, -0.267, -0.370, -0.525, -0.530, -0.505, -0.450, -0.380]
+Z_DECK_ST  = [0.010, 0.025, 0.055, 0.060, 0.050, 0.055, 0.055, 0.060, 0.075, 0.090, 0.100]
+F_CHINE_ST = [0.21, 0.25, 0.30, 0.38, 0.43, 0.45, 0.43, 0.47, 0.57, 0.67, 0.95]
 SCOOP = _st([0.0] * 11)
 DECK_CROWN_SHARE = 0.6
 
@@ -535,7 +538,7 @@ def flank_s_at(x, z):
 
 
 def foil_z():
-    return chine_z(X_FOIL) - 0.10
+    return 0.444512   # v11: pinned to the v10 cant axis height (the traced chine is ~0.3 m lower)
 
 
 def pocket_w(x, z):
