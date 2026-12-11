@@ -62,7 +62,7 @@
   "sandiego": {
     "_doc": "Ported from the Unity port (FoilLabUnity Tools/VenueBake + Runtime/Landmarks/VenueProps.cs). Terrain is the real DEM + OSM shoreline bake (assets/areas/sandiego-*.png), not ops/hills, so it is not in tools/bake_area_dem.py AREAS. Skyline: OSM footprints (ODbL).",
     "landmarks": [
-      { "k": "skyline", "src": "skylines/sandiego.bin", "at": [32.7157, -117.1611], "name": "Downtown San Diego" },
+      { "k": "skyline", "src": "skylines/sandiego.bin", "detail": "skylines/sandiego-detail.bin.gz", "at": [32.7157, -117.1611], "name": "Downtown San Diego" },
       { "k": "girder", "at": [32.6905, -117.1535], "axis": 50, "curve": 60, "navSpan": 201, "clearance": 61, "width": 20, "maxSpan": 140, "name": "Coronado Bridge" },
       { "k": "carrier", "at": [32.7137, -117.1751], "heading": 268, "name": "USS Midway" },
       { "k": "lighthouse", "at": [32.6722, -117.2409], "h": 7, "r": 1.8, "house": [11, 8, 6], "name": "Old Point Loma Lighthouse" },

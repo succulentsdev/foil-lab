@@ -91,7 +91,11 @@ real DEM + OSM shoreline bake (same format, so it is not in `bake_area_dem.py`),
 building skyline (FLSK, ~7,950 footprints extruded by `harbors.js`), plus the Coronado Bridge, USS Midway, Old and New Point Loma
 lights and three marinas kept clear of the race legs. The race (`areas.js` `race`, timed by `r2ak.js`) is Navy Pier → Coronado
 Ferry → under the Coronado Bridge → South Bay, with the WNW sea breeze (wind always blows from +z = bearing + 90 = 292.5°).
-`trees: 0.02` thins the conifer forest for the dry urban shore. Data: © OpenStreetMap contributors (ODbL), AWS Terrain Tiles.
+`trees: 0.02` thins the conifer forest for the dry urban shore. The detailed downtown (setbacks, stepped and pyramid tops, window
+decals) is the Unity port's OSM2World bake, `assets/skylines/sandiego-detail.bin.gz` (FLDT, its `bake_venue_detail.py`, ~100k
+triangles, 15 meshes, one per texture under `assets/skylines/detail/`): it loads after the scene is up and replaces the boxes listed
+in `sandiego-detail.json`; if it can't load, the boxes stay. Data: © OpenStreetMap contributors (ODbL), AWS Terrain Tiles; detail
+meshes by OSM2World (MIT); textures from ambientCG (CC0) and OSM2World (MIT).
 
 **Race to Alaska** (`?lake=r2ak`): Port Townsend → Victoria → Seymour Narrows →
 Bella Bella → Ketchikan, compressed into one channel. Sail through the start
