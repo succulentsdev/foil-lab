@@ -324,12 +324,16 @@ export function start(opts = {}) {
     if (!mod || typeof mod.createLandmarks !== 'function' || !terrain) return null;
     const lm = safe('createLandmarks', () => mod.createLandmarks(scene, { area: AREA, heightAt, isWater, distanceToShore, quality: FAST_DEV ? 'low' : quality, patchGround: isFn(terrain, 'patchGround') ? terrain.patchGround : undefined }));
     if (!lm) return null;
+    const adopt = (root) => {   // near + far pass, underwater tint, reflections, Firewatch look; also for parts added later (lm.onAdd)
+      onBothLayers(root);
+      if (isFn(env, 'tintUnderwater')) safe('env.tintUnderwater(landmarks)', () => env.tintUnderwater(root));
+      if (isFn(env, 'invalidatePlanarCache')) env.invalidatePlanarCache();
+      if (fw && fw.enabled && fw.patchObject) fw.patchObject(root);
+    };
     if (lm.group) {
       if (!lm.group.parent) scene.add(lm.group);
-      onBothLayers(lm.group);
-      if (isFn(env, 'tintUnderwater')) safe('env.tintUnderwater(landmarks)', () => env.tintUnderwater(lm.group));
-      if (isFn(env, 'invalidatePlanarCache')) env.invalidatePlanarCache();
-      if (fw && fw.enabled && fw.patchObject) fw.patchObject(lm.group);
+      adopt(lm.group);
+      lm.onAdd = adopt;
     }
     landmarks = lm;
     // keep terrain trees out of buildings and off the docks/boardwalk

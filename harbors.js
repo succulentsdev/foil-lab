@@ -76,6 +76,30 @@ function readDetail(buf) {
   return d;
 }
 
+// box-skyline facade: a 4 bays x 4 floors tile of windows (FACADE_W x FACADE_H world m), glass shade varied per window;
+// the emissive map lights about half the windows, so Night mode glows windows and not whole walls. Tinted by the vertex colour.
+const FACADE_W = 12, FACADE_H = 10;
+let FACADE = null;
+function facadeTextures() {
+  if (FACADE) return FACADE;
+  const N = 128, B = N / 4, col = new Uint8Array(N * N * 4), emi = new Uint8Array(N * N * 4), R = rng(5);
+  for (let fy = 0; fy < 4; fy++) for (let bx = 0; bx < 4; bx++) {
+    const lit = R() < 0.45, shade = 0.7 + R() * 0.6, warm = R();
+    for (let y = 0; y < B; y++) for (let x = 0; x < B; x++) {
+      const u = x / B, v = y / B, i = ((fy * B + y) * N + bx * B + x) * 4;
+      if (u > 0.14 && u < 0.86 && v > 0.22 && v < 0.84) {   // pane, a little lighter toward the top (sky reflection)
+        const g = (52 + 60 * (v - 0.22)) * shade;
+        col[i] = Math.min(255, g * 0.82); col[i + 1] = Math.min(255, g * 0.94); col[i + 2] = Math.min(255, g * 1.12);
+        if (lit) { emi[i] = 255; emi[i + 1] = 200 + 40 * warm; emi[i + 2] = 140 + 60 * warm; }
+      } else { const e = (u < 0.03 || v < 0.03) ? 196 : 226; col[i] = e; col[i + 1] = e - 3; col[i + 2] = e - 9; }   // wall, darker joints
+      col[i + 3] = 255; emi[i + 3] = 255;
+    }
+  }
+  const tex = (a) => { const t = new THREE.DataTexture(a, N, N, THREE.RGBAFormat); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
+  return (FACADE = { map: tex(col), emissiveMap: tex(emi) });
+}
+
 // box kit (as the Unity port's MeshKit): oriented boxes in world m, one InstancedMesh, linear colours
 function boxKit() {
   const items = [], up = new THREE.Vector3(0, 1, 0);
@@ -135,7 +159,7 @@ export function createLandmarks(scene, opts = {}) {
     fetchDetail(L.detail).then((buf) => {
       if (disposed) return;
       const d = readDetail(buf); if (d.skyBytes !== skyBytes) throw new Error('detail bake is stale against its skyline bake');
-      const tl = new THREE.TextureLoader(), mats = [];
+      const tl = new THREE.TextureLoader(), mats = [], dg = new THREE.Group(); dg.name = `${L.name || 'skyline'} detail`;
       d.tex.forEach((t, ti) => {
         const ps = d.parts.filter((p) => p.t === ti); if (!ps.length) return;
         const nv = ps.reduce((a, p) => a + p.nv, 0), ni = ps.reduce((a, p) => a + p.idx.length, 0);
@@ -155,8 +179,12 @@ export function createLandmarks(scene, opts = {}) {
         if (t.overlay) Object.assign(m, { alphaTest: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });   // window decals 4 cm proud of their wall
         night.push(m); mats.push(m);
         const o = new THREE.Mesh(g, m); o.name = `${L.name || 'skyline'} detail ${t.name || 'plain'}`;
-        o.castShadow = !t.overlay; o.receiveShadow = true; o.userData.nearOnly = false; group.add(o);
+        o.castShadow = !t.overlay; o.receiveShadow = true; o.userData.nearOnly = false;
+        if (coveredBoxes[0]) o.layers.mask = coveredBoxes[0].layers.mask;   // the app draws far scenery in a second (far layer) pass
+        dg.add(o);
       });
+      group.add(dg);
+      if (typeof api.onAdd === 'function') api.onAdd(dg);   // app.js: far layer, underwater tint, reflections, Firewatch look
       for (const o of coveredBoxes) o.visible = false;
       if (api.mode) api.setMode(api.mode);
       group.updateMatrixWorld(true);
@@ -248,6 +276,7 @@ export function createLandmarks(scene, opts = {}) {
       const bs = readSkyline(buf), CHUNK = 500, SKIRT = 1.5, minH = opts.quality === 'low' ? 12 : 0, chunks = new Map();
       const DC = DETAIL_COVERED[L.detail], covered = new Set(DC && DC.skyBytes === buf.byteLength ? DC.covered : []);   // boxes the detailed downtown replaces: own chunks, hidden once it loads
       const lin = (u) => { u /= 255; return u <= 0.04045 ? u / 12.92 : Math.pow((u + 0.055) / 1.055, 2.4); };
+      const hh0 = (bi) => (Math.imul(bi + 1, 2654435761) >>> 0) >>> 7;
       bs.forEach((b, bi) => {
         let f = b.foot; if (f.length < 3 || b.h < minH) return;
         let area = 0; for (let i = 0; i < f.length; i++) { const a = f[i], c = f[(i + 1) % f.length]; area += a.x * c.y - c.x * a.y; }
@@ -261,7 +290,7 @@ export function createLandmarks(scene, opts = {}) {
         if (wet === f.length) bot = Math.min(bot, -1.5);   // pier pilings reach into the water
         if (!(top > bot + 0.5)) return;
         const key = `${Math.floor(cx / CHUNK)},${Math.floor(cz / CHUNK)}${covered.has(bi) ? 'd' : ''}`;
-        let B = chunks.get(key); if (!B) chunks.set(key, (B = { p: [], n: [], c: [], d: covered.has(bi) }));
+        let B = chunks.get(key); if (!B) chunks.set(key, (B = { p: [], n: [], c: [], uv: [], rp: [], rn: [], rc: [], d: covered.has(bi) }));
         let col;
         if (b.rgb[0] + b.rgb[1] + b.rgb[2] > 0) col = b.rgb.map(lin);
         else {
@@ -269,11 +298,14 @@ export function createLandmarks(scene, opts = {}) {
           col = b.h > 60 ? ((hh & 1) ? GLASS_LIGHT : GLASS) : b.h > 25 ? ((hh & 3) ? CONCRETE : GLASS) : LOWRISE[(hh >>> 3) % LOWRISE.length];
         }
         const foot = col.map((u) => u * 0.55), roof = col.map((u) => u * 0.72);
-        const tri = (a, b2, c, n, ca, cb, cc) => { B.p.push(...a, ...b2, ...c); B.n.push(...n, ...n, ...n); B.c.push(...ca, ...cb, ...cc); };
-        for (let i = 0; i < f.length; i++) {   // walls, darker at the foot
+        const tri = (a, b2, c, n, ca, cb, cc) => { B.rp.push(...a, ...b2, ...c); B.rn.push(...n, ...n, ...n); B.rc.push(...ca, ...cb, ...cc); };   // roofs (no facade)
+        const wall = (a, b2, c, n, ca, cb, cc, ua, ub, uc) => { B.p.push(...a, ...b2, ...c); B.n.push(...n, ...n, ...n); B.c.push(...ca, ...cb, ...cc); B.uv.push(...ua, ...ub, ...uc); };
+        const vb = (bot - gMean) / FACADE_H, vt = (top - gMean) / FACADE_H;   // floors count up from the ground
+        let s0 = (hh0(bi) % 4) * 3;   // stagger the window grid per building
+        for (let i = 0; i < f.length; i++) {   // walls, darker at the foot, with the facade tile in world m
           const a = f[i], c = f[(i + 1) % f.length], dx = c.x - a.x, dz = c.y - a.y, l = Math.hypot(dx, dz); if (l < 1e-2) continue;
-          const n = [-dz / l, 0, dx / l], A0 = [a.x, bot, a.y], C0 = [c.x, bot, c.y], C1 = [c.x, top, c.y], A1 = [a.x, top, a.y];
-          tri(A0, C0, C1, n, foot, foot, col); tri(A0, C1, A1, n, foot, col, col);
+          const n = [-dz / l, 0, dx / l], A0 = [a.x, bot, a.y], C0 = [c.x, bot, c.y], C1 = [c.x, top, c.y], A1 = [a.x, top, a.y], ua = s0 / FACADE_W, uc = (s0 += l) / FACADE_W;
+          wall(A0, C0, C1, n, foot, foot, col, [ua, vb], [uc, vb], [uc, vt]); wall(A0, C1, A1, n, foot, col, col, [ua, vb], [uc, vt], [ua, vt]);
         }
         const T = THREE.ShapeUtils.triangulateShape(f, []);
         for (const [i0, i1, i2] of T) {   // roof, facing up
@@ -282,14 +314,18 @@ export function createLandmarks(scene, opts = {}) {
           if (up) tri(P(a), P(b2), P(c), [0, 1, 0], roof, roof, roof); else tri(P(a), P(c), P(b2), [0, 1, 0], roof, roof, roof);
         }
       });
-      const m = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, emissive: 0x000000 })); night.push(m);
+      const F = facadeTextures();
+      const m = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, emissive: 0x000000, map: F.map, emissiveMap: F.emissiveMap })); night.push(m);
+      const mRoof = own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.05 }));
       let i = 0; const coveredBoxes = [];
       for (const B of chunks.values()) {
         if (!B.p.length) continue;
-        const g = own(new THREE.BufferGeometry());
-        g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(B.c, 3));
+        const g = own(new THREE.BufferGeometry()), nw = B.p.length / 3, nr = B.rp.length / 3;
+        g.setAttribute('position', new THREE.Float32BufferAttribute(B.p.concat(B.rp), 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n.concat(B.rn), 3));
+        g.setAttribute('color', new THREE.Float32BufferAttribute(B.c.concat(B.rc), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(B.uv.concat(new Array(nr * 2).fill(0)), 2));
+        g.addGroup(0, nw, 0); g.addGroup(nw, nr, 1);
         g.computeBoundingSphere();
-        const o = new THREE.Mesh(g, m); o.name = `${L.name || 'skyline'} ${i++}`; group.add(o);
+        const o = new THREE.Mesh(g, [m, mRoof]); o.name = `${L.name || 'skyline'} ${i++}`; group.add(o);
         if (B.d) coveredBoxes.push(o);
       }
       if (L.detail && covered.size && opts.detail !== false) detailDowntown(L, buf.byteLength, coveredBoxes);
