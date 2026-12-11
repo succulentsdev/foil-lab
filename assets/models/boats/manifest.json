@@ -1605,7 +1605,7 @@
       "pivots": {
         "Pivot_Rudder": [
           -6.02,
-          0.5533,
+          0.3913,
           0
         ],
         "Pivot_Foil_Port": [
@@ -1620,11 +1620,11 @@
         ],
         "Pivot_Mast": [
           0.4,
-          1.075,
+          0.8807,
           0
         ]
       },
-      "bytes": 1723912,
+      "bytes": 1697724,
       "tris": 51624,
       "updated": "2026-12-11",
       "buildScript": "scripts/boat-pipeline/build_ac40.py"
