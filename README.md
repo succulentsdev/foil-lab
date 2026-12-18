@@ -4,8 +4,9 @@
 
 ![Hobie 14 Turbo flying on its hydrofoils on Lake Coeur d'Alene at sunset](assets/menu/lake-cda.jpg)
 
-<!-- TODO (Grant): add the live link once GitHub Pages is on, e.g.
-**[▶ Play it in your browser](https://succulentsdev.github.io/foil-lab/)** · and a 20-second GIF of a takeoff right under it. -->
+**[▶ Play it in your browser](https://succulentsdev.github.io/foil-lab/)** (desktop, WebGL2)
+
+<!-- TODO (Grant): a 15–20 second GIF of a takeoff here sells it faster than any text. -->
 
 [![CI](https://github.com/succulentsdev/foil-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/succulentsdev/foil-lab/actions/workflows/ci.yml)
 ![three.js r160](https://img.shields.io/badge/three.js-r160-black)
