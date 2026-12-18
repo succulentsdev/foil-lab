@@ -31,40 +31,29 @@ from elevation and lidar data, and a stylised renderer that runs in a browser ta
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Input
-        UI[ui.js / menu.js<br/>keys, sliders, URL params]
-        AP[course.js / demo.js<br/>autopilot and takeoff demo]
+        direction LR
+        UI["ui.js / menu.js<br/>keys, sliders, URL params"]
+        AP["course.js / demo.js<br/>autopilot, takeoff demo"]
     end
-
-    subgraph Physics["Physics (pure JS, no three.js, runs in Node)"]
-        C[constants.js<br/>16 boat class profiles]
-        F[foils.js<br/>foil geometry, NACA segments]
-        P[physics.js<br/>120 Hz rigid-body step]
-        W[waves.js<br/>JONSWAP sea spectrum]
+    subgraph Physics["Physics core: pure JS, no three.js, runs headless in Node"]
+        direction LR
+        C["constants.js<br/>16 class profiles"] --> P["physics.js<br/>120 Hz rigid-body step"]
+        F["foils.js<br/>foil segments"] --> P
+        W["waves.js<br/>JONSWAP sea"] --> P
     end
-
-    subgraph World["World (three.js)"]
-        T[terrain.js / areas.js<br/>DEM lakebed, shoreline SDF]
-        E[env.js / waterOptics.js<br/>water shader, sky, lighting]
-        FW[firewatchAtmosphere.js<br/>palette, fog, god rays, clouds]
-        B[boat.js / boatAssetLoader.js<br/>procedural and glTF boats]
-        WK[wake.js<br/>foam trails, foil spray]
+    subgraph World["World: three.js renderer"]
+        direction LR
+        B["boat.js<br/>procedural + glTF boats"]
+        WK["wake.js<br/>foam, spray"]
+        E["env.js / waterOptics.js<br/>GLSL water, sky"]
+        T["terrain.js / areas.js<br/>baked DEM venues"]
+        FW["firewatchAtmosphere.js<br/>palette, fog, god rays"]
     end
-
-    UI --> P
-    AP --> P
-    C --> P
-    F --> P
-    W --> P
-    W --> E
-    P -->|pose, speed, foil states| B
-    P --> WK
-    T --> E
-    FW --> E
-    B --> R[app.js<br/>render loop + cameras]
-    E --> R
-    WK --> R
+    Input --> Physics
+    Physics -- "pose, speed, foil states" --> World
+    World --> R["app.js: render loop + cameras"]
 ```
 
 The key design decision is the split down the middle: **the physics never imports
